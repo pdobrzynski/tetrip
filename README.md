@@ -5,16 +5,16 @@ Android UI test automation with Playwright-style ergonomics.
 A gRPC daemon runs inside the Android Instrumentation process and exposes the accessibility tree, gesture injection, and event streaming over a forwarded ADB port. The TypeScript client wraps that into auto-retrying locators and assertions.
 
 ```
-┌─────────────────────────────────┐
-│  Test (TypeScript / Vitest)     │
-│  Device → Locator → expect()   │
-└────────────┬────────────────────┘
-             │ gRPC :7777 (adb forward)
-┌────────────▼────────────────────┐
-│  Daemon (Kotlin / Instrumentation)
-│  UiAutomation · AccessibilityService
-│  GestureExecutor · ScreenCapture │
-└─────────────────────────────────┘
+  ┌─────────────────────────────────┐
+  │  Test (TypeScript / Vitest)     │
+  │  Device → Locator → expect()    │
+  └────────────┬────────────────────┘
+               │ gRPC :7777 (adb forward)
+┌──────────────▼──────────────────────┐
+│  Daemon (Kotlin / Instrumentation)  |
+│  UiAutomation · AccessibilityService|
+│  GestureExecutor · ScreenCapture    │
+└─────────────────────────────────────┘
 ```
 
 ## Repo layout

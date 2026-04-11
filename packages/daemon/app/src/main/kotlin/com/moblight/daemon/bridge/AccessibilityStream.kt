@@ -6,8 +6,15 @@ import com.moblight.daemon.proto.UIEvent
 
 object AccessibilityStream {
 
-    fun attach(uiAuto: UiAutomation, emit: (UIEvent) -> Unit) {
+    fun attach(
+        uiAuto: UiAutomation,
+        onInvalidate: () -> Unit = {},
+        emit: (UIEvent) -> Unit,
+    ) {
         uiAuto.setOnAccessibilityEventListener { event ->
+            // Invalidate the tree cache before emitting — ordering matters so
+            // any getTree() triggered by the event sees a fresh walk.
+            onInvalidate()
             try {
                 val proto = UIEvent.newBuilder()
                     .setType(event.eventType.toProtoType())

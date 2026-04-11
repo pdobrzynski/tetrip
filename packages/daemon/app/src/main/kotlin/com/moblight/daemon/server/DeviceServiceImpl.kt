@@ -3,6 +3,7 @@ package com.moblight.daemon.server
 import android.app.UiAutomation
 import com.moblight.daemon.bridge.AccessibilityStream
 import com.moblight.daemon.bridge.GestureExecutor
+import com.moblight.daemon.bridge.TreeCache
 import com.moblight.daemon.bridge.UiAutomationBridge
 import com.moblight.daemon.capture.ScreenCapture
 import com.moblight.daemon.proto.*
@@ -16,6 +17,7 @@ class DeviceServiceImpl(
 
     private val gestures = GestureExecutor(uiAuto)
     private val bridge   = UiAutomationBridge(uiAuto)
+    private val cache    = TreeCache(bridge)
     private val capture  = ScreenCapture(uiAuto)
 
     override suspend fun tap(request: TapRequest): ActionResult {
@@ -48,6 +50,7 @@ class DeviceServiceImpl(
         return ActionResult.newBuilder().setSuccess(ok).build()
     }
 
+
     override suspend fun swipe(request: SwipeRequest): ActionResult {
         val ok = gestures.swipe(request.x1, request.y1, request.x2, request.y2, request.ms)
         return ActionResult.newBuilder().setSuccess(ok).build()
@@ -57,10 +60,14 @@ class DeviceServiceImpl(
         capture.takeJpeg()
 
     override suspend fun getTree(request: Empty): AccessibilityTree =
-        bridge.getTree()
+        cache.get()
 
     override fun streamEvents(request: Empty): Flow<UIEvent> = callbackFlow {
-        AccessibilityStream.attach(uiAuto) { event -> trySend(event) }
+        AccessibilityStream.attach(
+            uiAuto,
+            onInvalidate = { cache.invalidate() },
+            emit = { event -> trySend(event) },
+        )
         awaitClose { /* UiAutomation listener is GC'd when the flow is cancelled */ }
     }
 }

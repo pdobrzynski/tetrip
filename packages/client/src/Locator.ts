@@ -294,14 +294,28 @@ export class Locator {
    */
   private async waitForActionable(checks: ActionCheck[], timeout: number): Promise<AccessibilityNode> {
     const deadline = Date.now() + timeout
-    let pollCount = 0
+    const startTime = Date.now()
+    let didScroll = false
 
     while (true) {
       const tree = await this.grpc.getTree()
       const node = this.resolveNode(tree.nodes)
       const results = checks.map(check => ({ check, passed: CHECK_FN[check](node) }))
 
-      if (results.every(r => r.passed)) return node!
+      if (results.every(r => r.passed)) {
+        if (!didScroll) return node!
+
+        // Element just became visible after a scroll — the fling animation may
+        // still be running and bounds are in-flight. Wait for it to settle
+        // (also pushes us past the daemon's cache TTL so the next fetch is fresh),
+        // then verify the element is still visible with stable coordinates.
+        await new Promise(r => setTimeout(r, 250))
+        const settled = await this.grpc.getTree()
+        const settledNode = this.resolveNode(settled.nodes)
+        if (settledNode && checks.every(c => CHECK_FN[c](settledNode))) return settledNode
+        // Bounced back or still animating — continue the loop.
+        continue
+      }
 
       if (Date.now() >= deadline) {
         const checkLines = results
@@ -314,14 +328,19 @@ export class Locator {
         )
       }
 
-      // Auto-scroll: every 5th poll (~500ms), if 'visible' is failing,
-      // scroll the nearest scrollable container downward.
-      if (checks.includes('visible') && !CHECK_FN.visible(node) && pollCount > 0 && pollCount % 5 === 0) {
+      // Auto-scroll: after a 300ms grace period (lets the element appear without
+      // scrolling), continuously scroll whenever 'visible' is failing. The swipe
+      // duration (~400ms) naturally paces the loop — no extra delay between
+      // attempts, giving smooth continuous scrolling rather than stop-and-go.
+      if (checks.includes('visible') && !CHECK_FN.visible(node) && Date.now() - startTime > 200) {
         const scrollable = (tree.nodes as AccessibilityNode[]).find(n => n.scrollable)
-        if (scrollable) await this.scrollNode(scrollable, 'down')
+        if (scrollable) {
+          didScroll = true
+          await this.scrollNode(scrollable, 'down')
+          continue  // re-check immediately after the swipe; skip the 100ms wait
+        }
       }
 
-      pollCount++
       await new Promise(r => setTimeout(r, 100))
     }
   }

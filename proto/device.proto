@@ -1,0 +1,59 @@
+syntax = "proto3";
+package nova;
+
+service DeviceService {
+  rpc Tap          (TapRequest)         returns (ActionResult);
+  rpc Type         (TypeRequest)        returns (ActionResult);
+  rpc TypeIntoNth  (TypeIntoNthRequest) returns (ActionResult);
+  rpc Swipe        (SwipeRequest)       returns (ActionResult);
+  rpc LongPress    (TapRequest)         returns (ActionResult);
+  rpc GoBack       (Empty)             returns (ActionResult);
+  rpc Screenshot   (Empty)             returns (ScreenshotResult);
+  rpc GetTree      (Empty)             returns (AccessibilityTree);
+  rpc StreamEvents    (Empty)             returns (stream UIEvent);
+  rpc HideKeyboard    (Empty)             returns (ActionResult);
+}
+
+message TapRequest        { float x = 1; float y = 2; }
+message TypeRequest       { string text = 1; }
+message TypeIntoNthRequest { int32 index = 1; string text = 2; }
+message SwipeRequest { float x1=1; float y1=2; float x2=3; float y2=4; int32 ms=5; }
+message ActionResult { bool success = 1; string error = 2; }
+message Empty        {}
+
+message ScreenshotResult { bytes jpeg = 1; int32 width = 2; int32 height = 3; }
+
+message AccessibilityTree {
+  repeated AccessibilityNode nodes = 1;
+}
+
+message AccessibilityNode {
+  string resource_id  = 1;
+  string class_name   = 2;
+  string text         = 3;
+  string content_desc = 4;
+  bool   clickable    = 5;
+  bool   focused      = 6;
+  Rect   bounds       = 7;
+  repeated AccessibilityNode children = 8;
+  bool   visible      = 9;   // isVisibleToUser()
+  bool   enabled      = 10;  // isEnabled()
+  bool   checked      = 11;  // isChecked()
+  bool   editable     = 12;  // isEditable()
+  bool   scrollable   = 13;  // isScrollable()
+}
+
+message Rect { int32 left=1; int32 top=2; int32 right=3; int32 bottom=4; }
+
+message UIEvent {
+  enum Type {
+    NODE_APPEARED    = 0;
+    NODE_DISAPPEARED = 1;
+    TEXT_CHANGED     = 2;
+    FOCUS_CHANGED    = 3;
+  }
+  Type   type      = 1;
+  string source_id = 2;
+  string text      = 3;
+  int64  timestamp = 4;
+}

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Required for FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES; grant via adb after install -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"/>
+
+    <!-- Targets the test app — daemon instruments it to get UiAutomation access -->
+    <instrumentation
+        android:name=".DaemonInstrumentation"
+        android:targetPackage="com.moblight.daemon"
+        android:label="Moblight Daemon"/>
+
+</manifest>

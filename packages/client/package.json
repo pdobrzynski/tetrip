@@ -1,0 +1,21 @@
+{
+  "name": "@moblight/client",
+  "version": "0.1.0",
+  "private": true,
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch"
+  },
+  "dependencies": {
+    "@grpc/grpc-js": "^1.10.0",
+    "@grpc/proto-loader": "^0.7.0",
+    "graphology": "^0.25.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.39",
+    "ts-proto": "^1.171.0",
+    "typescript": "^5.4.0"
+  }
+}

@@ -1,0 +1,87 @@
+import * as grpc from '@grpc/grpc-js'
+import * as protoLoader from '@grpc/proto-loader'
+import path from 'path'
+
+const PROTO_PATH = path.resolve(__dirname, '../../../../proto/device.proto')
+
+const packageDef = protoLoader.loadSync(PROTO_PATH, {
+  keepCase: true,
+  longs: String,
+  enums: String,
+  defaults: true,
+  oneofs: true,
+})
+
+const protoDesc = grpc.loadPackageDefinition(packageDef) as any
+const DeviceService = protoDesc.nova.DeviceService
+
+export class GrpcClient {
+  private client: any
+
+  constructor(address: string) {
+    this.client = new DeviceService(address, grpc.credentials.createInsecure())
+  }
+
+  waitReady(timeoutMs: number): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const deadline = new Date(Date.now() + timeoutMs)
+      this.client.waitForReady(deadline, (err: Error | null) => {
+        if (err) reject(err)
+        else resolve()
+      })
+    })
+  }
+
+  tap(req: { x: number; y: number }): Promise<{ success: boolean; error: string }> {
+    return this.unary('tap', req)
+  }
+
+  type(req: { text: string }): Promise<{ success: boolean; error: string }> {
+    return this.unary('type', req)
+  }
+
+  typeIntoNth(req: { index: number; text: string }): Promise<{ success: boolean; error: string }> {
+    return this.unary('typeIntoNth', req)
+  }
+
+  longPress(req: { x: number; y: number }): Promise<{ success: boolean; error: string }> {
+    return this.unary('longPress', req)
+  }
+
+  goBack(): Promise<{ success: boolean; error: string }> {
+    return this.unary('goBack', {})
+  }
+
+  hideKeyboard(): Promise<{ success: boolean; error: string }> {
+    return this.unary('hideKeyboard', {})
+  }
+
+  swipe(req: { x1: number; y1: number; x2: number; y2: number; ms: number }): Promise<{ success: boolean; error: string }> {
+    return this.unary('swipe', req)
+  }
+
+  screenshot(): Promise<{ jpeg: Buffer; width: number; height: number }> {
+    return this.unary('screenshot', {})
+  }
+
+  getTree(): Promise<any> {
+    return this.unary('getTree', {})
+  }
+
+  streamEvents(): grpc.ClientReadableStream<any> {
+    return this.client.streamEvents({})
+  }
+
+  private unary<T>(method: string, req: object): Promise<T> {
+    return new Promise((resolve, reject) => {
+      this.client[method](req, (err: Error | null, res: T) => {
+        if (err) reject(err)
+        else resolve(res)
+      })
+    })
+  }
+
+  close(): void {
+    this.client.close()
+  }
+}

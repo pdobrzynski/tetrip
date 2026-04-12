@@ -3,7 +3,9 @@
   "private": true,
   "scripts": {
     "build": "pnpm -r build",
-    "test": "pnpm -r test",
+    "test": "vitest run",
+    "test:compare": "tsx scripts/compare-results.ts",
+    "test:baseline": "tsx scripts/update-baseline.ts",
     "proto:gen": "scripts/gen-proto.sh",
     "pulse": "ts-node packages/cli/src/index.ts",
     "mob:install": "node packages/cli/dist/index.js install-daemon",
@@ -27,6 +29,7 @@
   },
   "devDependencies": {
     "@types/node": "^20.19.39",
+    "tsx": "^4.0.0",
     "typescript": "^5.9.3"
   }
 }

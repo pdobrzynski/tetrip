@@ -1,4 +1,5 @@
 import { Waiter } from './state/Waiter'
+import { TreeCache } from './state/TreeCache'
 import { GrpcClient } from './transport/GrpcClient'
 import { AccessibilityNode } from './state/StateDetector'
 
@@ -70,16 +71,19 @@ export class Locator {
   constructor(
     readonly query: LocatorQuery,
     private readonly waiter: Waiter,
+    private readonly treeCache: TreeCache,
     private readonly grpc: GrpcClient,
     private readonly nthIndex?: number
   ) {}
 
-  // Resolves this locator's node from a flat tree (nthIndex-aware).
-  private resolveNode(nodes: AccessibilityNode[]): AccessibilityNode | undefined {
-    if (this.nthIndex === undefined) return findNode(nodes, this.query)
-    const all: AccessibilityNode[] = []
-    collectMatches(nodes, this.query, all)
-    return all[this.nthIndex]
+  /**
+   * Resolve this locator's node from the current index snapshot.
+   * No RPC — call treeCache.get() or treeCache.invalidate()+get() first
+   * to ensure the snapshot is up to date.
+   */
+  private resolveNode(): AccessibilityNode | undefined {
+    const all = this.treeCache.query(this.query)
+    return this.nthIndex === undefined ? all[0] : all[this.nthIndex]
   }
 
   // ── Multi-match ──────────────────────────────────────────────────────────────
@@ -92,15 +96,13 @@ export class Locator {
    * await device.getByRole('checkbox').nth(0).tap()
    */
   nth(n: number): Locator {
-    return new Locator(this.query, this.waiter, this.grpc, n)
+    return new Locator(this.query, this.waiter, this.treeCache, this.grpc, n)
   }
 
   /** Snapshot: count of nodes currently matching this locator's query. */
   async count(): Promise<number> {
-    const tree = await this.grpc.getTree()
-    const all: AccessibilityNode[] = []
-    collectMatches(tree.nodes, this.query, all)
-    return all.length
+    await this.treeCache.get()
+    return this.treeCache.query(this.query).length
   }
 
   /**
@@ -119,8 +121,10 @@ export class Locator {
 
   waitFor({ state = 'visible', timeout = 5000 }: WaitForOptions = {}): Promise<void> {
     return this.waiter.waitUntil(
-      tree => {
-        const node = this.resolveNode(tree.nodes)
+      _tree => {
+        // resolveNode() reads from the index, which is already up to date
+        // because waitUntil called treeCache.get() before invoking this predicate.
+        const node = this.resolveNode()
         switch (state) {
           case 'attached': return node !== undefined
           case 'detached': return node === undefined
@@ -145,12 +149,11 @@ export class Locator {
   async type(text: string, options: ActionOptions = {}): Promise<void> {
     await this.waitForActionable(['attached', 'visible', 'enabled', 'editable'], options.timeout ?? 5000)
 
-    const tree = await this.grpc.getTree()
-    const target = this.resolveNode(tree.nodes)
+    // waitForActionable already fetched a fresh snapshot — resolve from index.
+    const target = this.resolveNode()
     if (!target) throw new Error(`Element not found for type(): ${describeQuery(this.query)}`)
 
-    const editables: AccessibilityNode[] = []
-    collectEditable(tree.nodes, editables)
+    const editables = this.treeCache.editableNodes()
     const index = editables.indexOf(target)
     if (index === -1) throw new Error(`Element is not editable: ${describeQuery(this.query)}`)
 
@@ -179,8 +182,8 @@ export class Locator {
 
     let x2: number, y2: number
     if (target instanceof Locator) {
-      const tree = await this.grpc.getTree()
-      const targetNode = findNode(tree.nodes, target.query)
+      // Both locators share the same treeCache — snapshot is already fresh from waitForActionable.
+      const targetNode = target.resolveNode()
       if (!targetNode) throw new Error(`dragTo target not found: ${describeQuery(target.query)}`)
       x2 = (targetNode.bounds.left + targetNode.bounds.right) / 2
       y2 = (targetNode.bounds.top + targetNode.bounds.bottom) / 2
@@ -243,33 +246,33 @@ export class Locator {
 
   /** Returns the node's text (or content_desc fallback), or undefined if not found. */
   async getText(): Promise<string | undefined> {
-    const tree = await this.grpc.getTree()
-    const node = this.resolveNode(tree.nodes)
+    await this.treeCache.get()
+    const node = this.resolveNode()
     return node?.text || node?.content_desc || undefined
   }
 
   /** Snapshot: true if the element exists and is visible. No retrying. */
   async isVisible(): Promise<boolean> {
-    const tree = await this.grpc.getTree()
-    return CHECK_FN.visible(this.resolveNode(tree.nodes))
+    await this.treeCache.get()
+    return CHECK_FN.visible(this.resolveNode())
   }
 
   /** Snapshot: true if the element exists and is enabled. No retrying. */
   async isEnabled(): Promise<boolean> {
-    const tree = await this.grpc.getTree()
-    return CHECK_FN.enabled(this.resolveNode(tree.nodes))
+    await this.treeCache.get()
+    return CHECK_FN.enabled(this.resolveNode())
   }
 
   /** Snapshot: true if the element exists and is editable. No retrying. */
   async isEditable(): Promise<boolean> {
-    const tree = await this.grpc.getTree()
-    return CHECK_FN.editable(this.resolveNode(tree.nodes))
+    await this.treeCache.get()
+    return CHECK_FN.editable(this.resolveNode())
   }
 
   /** Snapshot: true if the element exists and is clickable. No retrying. */
   async isClickable(): Promise<boolean> {
-    const tree = await this.grpc.getTree()
-    return CHECK_FN.clickable(this.resolveNode(tree.nodes))
+    await this.treeCache.get()
+    return CHECK_FN.clickable(this.resolveNode())
   }
 
   // ── Internal ─────────────────────────────────────────────────────────────────
@@ -280,7 +283,7 @@ export class Locator {
     label: string
   ): Promise<void> {
     return this.waiter.waitUntil(
-      tree => predicate(this.resolveNode(tree.nodes)),
+      _tree => predicate(this.resolveNode()),
       timeout,
       label
     )
@@ -288,9 +291,10 @@ export class Locator {
 
   /**
    * Polls until all required checks pass, then returns the node.
-   * If 'visible' keeps failing while the element is attached (or not yet in the
-   * LazyColumn viewport), automatically scrolls the nearest scrollable container
-   * downward — Playwright-style scroll-into-view before actions.
+   * Forces a fresh fetch on each iteration (invalidate + get) so actionability
+   * state is never read from a stale snapshot.
+   * If 'visible' keeps failing while the element is attached, automatically
+   * scrolls the nearest scrollable container downward (scroll-into-view).
    */
   private async waitForActionable(checks: ActionCheck[], timeout: number): Promise<AccessibilityNode> {
     const deadline = Date.now() + timeout
@@ -298,22 +302,22 @@ export class Locator {
     let didScroll = false
 
     while (true) {
-      const tree = await this.grpc.getTree()
-      const node = this.resolveNode(tree.nodes)
+      // Always fetch fresh — actionability checks need current state.
+      this.treeCache.invalidate()
+      await this.treeCache.get()
+
+      const node = this.resolveNode()  // O(1) from the rebuilt index
       const results = checks.map(check => ({ check, passed: CHECK_FN[check](node) }))
 
       if (results.every(r => r.passed)) {
         if (!didScroll) return node!
 
-        // Element just became visible after a scroll — the fling animation may
-        // still be running and bounds are in-flight. Wait for it to settle
-        // (also pushes us past the daemon's cache TTL so the next fetch is fresh),
-        // then verify the element is still visible with stable coordinates.
+        // Element just became visible after a scroll — wait for animation to settle.
         await new Promise(r => setTimeout(r, 250))
-        const settled = await this.grpc.getTree()
-        const settledNode = this.resolveNode(settled.nodes)
+        this.treeCache.invalidate()
+        await this.treeCache.get()
+        const settledNode = this.resolveNode()
         if (settledNode && checks.every(c => CHECK_FN[c](settledNode))) return settledNode
-        // Bounced back or still animating — continue the loop.
         continue
       }
 
@@ -328,16 +332,15 @@ export class Locator {
         )
       }
 
-      // Auto-scroll: after a 300ms grace period (lets the element appear without
-      // scrolling), continuously scroll whenever 'visible' is failing. The swipe
-      // duration (~400ms) naturally paces the loop — no extra delay between
-      // attempts, giving smooth continuous scrolling rather than stop-and-go.
+      // Auto-scroll: after a 200ms grace period, scroll whenever 'visible' fails.
       if (checks.includes('visible') && !CHECK_FN.visible(node) && Date.now() - startTime > 200) {
-        const scrollable = (tree.nodes as AccessibilityNode[]).find(n => n.scrollable)
+        // Use the snapshot nodes directly for finding the scrollable container.
+        const tree = await this.treeCache.get()
+        const scrollable = tree.nodes.find(n => n.scrollable)
         if (scrollable) {
           didScroll = true
           await this.scrollNode(scrollable, 'down')
-          continue  // re-check immediately after the swipe; skip the 100ms wait
+          continue
         }
       }
 
@@ -353,7 +356,6 @@ export class Locator {
   ): Promise<void> {
     const cx = (node.bounds.left + node.bounds.right) / 2
     const cy = (node.bounds.top + node.bounds.bottom) / 2
-    // Direction is where content moves; finger swipes the opposite way.
     const defaultDist = direction === 'up' || direction === 'down'
       ? (node.bounds.bottom - node.bounds.top) * 0.6
       : (node.bounds.right - node.bounds.left) * 0.6
@@ -361,23 +363,18 @@ export class Locator {
 
     let x2 = cx, y2 = cy
     switch (direction) {
-      case 'down':  y2 = cy - dist; break  // content ↓ → finger ↑
-      case 'up':    y2 = cy + dist; break  // content ↑ → finger ↓
-      case 'right': x2 = cx - dist; break  // content → → finger ←
-      case 'left':  x2 = cx + dist; break  // content ← → finger →
+      case 'down':  y2 = cy - dist; break
+      case 'up':    y2 = cy + dist; break
+      case 'right': x2 = cx - dist; break
+      case 'left':  x2 = cx + dist; break
     }
 
     await this.grpc.swipe({ x1: cx, y1: cy, x2, y2, ms: 400 })
   }
 }
 
-// ── Tree helpers ──────────────────────────────────────────────────────────────
+// ── Tree helpers (kept for external use by Device.ts helpers) ─────────────────
 
-/**
- * DFS first-match search.
- * The daemon returns a flat array so children recursion is a no-op in practice,
- * but we keep it for forward compatibility if nesting is ever added.
- */
 export function findNode(
   nodes: AccessibilityNode[],
   query: LocatorQuery
@@ -388,20 +385,6 @@ export function findNode(
     if (found) return found
   }
   return undefined
-}
-
-function collectMatches(nodes: AccessibilityNode[], query: LocatorQuery, result: AccessibilityNode[]): void {
-  for (const n of nodes) {
-    if (matches(n, query)) result.push(n)
-    collectMatches(n.children ?? [], query, result)
-  }
-}
-
-function collectEditable(nodes: AccessibilityNode[], result: AccessibilityNode[]): void {
-  for (const n of nodes) {
-    if (n.editable) result.push(n)
-    collectEditable(n.children ?? [], result)
-  }
 }
 
 function matches(node: AccessibilityNode, query: LocatorQuery): boolean {

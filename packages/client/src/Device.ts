@@ -1,10 +1,12 @@
 import { AdbTunnel } from './transport/AdbTunnel'
 import { GrpcClient } from './transport/GrpcClient'
-import { EventStream } from './session/EventStream'
+import { EventStream, UIEvent } from './session/EventStream'
 import { StateGraph } from './state/StateGraph'
 import { StateDetector, AccessibilityTree, AccessibilityNode } from './state/StateDetector'
+import { TreeCache } from './state/TreeCache'
 import { Waiter } from './state/Waiter'
 import { Locator, LocatorQuery, BoundsQuery } from './Locator'
+import { BatchBuilder } from './BatchBuilder'
 
 /**
  * Android widget class names, abstracted into Playwright-style role names.
@@ -30,6 +32,7 @@ const ROLE_CLASS: Record<Role, string> = {
 }
 
 export class Device {
+  private readonly treeCache: TreeCache
   private readonly waiter: Waiter
   private readonly detector = new StateDetector()
   readonly graph = new StateGraph()
@@ -39,9 +42,17 @@ export class Device {
     private readonly events: EventStream,
     private readonly tunnel: AdbTunnel
   ) {
-    this.waiter = new Waiter(events, grpc)
-    events.on('event', async () => {
-      const tree = await this.grpc.getTree()
+    this.treeCache = new TreeCache(grpc)
+    this.waiter = new Waiter(events, this.treeCache)
+    events.on('event', async (event: UIEvent) => {
+      // Apply diff directly to the local snapshot when the daemon provides one,
+      // avoiding a getTree() RPC for every accessibility event.
+      if (event.diffs?.length > 0) {
+        this.treeCache.applyDiffs(event.diffs)
+      } else {
+        this.treeCache.invalidate()
+      }
+      const tree = await this.treeCache.get()
       this.graph.record(this.detector.hash(tree))
     })
   }
@@ -106,22 +117,22 @@ export class Device {
 
   /** Low-level locator — compose any combination of query fields. */
   locator(query: LocatorQuery): Locator {
-    return new Locator(query, this.waiter, this.grpc)
+    return new Locator(query, this.waiter, this.treeCache, this.grpc)
   }
 
   /** Find by Compose testTag / Android resource ID (suffix match). */
   getById(resourceId: string): Locator {
-    return new Locator({ resourceId }, this.waiter, this.grpc)
+    return new Locator({ resourceId }, this.waiter, this.treeCache, this.grpc)
   }
 
   /** Find by visible text label. */
   getByText(text: string): Locator {
-    return new Locator({ text }, this.waiter, this.grpc)
+    return new Locator({ text }, this.waiter, this.treeCache, this.grpc)
   }
 
   /** Find by accessibility contentDescription. */
   getByDescription(contentDesc: string): Locator {
-    return new Locator({ contentDesc }, this.waiter, this.grpc)
+    return new Locator({ contentDesc }, this.waiter, this.treeCache, this.grpc)
   }
 
   /**
@@ -133,7 +144,7 @@ export class Device {
    * device.getByBounds({ left: 32, top: 540, right: 443, bottom: 596, tolerance: 8 })
    */
   getByBounds(bounds: BoundsQuery): Locator {
-    return new Locator({ bounds }, this.waiter, this.grpc)
+    return new Locator({ bounds }, this.waiter, this.treeCache, this.grpc)
   }
 
   /**
@@ -149,8 +160,26 @@ export class Device {
     return new Locator(
       { className: ROLE_CLASS[role], name: options?.name },
       this.waiter,
+      this.treeCache,
       this.grpc
     )
+  }
+
+  /**
+   * Returns a BatchBuilder for queuing multiple actions into a single round-trip.
+   *
+   * @example
+   * await device.batch()
+   *   .tap(device.getById('input_email'))
+   *   .typeText('user@example.com')
+   *   .tap(device.getById('input_password'))
+   *   .typeText('secret')
+   *   .tap(device.getById('btn_login'))
+   *   .waitVisible(device.getById('dashboard'))
+   *   .run()
+   */
+  batch(): BatchBuilder {
+    return new BatchBuilder(this.treeCache, this.grpc)
   }
 
   async goBack(): Promise<void> {
@@ -167,7 +196,7 @@ export class Device {
    * await device.waitForNavigation({ to: 'forms', timeout: 10_000 })
    */
   async waitForNavigation({ to, timeout = 5000 }: { to: string; timeout?: number }): Promise<void> {
-    return new Locator({ resourceId: `${to}` }, this.waiter, this.grpc)
+    return new Locator({ resourceId: `${to}` }, this.waiter, this.treeCache, this.grpc)
       .waitFor({ state: 'visible', timeout })
   }
 

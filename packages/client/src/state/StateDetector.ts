@@ -18,6 +18,8 @@ export interface AccessibilityNode {
   checked: boolean
   editable: boolean
   scrollable: boolean
+  node_key: string    // stable identity: resource_id or "className:treeDepthPath"
+  content_hash: number // hash of all visible state fields
 }
 
 export class StateDetector {

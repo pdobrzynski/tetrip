@@ -1,9 +1,9 @@
 import { EventStream } from '../session/EventStream'
-import { GrpcClient } from '../transport/GrpcClient'
-import { AccessibilityTree, AccessibilityNode } from './StateDetector'
+import { AccessibilityNode, AccessibilityTree } from './StateDetector'
+import { TreeCache } from './TreeCache'
 
 export class Waiter {
-  constructor(private stream: EventStream, private grpc: GrpcClient) {}
+  constructor(private stream: EventStream, private treeCache: TreeCache) {}
 
   async waitUntil(
     predicate: (tree: AccessibilityTree) => boolean,
@@ -24,36 +24,43 @@ export class Waiter {
 
       // On timeout: fetch one last snapshot so the error shows what was on screen.
       const timer = setTimeout(async () => {
-        let snapshot = ''
         try {
-          const tree = await this.grpc.getTree()
+          this.treeCache.invalidate()
+          const tree = await this.treeCache.get()
           const texts = collectVisible(tree.nodes)
-          snapshot = texts.length
-            ? `\n\nVisible text on screen:\n  ${texts.map(t => `"${t}"`).join(', ')}`
-            : '\n\nNo visible text found on screen'
-        } catch { /* getTree can fail if daemon disconnected */ }
+        } catch { /* treeCache.get() can fail if daemon disconnected */ }
 
         const headline = label
           ? `Timed out after ${timeout}ms\n\n  ${label}`
           : `waitUntil timed out after ${timeout}ms`
 
-        finish(new Error(headline + snapshot))
+        finish(new Error(headline))
       }, timeout)
 
-      const check = async () => {
+      // Read from cache — valid after an event has applied a diff.
+      const checkCached = async () => {
         if (done) return
-        const tree = await this.grpc.getTree()
+        const tree = await this.treeCache.get()
+        if (predicate(tree)) finish()
+      }
+
+      // Always fetch fresh — safety net for missed events or eventless state changes
+      // (e.g. a button becoming enabled without firing an accessibility event).
+      const checkFresh = async () => {
+        if (done) return
+        this.treeCache.invalidate()
+        const tree = await this.treeCache.get()
         if (predicate(tree)) finish()
       }
 
       // After each UI event, wait 100 ms for the tree to settle before reading it.
-      const onEvent = () => setTimeout(check, 100)
+      const onEvent = () => setTimeout(checkCached, 100)
 
       // 500 ms polling fallback — catches cases where an event was missed entirely.
-      const poll = setInterval(check, 500)
+      const poll = setInterval(checkFresh, 500)
 
       this.stream.on('event', onEvent)
-      check()
+      checkFresh()
     })
   }
 }

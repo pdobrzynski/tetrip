@@ -137,7 +137,7 @@ class LocatorAssert {
 }
 
 /**
- * Create auto-retrying assertions for a Locator — similar to Playwright's expect(locator).
+ * Create auto-retrying assertions for a Locator — default 5 seconds.
  *
  * @example
  * const loginBtn = device.locator({ text: 'Log in' })

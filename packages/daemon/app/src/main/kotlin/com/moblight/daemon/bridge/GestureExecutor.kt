@@ -99,13 +99,12 @@ class GestureExecutor(private val uiAuto: UiAutomation) {
         node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
         Thread.sleep(150)
 
-        // Select all existing text then delete it, so onValueChange fires with ""
-        // before we set the new value. This ensures Compose state is in sync.
-        node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, Bundle().apply {
-            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, 0)
-            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, 9999)
+        // Clear existing text by setting it to "" so onValueChange("") fires in Compose,
+        // keeping its internal state in sync before we set the real value.
+        // ACTION_CUT was used here before but triggered Android's clipboard tooltip — avoid it.
+        node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "")
         })
-        node.performAction(AccessibilityNodeInfo.ACTION_CUT)
         Thread.sleep(50)
 
         val args = Bundle().apply {

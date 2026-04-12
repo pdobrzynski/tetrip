@@ -1,6 +1,6 @@
 import { GrpcClient } from './transport/GrpcClient'
 import { TreeCache } from './state/TreeCache'
-import { Locator, describeQuery } from './Locator'
+import { Locator, ActionEvent, describeQuery } from './Locator'
 
 // ── Pending action types (pre-resolution) ─────────────────────────────────────
 
@@ -50,7 +50,8 @@ export class BatchBuilder {
 
   constructor(
     private readonly treeCache: TreeCache,
-    private readonly grpc: GrpcClient
+    private readonly grpc: GrpcClient,
+    private readonly onAction?: (e: ActionEvent) => void,
   ) {}
 
   // ── Gesture actions ──────────────────────────────────────────────────────────
@@ -138,6 +139,8 @@ export class BatchBuilder {
    */
   async run(options: { timeout?: number } = {}): Promise<BatchResult> {
     const perStepTimeout = options.timeout ?? 5_000
+
+    this.onAction?.({ action: 'batch', steps: this.pending.map(describePending) })
 
     // Resolve each step independently so every locator-based action gets its own
     // full auto-wait budget rather than sharing a single deadline across all steps.
@@ -271,7 +274,7 @@ export class BatchBuilder {
    * to the resourceId suffix — the daemon matches with endsWith so this still resolves
    * correctly once the node appears.
    */
-  private nodeKeyOf(locator: Locator, step: number): string {
+   private nodeKeyOf(locator: Locator, step: number): string {
     const nodes = this.treeCache.query(locator.query)
     if (nodes[0]) return nodes[0].node_key || nodes[0].resource_id
 
@@ -282,5 +285,22 @@ export class BatchBuilder {
       `Batch step ${step}: cannot derive wait key — node not found and no resourceId ` +
       `to fall back on. ${describeQuery(q)}`
     )
+  }
+}
+
+function describePending(p: PendingAction): string {
+  switch (p.kind) {
+    case 'tap':           return `tap(${p.x}, ${p.y})`
+    case 'tap_loc':       return `tap(${describeQuery(p.locator.query)})`
+    case 'long_press':    return `longPress(${p.x}, ${p.y})`
+    case 'longpress_loc': return `longPress(${describeQuery(p.locator.query)})`
+    case 'type_text':     return `typeText("${p.text}")`
+    case 'type_into':     return `typeInto(${describeQuery(p.locator.query)}, "${p.text}")`
+    case 'swipe':         return `swipe(${p.x1},${p.y1} → ${p.x2},${p.y2} ${p.ms}ms)`
+    case 'go_back':       return `goBack()`
+    case 'hide_keyboard': return `hideKeyboard()`
+    case 'wait_visible':  return `waitVisible(${describeQuery(p.locator.query)}, ${p.timeout}ms)`
+    case 'wait_hidden':   return `waitHidden(${describeQuery(p.locator.query)}, ${p.timeout}ms)`
+    case 'delay':         return `delay(${p.ms}ms)`
   }
 }

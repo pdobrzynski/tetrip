@@ -3,6 +3,18 @@ import { TreeCache } from './state/TreeCache'
 import { GrpcClient } from './transport/GrpcClient'
 import { AccessibilityNode } from './state/StateDetector'
 
+// ── ActionEvent ───────────────────────────────────────────────────────────────
+
+export type ActionEvent =
+  | { action: 'tap';       target: string }
+  | { action: 'type';      target: string; text: string }
+  | { action: 'longPress'; target: string }
+  | { action: 'dragTo';    from: string; to: string }
+  | { action: 'swipe';     target: string; direction: string }
+  | { action: 'scroll';    target: string; direction: string }
+  | { action: 'goBack' }
+  | { action: 'batch';     steps: string[] }
+
 // ── Bounds ────────────────────────────────────────────────────────────────────
 
 export type BoundsQuery =
@@ -73,7 +85,8 @@ export class Locator {
     private readonly waiter: Waiter,
     private readonly treeCache: TreeCache,
     private readonly grpc: GrpcClient,
-    private readonly nthIndex?: number
+    private readonly nthIndex?: number,
+    private readonly onAction?: (e: ActionEvent) => void,
   ) {}
 
   /**
@@ -96,7 +109,7 @@ export class Locator {
    * await device.getByRole('checkbox').nth(0).tap()
    */
   nth(n: number): Locator {
-    return new Locator(this.query, this.waiter, this.treeCache, this.grpc, n)
+    return new Locator(this.query, this.waiter, this.treeCache, this.grpc, n, this.onAction)
   }
 
   /** Snapshot: count of nodes currently matching this locator's query. */
@@ -140,6 +153,7 @@ export class Locator {
   // ── Actions ─────────────────────────────────────────────────────────────────
 
   async tap(options: ActionOptions = {}): Promise<void> {
+    this.onAction?.({ action: 'tap', target: describeQuery(this.query) })
     const node = await this.waitForActionable(['attached', 'visible', 'enabled'], options.timeout ?? 5000)
     const cx = (node.bounds.left + node.bounds.right) / 2
     const cy = (node.bounds.top + node.bounds.bottom) / 2
@@ -147,6 +161,7 @@ export class Locator {
   }
 
   async type(text: string, options: ActionOptions = {}): Promise<void> {
+    this.onAction?.({ action: 'type', target: describeQuery(this.query), text })
     await this.waitForActionable(['attached', 'visible', 'enabled', 'editable'], options.timeout ?? 5000)
 
     // waitForActionable already fetched a fresh snapshot — resolve from index.
@@ -161,6 +176,7 @@ export class Locator {
   }
 
   async longPress(options: ActionOptions = {}): Promise<void> {
+    this.onAction?.({ action: 'longPress', target: describeQuery(this.query) })
     const node = await this.waitForActionable(['attached', 'visible', 'enabled'], options.timeout ?? 5000)
     const cx = (node.bounds.left + node.bounds.right) / 2
     const cy = (node.bounds.top + node.bounds.bottom) / 2
@@ -176,6 +192,11 @@ export class Locator {
    * await card.dragTo(dropZone, { duration: 1500 })
    */
   async dragTo(target: Locator | BoundsQuery, options: ActionOptions & { duration?: number } = {}): Promise<void> {
+    this.onAction?.({
+      action: 'dragTo',
+      from: describeQuery(this.query),
+      to: target instanceof Locator ? describeQuery(target.query) : '(bounds)',
+    })
     const node = await this.waitForActionable(['attached', 'visible'], options.timeout ?? 5000)
     const x1 = (node.bounds.left + node.bounds.right) / 2
     const y1 = (node.bounds.top + node.bounds.bottom) / 2
@@ -209,6 +230,7 @@ export class Locator {
   async scroll(
     options: { direction: 'up' | 'down' | 'left' | 'right'; distance?: number } & ActionOptions = { direction: 'down' }
   ): Promise<void> {
+    this.onAction?.({ action: 'scroll', target: describeQuery(this.query), direction: options.direction })
     const node = await this.waitForActionable(['attached', 'visible'], options.timeout ?? 5000)
     await this.scrollNode(node, options.direction, options.distance)
   }
@@ -226,6 +248,7 @@ export class Locator {
     direction: 'up' | 'down' | 'left' | 'right',
     options: ActionOptions & { distance?: number } = {}
   ): Promise<void> {
+    this.onAction?.({ action: 'swipe', target: describeQuery(this.query), direction })
     const node = await this.waitForActionable(['attached', 'visible'], options.timeout ?? 5000)
     const cx = (node.bounds.left + node.bounds.right) / 2
     const cy = (node.bounds.top + node.bounds.bottom) / 2

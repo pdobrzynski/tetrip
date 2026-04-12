@@ -1,12 +1,25 @@
+import { EventEmitter } from 'events'
 import { AdbTunnel } from './transport/AdbTunnel'
 import { GrpcClient } from './transport/GrpcClient'
 import { EventStream, UIEvent } from './session/EventStream'
+import { PermissionDialog, AndroidPermission, detectPermissionDialog } from './session/PermissionDialog'
 import { StateGraph } from './state/StateGraph'
 import { StateDetector, AccessibilityTree, AccessibilityNode } from './state/StateDetector'
 import { TreeCache } from './state/TreeCache'
 import { Waiter } from './state/Waiter'
-import { Locator, LocatorQuery, BoundsQuery } from './Locator'
+import { Locator, LocatorQuery, BoundsQuery, ActionEvent } from './Locator'
 import { BatchBuilder } from './BatchBuilder'
+
+/** Maps each subscribable event name to the argument its handler receives. */
+type DeviceEventMap = {
+  [K in UIEvent['type']]: (event: UIEvent) => void
+} & {
+  '*':        (event: UIEvent) => void
+  permission: (dialog: PermissionDialog) => void
+  action:     (event: ActionEvent) => void
+}
+
+export type DeviceEventType = keyof DeviceEventMap
 
 /**
  * Android widget class names, abstracted into Playwright-style role names.
@@ -35,7 +48,10 @@ export class Device {
   private readonly treeCache: TreeCache
   private readonly waiter: Waiter
   private readonly detector = new StateDetector()
+  private readonly publicEmitter = new EventEmitter()
   readonly graph = new StateGraph()
+
+  private readonly emitAction = (e: ActionEvent) => this.publicEmitter.emit('action', e)
 
   private constructor(
     private readonly grpc: GrpcClient,
@@ -52,6 +68,11 @@ export class Device {
       } else {
         this.treeCache.invalidate()
       }
+      // Forward to public listeners after the cache is updated.
+      this.publicEmitter.emit(event.type, event)
+      this.publicEmitter.emit('*', event)
+      const permDialog = detectPermissionDialog(event.diffs ?? [], this.grpc, this.treeCache)
+      if (permDialog) this.publicEmitter.emit('permission', permDialog)
       const tree = await this.treeCache.get()
       this.graph.record(this.detector.hash(tree))
     })
@@ -85,22 +106,22 @@ export class Device {
 
   /** Low-level locator — compose any combination of query fields. */
   locator(query: LocatorQuery): Locator {
-    return new Locator(query, this.waiter, this.treeCache, this.grpc)
+    return new Locator(query, this.waiter, this.treeCache, this.grpc, undefined, this.emitAction)
   }
 
   /** Find by Compose testTag / Android resource ID (suffix match). */
   getById(resourceId: string): Locator {
-    return new Locator({ resourceId }, this.waiter, this.treeCache, this.grpc)
+    return new Locator({ resourceId }, this.waiter, this.treeCache, this.grpc, undefined, this.emitAction)
   }
 
   /** Find by visible text label. */
   getByText(text: string): Locator {
-    return new Locator({ text }, this.waiter, this.treeCache, this.grpc)
+    return new Locator({ text }, this.waiter, this.treeCache, this.grpc, undefined, this.emitAction)
   }
 
   /** Find by accessibility contentDescription. */
   getByDescription(contentDesc: string): Locator {
-    return new Locator({ contentDesc }, this.waiter, this.treeCache, this.grpc)
+    return new Locator({ contentDesc }, this.waiter, this.treeCache, this.grpc, undefined, this.emitAction)
   }
 
   /**
@@ -112,7 +133,7 @@ export class Device {
    * device.getByBounds({ left: 32, top: 540, right: 443, bottom: 596, tolerance: 8 })
    */
   getByBounds(bounds: BoundsQuery): Locator {
-    return new Locator({ bounds }, this.waiter, this.treeCache, this.grpc)
+    return new Locator({ bounds }, this.waiter, this.treeCache, this.grpc, undefined, this.emitAction)
   }
 
   /**
@@ -129,7 +150,9 @@ export class Device {
       { className: ROLE_CLASS[role], name: options?.name },
       this.waiter,
       this.treeCache,
-      this.grpc
+      this.grpc,
+      undefined,
+      this.emitAction,
     )
   }
 
@@ -147,10 +170,11 @@ export class Device {
    *   .run()
    */
   batch(): BatchBuilder {
-    return new BatchBuilder(this.treeCache, this.grpc)
+    return new BatchBuilder(this.treeCache, this.grpc, this.emitAction)
   }
 
   async goBack(): Promise<void> {
+    this.emitAction({ action: 'goBack' })
     await this.grpc.goBack()
   }
 
@@ -236,5 +260,63 @@ export class Device {
     this.events.stop()
     this.grpc.close()
     await this.tunnel.close()
+  }
+
+  /**
+   * Subscribe to events from the daemon or synthetic device events.
+   *
+   * Raw stream events — handler receives a `UIEvent`:
+   * @example
+   * device.on('NODE_APPEARED', event => console.log(event.diffs))
+   * device.on('*', event => log(event))  // full UI timeline (tracing)
+   *
+   * Synthetic events — handler receives a typed handle:
+   * @example
+   * device.on('permission', dialog => dialog.allow())
+   */
+  on<K extends keyof DeviceEventMap>(type: K, handler: DeviceEventMap[K]): void {
+    this.publicEmitter.on(type, handler as any)
+  }
+
+  /** Remove a listener registered with `device.on()`. */
+  off<K extends keyof DeviceEventMap>(type: K, handler: DeviceEventMap[K]): void {
+    this.publicEmitter.off(type, handler as any)
+  }
+
+  /**
+   * Resolves the next time a permission dialog appears, returning a handle to
+   * accept or deny it. Analogous to Playwright's `page.waitForEvent('filechooser')`.
+   *
+   * Pass a permission name to wait for a specific dialog and ignore others.
+   * Permission detection is keyword-based (English only) — omit the filter on
+   * non-English devices and inspect `dialog.permission` yourself.
+   *
+   * @example
+   * // Any permission dialog:
+   * const dialog = await device.waitForPermission()
+   * await dialog.allow()
+   *
+   * // Specific permission, paired with the triggering action:
+   * const [dialog] = await Promise.all([
+   *   device.waitForPermission('camera'),
+   *   device.getById('btn_open_camera').tap(),
+   * ])
+   * await dialog.allowWhileUsing()
+   */
+  waitForPermission(permission?: AndroidPermission, timeout = 10_000): Promise<PermissionDialog> {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.publicEmitter.off('permission', handler)
+        const what = permission ? `'${permission}' permission` : 'permission dialog'
+        reject(new Error(`waitForPermission: no ${what} appeared within ${timeout}ms`))
+      }, timeout)
+      const handler = (dialog: PermissionDialog) => {
+        if (permission && dialog.permission !== permission) return
+        clearTimeout(timer)
+        this.publicEmitter.off('permission', handler)
+        resolve(dialog)
+      }
+      this.publicEmitter.on('permission', handler)
+    })
   }
 }

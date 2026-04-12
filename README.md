@@ -88,7 +88,7 @@ pnpm mob:run examples/e2e-flow.test.ts -- -s emulator-5554
 ### Basic test
 
 ```ts
-import { test, expect } from '@moblight/client'
+import { test, expect } from '@moblight/client/fixtures'
 
 test('shows dashboard after login', async ({ device }) => {
   const emailInput = device.getById('input_email')
@@ -106,7 +106,7 @@ test('shows dashboard after login', async ({ device }) => {
 The `test` fixture automatically connects to the device before each test and disconnects after. To share a single connection across all tests in a file (faster for larger suites), use `makeTest`:
 
 ```ts
-import { makeTest, expect } from '@moblight/client'
+import { makeTest, expect } from '@moblight/client/fixtures'
 
 const test = makeTest({ scope: 'file' })
 

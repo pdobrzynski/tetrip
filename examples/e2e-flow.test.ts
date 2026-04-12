@@ -6,10 +6,11 @@
  */
 
 import { beforeEach, afterEach } from 'vitest'
-import { makeTest, expect, test } from '../packages/client/src'
+import { makeTest } from '../packages/client/src/fixtures'
+import { expect } from '../packages/client/src'
 import type { Device } from '../packages/client/src'
 
-//const test = makeTest({ scope: 'file' })
+const test = makeTest({ scope: 'file' })
 
 // Cannot batch: state is asserted between every action.
 test('login button is disabled until both fields are filled', async ({ device }) => {
@@ -98,7 +99,7 @@ test('performs action in gestures', async ({ device }) => {
 }, 30_000)
 
 // Batched: navigate to list screen + wait for navigation landmark in one shot.
-test.only('auto-scrolls in list screen', async ({ device }) => {
+test('auto-scrolls in list screen', async ({ device }) => {
   const lastListItem      = device.getByText('Item 20')
   const contentOfLastItem = device.getByText('Content for item_19')
 

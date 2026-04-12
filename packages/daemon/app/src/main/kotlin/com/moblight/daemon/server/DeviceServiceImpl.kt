@@ -8,6 +8,7 @@ import com.moblight.daemon.bridge.UiAutomationBridge
 import com.moblight.daemon.capture.ScreenCapture
 import com.moblight.daemon.proto.*
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 
@@ -62,10 +63,128 @@ class DeviceServiceImpl(
     override suspend fun getTree(request: Empty): AccessibilityTree =
         cache.get()
 
+    override suspend fun batchActions(request: BatchRequest): BatchResult {
+        val results = mutableListOf<ActionResult>()
+
+        for ((index, action) in request.actionsList.withIndex()) {
+            val result = when (action.kindCase) {
+                BatchAction.KindCase.TAP          -> ActionResult.newBuilder()
+                    .setSuccess(gestures.tap(action.tap.x, action.tap.y)).build()
+                BatchAction.KindCase.LONG_PRESS   -> ActionResult.newBuilder()
+                    .setSuccess(gestures.longPress(action.longPress.x, action.longPress.y)).build()
+                BatchAction.KindCase.TYPE_TEXT    -> ActionResult.newBuilder()
+                    .setSuccess(gestures.type(action.typeText.text)).build()
+                BatchAction.KindCase.TYPE_NTH     -> ActionResult.newBuilder()
+                    .setSuccess(gestures.typeIntoNth(action.typeNth.index, action.typeNth.text)).build()
+                BatchAction.KindCase.SWIPE        -> action.swipe.let { s ->
+                    ActionResult.newBuilder()
+                        .setSuccess(gestures.swipe(s.x1, s.y1, s.x2, s.y2, s.ms)).build()
+                }
+                BatchAction.KindCase.GO_BACK      -> ActionResult.newBuilder()
+                    .setSuccess(gestures.goBack()).build()
+                BatchAction.KindCase.HIDE_KEYBOARD -> ActionResult.newBuilder()
+                    .setSuccess(gestures.hideKeyboard()).build()
+                BatchAction.KindCase.WAIT         -> executeWait(action.wait)
+                BatchAction.KindCase.TAP_BY_KEY   -> executeTapByKey(action.tapByKey.nodeKey, longPress = false)
+                BatchAction.KindCase.LONG_PRESS_BY_KEY -> executeTapByKey(action.longPressByKey.nodeKey, longPress = true)
+                else -> ActionResult.newBuilder().setSuccess(false)
+                    .setError("Unknown action kind").build()
+            }
+
+            results.add(result)
+
+            if (!result.success) {
+                return BatchResult.newBuilder()
+                    .setSuccess(false)
+                    .setFailedAt(index)
+                    .setError(result.error)
+                    .addAllResults(results)
+                    .build()
+            }
+        }
+
+        return BatchResult.newBuilder()
+            .setSuccess(true)
+            .setFailedAt(-1)
+            .addAllResults(results)
+            .build()
+    }
+
+    private suspend fun executeWait(wait: WaitCondition): ActionResult {
+        val timeoutMs = if (wait.timeoutMs > 0) wait.timeoutMs.toLong() else 5_000L
+        val pollMs    = 50L
+
+        return when (wait.kind) {
+            WaitCondition.Kind.DELAY -> {
+                delay(wait.delayMs.toLong().coerceAtLeast(0))
+                ActionResult.newBuilder().setSuccess(true).build()
+            }
+            WaitCondition.Kind.NODE_VISIBLE -> {
+                val deadline = System.currentTimeMillis() + timeoutMs
+                while (System.currentTimeMillis() < deadline) {
+                    val node = findNode(cache.get(), wait.nodeKey)
+                    if (node != null && node.visible) {
+                        return ActionResult.newBuilder().setSuccess(true).build()
+                    }
+                    delay(pollMs)
+                    cache.invalidate()
+                }
+                ActionResult.newBuilder().setSuccess(false)
+                    .setError("Timed out after ${timeoutMs}ms waiting for node visible: ${wait.nodeKey}")
+                    .build()
+            }
+            WaitCondition.Kind.NODE_HIDDEN -> {
+                val deadline = System.currentTimeMillis() + timeoutMs
+                while (System.currentTimeMillis() < deadline) {
+                    val node = findNode(cache.get(), wait.nodeKey)
+                    if (node == null || !node.visible) {
+                        return ActionResult.newBuilder().setSuccess(true).build()
+                    }
+                    delay(pollMs)
+                    cache.invalidate()
+                }
+                ActionResult.newBuilder().setSuccess(false)
+                    .setError("Timed out after ${timeoutMs}ms waiting for node hidden: ${wait.nodeKey}")
+                    .build()
+            }
+            else -> ActionResult.newBuilder().setSuccess(false)
+                .setError("Unknown wait kind: ${wait.kind}").build()
+        }
+    }
+
+    /**
+     * Invalidates the cache, walks the fresh tree, finds the node by key, and
+     * taps (or long-presses) its current center. This is the late-binding
+     * counterpart to BatchAction.tap — coordinates are resolved at execution
+     * time so preceding actions (e.g. hideKeyboard) that shift the UI don't
+     * leave the client aiming at a stale position.
+     */
+    private fun executeTapByKey(nodeKey: String, longPress: Boolean): ActionResult {
+        cache.invalidate()
+        val node = findNode(cache.get(), nodeKey)
+            ?: return ActionResult.newBuilder()
+                .setSuccess(false)
+                .setError("tapByKey: node not found — $nodeKey")
+                .build()
+        val cx = (node.bounds.left + node.bounds.right) / 2f
+        val cy = (node.bounds.top  + node.bounds.bottom) / 2f
+        val ok = if (longPress) gestures.longPress(cx, cy) else gestures.tap(cx, cy)
+        return ActionResult.newBuilder().setSuccess(ok).build()
+    }
+
+    /**
+     * Find a node by key: exact match first, then suffix match.
+     * Suffix match lets the client pass a short resourceId like "spinner_login"
+     * which maps to a full key like "com.example:id/spinner_login".
+     */
+    private fun findNode(tree: com.moblight.daemon.proto.AccessibilityTree, key: String) =
+        tree.nodesList.find { it.nodeKey == key }
+            ?: tree.nodesList.find { it.nodeKey.endsWith("/$key") }
+
     override fun streamEvents(request: Empty): Flow<UIEvent> = callbackFlow {
         AccessibilityStream.attach(
             uiAuto,
-            onInvalidate = { cache.invalidate() },
+            onInvalidate = { cache.invalidateAndDiff() },
             emit = { event -> trySend(event) },
         )
         awaitClose { /* UiAutomation listener is GC'd when the flow is cancelled */ }

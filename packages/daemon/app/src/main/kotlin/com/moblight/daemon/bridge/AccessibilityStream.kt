@@ -2,25 +2,28 @@ package com.moblight.daemon.bridge
 
 import android.app.UiAutomation
 import android.view.accessibility.AccessibilityEvent
+import com.moblight.daemon.proto.NodeDiff
 import com.moblight.daemon.proto.UIEvent
 
 object AccessibilityStream {
 
     fun attach(
         uiAuto: UiAutomation,
-        onInvalidate: () -> Unit = {},
+        onInvalidate: () -> List<NodeDiff>,
         emit: (UIEvent) -> Unit,
     ) {
         uiAuto.setOnAccessibilityEventListener { event ->
-            // Invalidate the tree cache before emitting — ordering matters so
-            // any getTree() triggered by the event sees a fresh walk.
-            onInvalidate()
+            // Invalidate the tree cache and compute the diff before emitting —
+            // ordering matters so any getTree() triggered by the event sees a
+            // fresh walk, and the diff reflects the state at event time.
+            val diffs = onInvalidate()
             try {
                 val proto = UIEvent.newBuilder()
                     .setType(event.eventType.toProtoType())
                     .setSourceId(event.source?.viewIdResourceName ?: "")
                     .setText(event.text.joinToString())
                     .setTimestamp(System.currentTimeMillis())
+                    .addAllDiffs(diffs)
                     .build()
                 emit(proto)
             } catch (_: Exception) {

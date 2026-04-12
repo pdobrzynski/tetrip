@@ -1,11 +1,11 @@
 /**
- * Login flow — MVP end-to-end test
+ * Login flow — end-to-end test
  *
  * Run:  npx vitest run examples/e2e-flow.test.ts
  * Prereq: mob connect (daemon running, port 7777 forwarded)
  */
 
-import { describe, it, beforeAll, afterAll, beforeEach } from 'vitest'
+import { describe, it, beforeAll, afterAll, beforeEach, afterEach } from 'vitest'
 import { Device, expect } from '../packages/client/src'
 
 describe('e2e flow', () => {
@@ -23,6 +23,11 @@ describe('e2e flow', () => {
     await device.hideKeyboard()
   })
 
+  afterEach(async () => {
+    await device.hideKeyboard()
+  })
+
+  // Cannot batch: state is asserted between every action.
   it('login button is disabled until both fields are filled', async () => {
     const loginBtn      = device.getById('btn_login')
     const emailInput    = device.getById('input_email')
@@ -37,59 +42,67 @@ describe('e2e flow', () => {
     await expect(loginBtn).toBeEnabled()
   }, 20_000)
 
+  // Batched: 2 types + 1 tap collapse from ~6 RPCs to 1.
   it('shows "Invalid credentials" for a bad login', async () => {
-    const loginBtn      = device.getById('btn_login')
-    const emailInput    = device.getById('input_email')
-    const passwordInput = device.getById('input_password')
-    const errorText     = device.getByText('Invalid credentials')
+    const loginBtn   = device.getById('btn_login')
+    const errorText  = device.getByText('Invalid credentials')
 
     await expect(loginBtn).toBeVisible()
 
-    await emailInput.type('bad@user.com')
-    await passwordInput.type('wrongpassword')
-    await loginBtn.tap()
+    await device.batch()
+      .typeInto(device.getById('input_email'),    'bad@user.com')
+      .typeInto(device.getById('input_password'), 'wrongpassword')
+      .tap(loginBtn)
+      .run()
 
     await expect(errorText).toBeVisible({ timeout: 10_000 })
     await expect(loginBtn).toBeVisible()
   }, 30_000)
 
+  // Batched: 2 types + tap + daemon-side spinner wait collapse from ~10 RPCs to 1.
+  // The spinner isn't in the tree when the batch is built — nodeKeyOf falls back
+  // to the resourceId suffix, which the daemon matches with endsWith.
   it('navigates to dashboard on valid login', async () => {
-    const loginBtn      = device.getById('btn_login')
-    const emailInput    = device.getById('input_email')
-    const passwordInput = device.getById('input_password')
-    const spinner       = device.getById('spinner_login')
-    const dashboard     = device.getByDescription('Dashboard screen')
+    const loginBtn  = device.getById('btn_login')
+    const spinner   = device.getById('spinner_login')
+    const dashboard = device.getByDescription('Dashboard screen')
 
     await expect(loginBtn).toBeVisible()
 
-    await emailInput.type('user@nova.test')
-    await passwordInput.type('password123')
-    await loginBtn.tap()
-
-    await expect(spinner).toBeVisible({ timeout: 3_000 })
-    await expect(spinner).toBeHidden({ timeout: 5_000 })
+    await device.batch()
+      .typeInto(device.getById('input_email'),    'user@nova.test')
+      .typeInto(device.getById('input_password'), 'password123')
+      .tap(loginBtn)
+      .waitVisible(spinner,  3_000)   // daemon polls until spinner appears
+      .waitHidden(spinner,   5_000)   // daemon polls until spinner disappears
+      .run()
 
     await expect(dashboard).toBeVisible({ timeout: 5_000 })
     await expect(loginBtn).toBeHidden()
   }, 30_000)
 
   it('auto-waits for tick counter increase', async () => {
-    const tickCounter      = device.getById('label_counter')
+    const tickCounter = device.getById('label_counter')
 
     await expect(tickCounter).toBeVisible()
     await expect(tickCounter).toContainText('4')
   }, 30_000)
 
+  // Batched: navigate to gestures screen + wait for content in one shot.
+  // dragTo and longPress stay sequential — they depend on intermediate state.
   it('performs action in gestures', async () => {
-    const gestures        = device.getByText('Gestures screen')
-    const dragBox         = device.getById('draggable_box')
-    const dropBox         = device.getByText('Drop here')
-    const holdMeButton    = device.getById('btn_long_press')
-    const longPressLabel  = device.getById('label_long_press_state')
-    const droppedLabel    = device.getById('label_dropped')
+    const dragBox        = device.getById('draggable_box')
+    const dropBox        = device.getByText('Drop here')
+    const holdMeButton   = device.getById('btn_long_press')
+    const longPressLabel = device.getById('label_long_press_state')
+    const droppedLabel   = device.getById('label_dropped')
 
-    await gestures.tap()
-    await expect(dragBox).toBeVisible()
+    // Navigate and wait for the gestures screen in one round-trip.
+    // draggable_box is not in the current tree — falls back to resourceId suffix match.
+    await device.batch()
+      .tap(device.getByText('Gestures screen'))
+      .waitVisible(dragBox, 5_000)
+      .run()
 
     await dragBox.dragTo(dropBox)
     await expect(droppedLabel).toBeVisible()
@@ -97,15 +110,18 @@ describe('e2e flow', () => {
     await holdMeButton.longPress()
     await expect(longPressLabel).toHaveText('Long pressed!', { timeout: 3_000 })
     await device.goBack()
+    await device.getByDescription('Dashboard screen').waitFor()
   }, 30_000)
 
+  // Batched: navigate to list screen + wait for navigation landmark in one shot.
   it('auto-scrolls in list screen', async () => {
-    const list              = device.getByText('List screen')
     const lastListItem      = device.getByText('Item 20')
     const contentOfLastItem = device.getByText('Content for item_19')
 
-    await list.tap()
-    await device.waitForNavigation({ to: 'list_items' })
+    await device.batch()
+      .tap(device.getByText('List screen'))
+      .waitVisible(device.getById('list_items'), 5_000)
+      .run()
 
     await lastListItem.tap()
     await expect(contentOfLastItem).toBeVisible()

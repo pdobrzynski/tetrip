@@ -1,13 +1,15 @@
 package com.moblight.daemon.bridge
 
+import com.moblight.daemon.proto.AccessibilityNode
 import com.moblight.daemon.proto.AccessibilityTree
+import com.moblight.daemon.proto.NodeDiff
 
 /**
  * Server-side cache for the accessibility tree.
  *
  * Lives in the daemon process alongside UiAutomation, so invalidation is
  * authoritative: every AccessibilityEvent that flows through AccessibilityStream
- * calls invalidate() before we even walk the tree.
+ * calls invalidateAndDiff() before we even walk the tree.
  *
  * Thread safety: dirty is volatile so the invalidate() write is immediately
  * visible to the gRPC dispatcher thread. get() is synchronized so only one
@@ -41,5 +43,68 @@ class TreeCache(private val bridge: UiAutomationBridge) {
         cachedAt = System.currentTimeMillis()
         dirty = false
         return tree
+    }
+
+    /**
+     * Atomically marks the cache stale, fetches the new tree, and computes a
+     * diff against the previous snapshot. Returns an empty list if there was no
+     * prior snapshot (first fetch) or if the tree walk fails.
+     *
+     * Called from AccessibilityStream on every accessibility event so that each
+     * streamed UIEvent carries the precise set of node changes.
+     */
+    @Synchronized fun invalidateAndDiff(): List<NodeDiff> {
+        val prev = cached
+        dirty = true
+        return try {
+            val next = get()  // re-fetches because dirty=true; also reentrant-safe
+            computeDiff(prev, next)
+        } catch (_: Exception) {
+            emptyList()  // emit event without diffs on tree-walk failure
+        }
+    }
+
+    // ── Diff helpers ──────────────────────────────────────────────────────────
+
+    /** Identity key pre-computed by UiAutomationBridge — just read it off. */
+    private fun nodeKey(n: AccessibilityNode): String = n.nodeKey
+
+    private fun computeDiff(prev: AccessibilityTree?, next: AccessibilityTree): List<NodeDiff> {
+        if (prev == null) return emptyList()
+
+        val oldMap = prev.nodesList.associateBy { nodeKey(it) }
+        val newMap = next.nodesList.associateBy { nodeKey(it) }
+        val diffs = mutableListOf<NodeDiff>()
+
+        for ((key, oldNode) in oldMap) {
+            if (key !in newMap) {
+                diffs.add(NodeDiff.newBuilder()
+                    .setKind(NodeDiff.Kind.REMOVED)
+                    .setKey(key)
+                    .setNode(oldNode)
+                    .build())
+            }
+        }
+
+        for ((key, newNode) in newMap) {
+            val oldNode = oldMap[key]
+            when {
+                oldNode == null ->
+                    diffs.add(NodeDiff.newBuilder()
+                        .setKind(NodeDiff.Kind.ADDED)
+                        .setKey(key)
+                        .setNode(newNode)
+                        .build())
+                // Skip nodes whose content hash hasn't changed — no update needed.
+                oldNode.contentHash != newNode.contentHash ->
+                    diffs.add(NodeDiff.newBuilder()
+                        .setKind(NodeDiff.Kind.CHANGED)
+                        .setKey(key)
+                        .setNode(newNode)
+                        .build())
+            }
+        }
+
+        return diffs
     }
 }

@@ -72,6 +72,15 @@ export class GrpcClient {
     return this.client.streamEvents({})
   }
 
+  batchActions(req: { actions: object[] }): Promise<{
+    success: boolean
+    failed_at: number
+    error: string
+    results: Array<{ success: boolean; error: string }>
+  }> {
+    return this.unary('batchActions', req)
+  }
+
   private unary<T>(method: string, req: object): Promise<T> {
     return new Promise((resolve, reject) => {
       this.client[method](req, (err: Error | null, res: T) => {

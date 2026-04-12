@@ -1,11 +1,21 @@
 import { EventEmitter } from 'events'
 import { GrpcClient } from '../transport/GrpcClient'
+import { AccessibilityNode } from '../state/StateDetector'
+
+export type NodeDiffKind = 'ADDED' | 'REMOVED' | 'CHANGED'
+
+export interface NodeDiff {
+  kind: NodeDiffKind
+  key: string
+  node: AccessibilityNode
+}
 
 export interface UIEvent {
   type: 'NODE_APPEARED' | 'NODE_DISAPPEARED' | 'TEXT_CHANGED' | 'FOCUS_CHANGED'
   source_id: string
   text: string
   timestamp: string
+  diffs: NodeDiff[]
 }
 
 export class EventStream extends EventEmitter {

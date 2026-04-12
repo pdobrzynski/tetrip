@@ -12,6 +12,7 @@ service DeviceService {
   rpc GetTree      (Empty)             returns (AccessibilityTree);
   rpc StreamEvents    (Empty)             returns (stream UIEvent);
   rpc HideKeyboard    (Empty)             returns (ActionResult);
+  rpc BatchActions  (BatchRequest)      returns (BatchResult);
 }
 
 message TapRequest        { float x = 1; float y = 2; }
@@ -41,9 +42,66 @@ message AccessibilityNode {
   bool   checked      = 11;  // isChecked()
   bool   editable     = 12;  // isEditable()
   bool   scrollable   = 13;  // isScrollable()
+  string node_key     = 14;  // stable identity: resource_id or "className:treeDepthPath"
+  int32  content_hash = 15;  // hash of all visible state — unchanged nodes are skipped in diffs
 }
 
 message Rect { int32 left=1; int32 top=2; int32 right=3; int32 bottom=4; }
+
+// ── Batch actions ─────────────────────────────────────────────────────────────
+
+message WaitCondition {
+  enum Kind {
+    NODE_VISIBLE = 0;
+    NODE_HIDDEN  = 1;
+    DELAY        = 2;
+  }
+  Kind   kind       = 1;
+  string node_key   = 2;  // for NODE_VISIBLE / NODE_HIDDEN
+  int32  timeout_ms = 3;  // for NODE_VISIBLE / NODE_HIDDEN (default 5000)
+  int32  delay_ms   = 4;  // for DELAY
+}
+
+// Daemon looks up the node by key at execution time and taps/long-presses its
+// current center — avoids stale coordinates from the pre-batch snapshot.
+message TapByKeyRequest { string node_key = 1; }
+
+message BatchAction {
+  oneof kind {
+    TapRequest         tap               = 1;
+    TapRequest         long_press        = 2;
+    TypeRequest        type_text         = 3;
+    TypeIntoNthRequest type_nth          = 4;
+    SwipeRequest       swipe             = 5;
+    Empty              go_back           = 6;
+    Empty              hide_keyboard     = 7;
+    WaitCondition      wait              = 8;
+    TapByKeyRequest    tap_by_key        = 9;
+    TapByKeyRequest    long_press_by_key = 10;
+  }
+}
+
+message BatchRequest {
+  repeated BatchAction actions = 1;
+}
+
+message BatchResult {
+  bool                  success   = 1;
+  int32                 failed_at = 2;  // index of first failed action; -1 if all passed
+  string                error     = 3;
+  repeated ActionResult results   = 4;
+}
+
+message NodeDiff {
+  enum Kind {
+    ADDED   = 0;
+    REMOVED = 1;
+    CHANGED = 2;
+  }
+  Kind              kind = 1;
+  string            key  = 2;   // resource_id, or "className@left,top,right,bottom" for untagged nodes
+  AccessibilityNode node = 3;   // full node state (empty for REMOVED)
+}
 
 message UIEvent {
   enum Type {
@@ -52,8 +110,9 @@ message UIEvent {
     TEXT_CHANGED     = 2;
     FOCUS_CHANGED    = 3;
   }
-  Type   type      = 1;
-  string source_id = 2;
-  string text      = 3;
-  int64  timestamp = 4;
+  Type              type      = 1;
+  string            source_id = 2;
+  string            text      = 3;
+  int64             timestamp = 4;
+  repeated NodeDiff diffs     = 5;  // what actually changed in the tree
 }

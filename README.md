@@ -2,27 +2,35 @@
 
 Android UI test automation with Playwright-style ergonomics.
 
-A gRPC daemon runs inside the Android Instrumentation process and exposes the accessibility tree, gesture injection, and event streaming over a forwarded ADB port. The TypeScript client wraps that into auto-retrying locators, assertions, and batched actions.
+A gRPC daemon runs directly inside the Android Instrumentation process. The TypeScript client opens one persistent session at the start of the test run and keeps it open — no proxy, no HTTP server, no reconnect per test.
 
 ```
   ┌──────────────────────────────────────────────────────┐
-  │  Test (TypeScript / Vitest)                          │
+  │  Test process  (TypeScript / Vitest)                 │
   │                                                      │
   │  device.getById('btn_login').tap()                   │
   │  device.batch().typeInto(…).tap(…).waitVisible(…)    │
   │  expect(locator).toBeVisible()                       │
-  └───────────────────────┬──────────────────────────────┘
-                          │ gRPC (unary + server-streaming)
-                          │ localhost:7777  ←  adb forward
-  ┌───────────────────────▼──────────────────────────────┐
+  └───────────────┬──────────────────────────────────────┘
+                  │
+     ╔════════════╧══════════════════════════════════╗
+     ║      one session, open for the whole run      ║
+     ║                                               ║
+     ║  ──►  commands   tap · type · screenshot  ──► ║
+     ║  ◄──  events     tree diffs · focus · text ◄─ ║
+     ║                                               ║
+     ║       gRPC  ·  adb forward tcp:7777           ║
+     ╚════════════╤══════════════════════════════════╝
+                  │
+  ┌───────────────┴──────────────────────────────────────┐
   │  Daemon  (Kotlin / Android Instrumentation)          │
   │                                                      │
   │  GestureExecutor  ──  UiAutomation API               │
-  │  AccessibilityStream  ──  diff events → client       │
+  │  AccessibilityStream  ──  live tree diffs            │
   └──────────────────────────────────────────────────────┘
 ```
 
-Events flow back continuously over the streaming channel. The client applies diffs locally so locator auto-wait never needs a polling round-trip — it reacts the moment the tree changes.
+The event stream flows back continuously. The client applies tree diffs locally, so locator auto-wait and assertions react the moment the UI changes — no polling, no round-trip.
 
 ## Repo layout
 

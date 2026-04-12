@@ -5,10 +5,12 @@
  * Prereq: mob connect (daemon running, port 7777 forwarded)
  */
 
+import { writeFileSync } from 'fs'
 import { beforeEach, afterEach } from 'vitest'
 import { makeTest } from '../packages/client/src/fixtures'
 import { expect } from '../packages/client/src'
 import type { Device } from '../packages/client/src'
+import type { UIEvent } from '../packages/client/src'
 
 const test = makeTest({ scope: 'file' })
 
@@ -32,6 +34,30 @@ test('shows "Invalid credentials" for a bad login', async ({ device }) => {
   const loginBtn   = device.getById('btn_login')
   const errorText  = device.getByText('Invalid credentials')
 
+  const events: Array<{
+    ms: number
+    type: string
+    source_id: string
+    text: string
+    diffs: Array<{ kind: string; key: string; text: string; visible: boolean }>
+  }> = []
+  const t0 = Date.now()
+  const listener = (event: UIEvent) => {
+    events.push({
+      ms: Date.now() - t0,
+      type: event.type,
+      source_id: event.source_id,
+      text: event.text,
+      diffs: event.diffs?.map(d => ({
+        kind: d.kind,
+        key: d.key,
+        text: d.node?.text ?? '',
+        visible: d.node?.visible ?? false,
+      })) ?? [],
+    })
+  }
+  device.on('*', listener)
+
   await expect(loginBtn).toBeVisible()
 
   await device.batch()
@@ -40,8 +66,14 @@ test('shows "Invalid credentials" for a bad login', async ({ device }) => {
     .tap(loginBtn)
     .run()
 
+  // Error text appearing is a real network-driven UI event — this is where
+  // events actually flow through the gRPC stream.
   await expect(errorText).toBeVisible({ timeout: 10_000 })
   await expect(loginBtn).toBeVisible()
+
+  await device.idle(500, 3000)
+  device.off('*', listener)
+  writeFileSync('examples/events.json', JSON.stringify(events, null, 2))
 }, 30_000)
 
 // Batched: 2 types + tap + daemon-side spinner wait collapse from ~10 RPCs to 1.
@@ -96,6 +128,27 @@ test('performs action in gestures', async ({ device }) => {
   await expect(longPressLabel).toHaveText('Long pressed!', { timeout: 3_000 })
   await device.goBack()
   await device.getByDescription('Dashboard screen').waitFor()
+}, 30_000)
+
+// Trigger and allow camera permission request
+test('wait for permission and allow camera', async ({ device }) => {
+  const permsScreen         = device.getByText('Perms')
+  const cameraPermissionBtn = device.getByText('Request').nth(0)
+
+  await permsScreen.tap()
+
+  const [cameraPermission] = await Promise.all([
+    device.waitForPermission('camera'),
+    cameraPermissionBtn.tap(),
+  ])
+
+  await cameraPermission.allow()
+  await expect(device.getByText('granted')).toBeVisible()
+
+  await device.batch()
+    .goBack()
+    .waitVisible(device.getByDescription('Dashboard screen'))
+    .run()
 }, 30_000)
 
 // Batched: navigate to list screen + wait for navigation landmark in one shot.

@@ -122,6 +122,44 @@ test('first test', async ({ device }) => { … })
 test('second test', async ({ device }) => { … })
 ```
 
+`makeTest` options:
+
+| Option | Default | Description |
+|---|---|---|
+| `serial` | first device | ADB serial of the device to connect to |
+| `scope` | `'test'` | `'test'` = fresh device per test; `'file'` = shared across the suite |
+| `config` | `{}` | `MoblightConfig` or `{ timeout }` passed to `Device.connect()` |
+| `traceDir` | `'traces'` | Directory for per-test trace JSON files. Pass `false` to disable |
+
+Every test automatically writes a trace file to `traceDir/<test-name>.json` capturing all UI events, permission dialogs, and actions with timestamps. Set `traceDir: false` to opt out.
+
+### Permission dialogs
+
+Android permission dialogs are detected automatically from the event stream. Listen with `device.on('permission', …)` or await one with `device.waitForPermission()`:
+
+```ts
+// Auto-handle every dialog that appears
+device.on('permission', dialog => dialog.allow())
+
+// Wait for a specific permission dialog while triggering the action that causes it
+const [dialog] = await Promise.all([
+  device.waitForPermission('location'),
+  device.getById('btn_get_directions').tap(),
+])
+await dialog.allowWhileUsing()
+```
+
+`PermissionDialog` methods:
+
+| Method | Description |
+|---|---|
+| `.allow()` | Taps the most permissive button available ("Allow all the time" → "Allow") |
+| `.allowWhileUsing()` | Taps "Allow only while using the app"; falls back to `allow()` |
+| `.allowOnce()` | Taps "Only this time"; falls back to `allowWhileUsing()` |
+| `.deny()` | Taps "Don't allow" / "Deny" |
+
+The `dialog.permission` property is an `AndroidPermission` string identifying the group: `'camera'`, `'microphone'`, `'location'`, `'contacts'`, `'phone'`, `'sms'`, `'storage'`, `'calendar'`, `'sensors'`, `'activity'`, `'bluetooth'`, `'notifications'`, `'nearby-devices'`, or `'unknown'` (non-English locales / unrecognised dialogs).
+
 ### BatchBuilder — collapse multiple actions into one round-trip
 
 Sequential actions make separate RPCs. Batching collapses them into a single call and moves any waits to the daemon side:

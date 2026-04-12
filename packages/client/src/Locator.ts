@@ -299,7 +299,6 @@ export class Locator {
   private async waitForActionable(checks: ActionCheck[], timeout: number): Promise<AccessibilityNode> {
     const deadline = Date.now() + timeout
     const startTime = Date.now()
-    let didScroll = false
 
     while (true) {
       // Always fetch fresh — actionability checks need current state.
@@ -309,17 +308,7 @@ export class Locator {
       const node = this.resolveNode()  // O(1) from the rebuilt index
       const results = checks.map(check => ({ check, passed: CHECK_FN[check](node) }))
 
-      if (results.every(r => r.passed)) {
-        if (!didScroll) return node!
-
-        // Element just became visible after a scroll — wait for animation to settle.
-        await new Promise(r => setTimeout(r, 250))
-        this.treeCache.invalidate()
-        await this.treeCache.get()
-        const settledNode = this.resolveNode()
-        if (settledNode && checks.every(c => CHECK_FN[c](settledNode))) return settledNode
-        continue
-      }
+      if (results.every(r => r.passed)) return node!
 
       if (Date.now() >= deadline) {
         const checkLines = results
@@ -332,19 +321,24 @@ export class Locator {
         )
       }
 
-      // Auto-scroll: after a 200ms grace period, scroll whenever 'visible' fails.
+      // Auto-scroll: use ACTION_SCROLL_FORWARD after a 200ms grace period.
+      // Do NOT break on result.success=false — that can mean "key lookup failed"
+      // as well as "end of list". The timeout is the correct "not found" signal.
       if (checks.includes('visible') && !CHECK_FN.visible(node) && Date.now() - startTime > 200) {
-        // Use the snapshot nodes directly for finding the scrollable container.
         const tree = await this.treeCache.get()
         const scrollable = tree.nodes.find(n => n.scrollable)
         if (scrollable) {
-          didScroll = true
-          await this.scrollNode(scrollable, 'down')
+          await this.grpc.scroll({
+            node_key: scrollable.node_key || scrollable.resource_id,
+            forward: true,
+          })
+          await this.waiter.nextChange(200)  // wait for tree to reflect the new scroll position
           continue
         }
       }
 
-      await new Promise(r => setTimeout(r, 100))
+      // Wake immediately on the next UI event; 100ms fallback if none fires.
+      await this.waiter.nextChange(100)
     }
   }
 

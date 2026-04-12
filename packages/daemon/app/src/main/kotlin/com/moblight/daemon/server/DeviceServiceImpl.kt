@@ -10,16 +10,21 @@ import com.moblight.daemon.proto.*
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 class DeviceServiceImpl(
     private val uiAuto: UiAutomation
 ) : DeviceServiceGrpcKt.DeviceServiceCoroutineImplBase() {
 
-    private val gestures = GestureExecutor(uiAuto)
-    private val bridge   = UiAutomationBridge(uiAuto)
-    private val cache    = TreeCache(bridge)
-    private val capture  = ScreenCapture(uiAuto)
+    private val gestures     = GestureExecutor(uiAuto)
+    private val bridge       = UiAutomationBridge(uiAuto)
+    private val cache        = TreeCache(bridge)
+    private val capture      = ScreenCapture(uiAuto)
+    // Signals executeWait to re-check immediately instead of sleeping through its poll interval.
+    private val eventSignal  = MutableSharedFlow<Unit>(extraBufferCapacity = 64)
 
     override suspend fun tap(request: TapRequest): ActionResult {
         val ok = gestures.tap(request.x, request.y)
@@ -48,6 +53,11 @@ class DeviceServiceImpl(
 
     override suspend fun hideKeyboard(request: Empty): ActionResult {
         val ok = gestures.hideKeyboard()
+        return ActionResult.newBuilder().setSuccess(ok).build()
+    }
+
+    override suspend fun scroll(request: ScrollRequest): ActionResult {
+        val ok = gestures.scroll(request.nodeKey, request.forward)
         return ActionResult.newBuilder().setSuccess(ok).build()
     }
 
@@ -112,7 +122,6 @@ class DeviceServiceImpl(
 
     private suspend fun executeWait(wait: WaitCondition): ActionResult {
         val timeoutMs = if (wait.timeoutMs > 0) wait.timeoutMs.toLong() else 5_000L
-        val pollMs    = 50L
 
         return when (wait.kind) {
             WaitCondition.Kind.DELAY -> {
@@ -122,12 +131,16 @@ class DeviceServiceImpl(
             WaitCondition.Kind.NODE_VISIBLE -> {
                 val deadline = System.currentTimeMillis() + timeoutMs
                 while (System.currentTimeMillis() < deadline) {
+                    cache.invalidate()
                     val node = findNode(cache.get(), wait.nodeKey)
                     if (node != null && node.visible) {
                         return ActionResult.newBuilder().setSuccess(true).build()
                     }
-                    delay(pollMs)
-                    cache.invalidate()
+                    // Wait for an accessibility event rather than sleeping a fixed interval.
+                    // Falls back to 50ms if no event fires (safety net for missed events).
+                    val remaining = deadline - System.currentTimeMillis()
+                    if (remaining <= 0) break
+                    withTimeoutOrNull(minOf(remaining, 50L)) { eventSignal.first() }
                 }
                 ActionResult.newBuilder().setSuccess(false)
                     .setError("Timed out after ${timeoutMs}ms waiting for node visible: ${wait.nodeKey}")
@@ -136,12 +149,14 @@ class DeviceServiceImpl(
             WaitCondition.Kind.NODE_HIDDEN -> {
                 val deadline = System.currentTimeMillis() + timeoutMs
                 while (System.currentTimeMillis() < deadline) {
+                    cache.invalidate()
                     val node = findNode(cache.get(), wait.nodeKey)
                     if (node == null || !node.visible) {
                         return ActionResult.newBuilder().setSuccess(true).build()
                     }
-                    delay(pollMs)
-                    cache.invalidate()
+                    val remaining = deadline - System.currentTimeMillis()
+                    if (remaining <= 0) break
+                    withTimeoutOrNull(minOf(remaining, 50L)) { eventSignal.first() }
                 }
                 ActionResult.newBuilder().setSuccess(false)
                     .setError("Timed out after ${timeoutMs}ms waiting for node hidden: ${wait.nodeKey}")
@@ -159,7 +174,7 @@ class DeviceServiceImpl(
      * time so preceding actions (e.g. hideKeyboard) that shift the UI don't
      * leave the client aiming at a stale position.
      */
-    private fun executeTapByKey(nodeKey: String, longPress: Boolean): ActionResult {
+    private suspend fun executeTapByKey(nodeKey: String, longPress: Boolean): ActionResult {
         cache.invalidate()
         val node = findNode(cache.get(), nodeKey)
             ?: return ActionResult.newBuilder()
@@ -184,7 +199,10 @@ class DeviceServiceImpl(
     override fun streamEvents(request: Empty): Flow<UIEvent> = callbackFlow {
         AccessibilityStream.attach(
             uiAuto,
-            onInvalidate = { cache.invalidateAndDiff() },
+            onInvalidate = {
+                eventSignal.tryEmit(Unit)
+                cache.invalidateAndDiff()
+            },
             emit = { event -> trySend(event) },
         )
         awaitClose { /* UiAutomation listener is GC'd when the flow is cancelled */ }

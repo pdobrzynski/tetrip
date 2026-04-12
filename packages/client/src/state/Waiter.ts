@@ -53,14 +53,27 @@ export class Waiter {
         if (predicate(tree)) finish()
       }
 
-      // After each UI event, wait 100 ms for the tree to settle before reading it.
-      const onEvent = () => setTimeout(checkCached, 100)
+      // Device.ts registers its 'event' listener before Waiter does, so applyDiffs()
+      // has already run by the time onEvent fires — the cache is current, no settle needed.
+      const onEvent = () => checkCached()
 
       // 500 ms polling fallback — catches cases where an event was missed entirely.
       const poll = setInterval(checkFresh, 500)
 
       this.stream.on('event', onEvent)
       checkFresh()
+    })
+  }
+
+  /**
+   * Resolves on the next UI event, or after `fallbackMs` if none fires.
+   * Used by waitForActionable to avoid sleeping a fixed interval.
+   */
+  nextChange(fallbackMs: number): Promise<void> {
+    return new Promise(resolve => {
+      const done = () => { clearTimeout(t); this.stream.off('event', done); resolve() }
+      const t = setTimeout(done, fallbackMs)
+      this.stream.once('event', done)
     })
   }
 }

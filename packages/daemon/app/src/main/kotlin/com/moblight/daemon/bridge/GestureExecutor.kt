@@ -17,7 +17,9 @@ class GestureExecutor(private val uiAuto: UiAutomation) {
         if (!inject(MotionEvent.ACTION_DOWN, x, y, downTime, downTime)) {
             return clickNodeAt(x.toInt(), y.toInt())
         }
-        Thread.sleep(50)
+        // 16ms matches one frame — enough for the touch dispatcher to process DOWN
+        // before UP arrives, without the 50ms that was padding every tap.
+        Thread.sleep(16)
         inject(MotionEvent.ACTION_UP, x, y, downTime, SystemClock.uptimeMillis())
         return true
     }
@@ -48,7 +50,7 @@ class GestureExecutor(private val uiAuto: UiAutomation) {
         val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
             ?: return true  // no input focus → keyboard is already gone
         val cleared = focused.performAction(AccessibilityNodeInfo.ACTION_CLEAR_FOCUS)
-        if (cleared) Thread.sleep(200)  // wait for dismiss animation
+        if (cleared) Thread.sleep(100)  // wait for dismiss animation
         return cleared
     }
 
@@ -75,6 +77,56 @@ class GestureExecutor(private val uiAuto: UiAutomation) {
         return true
     }
 
+    /**
+     * Scrolls a container by one logical page using the accessibility scroll action.
+     * Faster and more reliable than gesture-based swipes for programmatic scrolling:
+     * no animation duration, no bounce physics, and returns false when the container
+     * is already at the end of its scrollable range (use for stall detection).
+     *
+     * node_key supports exact resource_id match and suffix match (e.g. "list_items"
+     * matches "com.example:id/list_items").
+     */
+    fun scroll(nodeKey: String, forward: Boolean): Boolean {
+        val root = uiAuto.rootInActiveWindow ?: return false
+        // Key lookup first; fall back to the first scrollable node in the tree so that
+        // class-path keys (no viewIdResourceName) don't silently return false.
+        val node = findScrollableByKey(root, nodeKey)
+            ?: findFirstScrollable(root)
+            ?: return false
+        val action = if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+                     else        AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+        return node.performAction(action)
+    }
+
+    private fun findScrollableByKey(root: AccessibilityNodeInfo, key: String): AccessibilityNodeInfo? {
+        // Fast path: resource ID lookup (handles fully qualified IDs).
+        root.findAccessibilityNodeInfosByViewId(key)
+            .firstOrNull { it.isScrollable }
+            ?.let { return it }
+
+        // Suffix walk: matches short keys like "list_items" → "com.example:id/list_items".
+        return walkForScrollable(root, key)
+    }
+
+    private fun walkForScrollable(node: AccessibilityNodeInfo, key: String): AccessibilityNodeInfo? {
+        val id = node.viewIdResourceName
+        if (node.isScrollable && id != null && (id == key || id.endsWith("/$key"))) return node
+        for (i in 0 until node.childCount) {
+            val found = walkForScrollable(node.getChild(i) ?: continue, key)
+            if (found != null) return found
+        }
+        return null
+    }
+
+    private fun findFirstScrollable(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        if (node.isScrollable) return node
+        for (i in 0 until node.childCount) {
+            val found = findFirstScrollable(node.getChild(i) ?: continue)
+            if (found != null) return found
+        }
+        return null
+    }
+
     fun type(text: String): Boolean {
         val args = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
@@ -95,9 +147,9 @@ class GestureExecutor(private val uiAuto: UiAutomation) {
         collectEditable(root, editables)
         val node = editables.getOrNull(index) ?: return false
 
-        // Focus the field
-        node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-        Thread.sleep(150)
+        // ACTION_SET_TEXT injects text directly without input focus — no keyboard needed.
+        // ACTION_CLICK was removed: clicking an EditText triggers the soft keyboard animation
+        // (~800ms per field), which adds no value since ACTION_SET_TEXT works without focus.
 
         // Clear existing text by setting it to "" so onValueChange("") fires in Compose,
         // keeping its internal state in sync before we set the real value.

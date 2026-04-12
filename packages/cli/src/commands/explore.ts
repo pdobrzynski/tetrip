@@ -23,7 +23,7 @@ export const exploreCommand = new Command('explore')
         const target = clickable[Math.floor(Math.random() * clickable.length)]
         const cx = (target.bounds.left + target.bounds.right) / 2
         const cy = (target.bounds.top + target.bounds.bottom) / 2
-        await device.tap(cx, cy)
+        await device['grpc'].tap({ x: cx, y: cy })
       }
       await new Promise(r => setTimeout(r, 1500))
     }

@@ -137,25 +137,13 @@ export class BatchBuilder {
    * which step failed and why).
    */
   async run(options: { timeout?: number } = {}): Promise<BatchResult> {
-    const timeoutMs = options.timeout ?? 5_000
-    const deadline  = Date.now() + timeoutMs
+    const perStepTimeout = options.timeout ?? 5_000
 
-    // Auto-wait: keep refreshing the tree and retrying locator resolution until
-    // every action resolves or the timeout elapses. This mirrors waitForActionable()
-    // so that batch steps wait for elements to appear, exactly like individual
-    // locator actions do.
-    let actions: object[]
-    while (true) {
-      this.treeCache.invalidate()
-      await this.treeCache.get()
-
-      try {
-        actions = this.pending.map((p, i) => this.resolve(p, i))
-        break  // all locators resolved — proceed to send
-      } catch (e: unknown) {
-        if (Date.now() >= deadline) throw e  // timeout: surface the "not found" error
-        await new Promise(r => setTimeout(r, 100))
-      }
+    // Resolve each step independently so every locator-based action gets its own
+    // full auto-wait budget rather than sharing a single deadline across all steps.
+    const actions: object[] = []
+    for (let i = 0; i < this.pending.length; i++) {
+      actions.push(await this.resolveStep(this.pending[i], i, perStepTimeout))
     }
 
     const raw = await this.grpc.batchActions({ actions })
@@ -176,6 +164,38 @@ export class BatchBuilder {
   }
 
   // ── Resolution ────────────────────────────────────────────────────────────────
+
+  /**
+   * Resolves a single pending action, retrying locator lookups with fresh
+   * snapshots until `timeout` elapses. Coordinate/text actions resolve
+   * immediately — they carry no element reference to wait for.
+   */
+  private async resolveStep(p: PendingAction, step: number, timeout: number): Promise<object> {
+    if (
+      p.kind === 'tap'         ||
+      p.kind === 'long_press'  ||
+      p.kind === 'type_text'   ||
+      p.kind === 'swipe'       ||
+      p.kind === 'go_back'     ||
+      p.kind === 'hide_keyboard' ||
+      p.kind === 'delay'
+    ) {
+      return this.resolve(p, step)
+    }
+
+    const deadline = Date.now() + timeout
+    while (true) {
+      this.treeCache.invalidate()
+      await this.treeCache.get()
+
+      try {
+        return this.resolve(p, step)
+      } catch (e: unknown) {
+        if (Date.now() >= deadline) throw e
+        //await new Promise(r => setTimeout(r, 100))
+      }
+    }
+  }
 
   private resolve(p: PendingAction, stepIndex: number): object {
     switch (p.kind) {
@@ -223,18 +243,6 @@ export class BatchBuilder {
     }
   }
 
-  /** Returns the center coordinates of the first node matched by `locator`. */
-  private centerOf(locator: Locator, step: number): { x: number; y: number } {
-    const nodes = this.treeCache.query(locator.query)
-    const node  = nodes[0]
-    if (!node) throw new Error(
-      `Batch step ${step}: element not found — ${describeQuery(locator.query)}`
-    )
-    return {
-      x: (node.bounds.left + node.bounds.right)  / 2,
-      y: (node.bounds.top  + node.bounds.bottom) / 2,
-    }
-  }
 
   /**
    * Returns the nth-editable index of the node matched by `locator`.

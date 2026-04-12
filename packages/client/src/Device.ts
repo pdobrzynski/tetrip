@@ -57,14 +57,19 @@ export class Device {
     })
   }
 
-  static async connect(serial?: string, { timeout = 15_000 }: { timeout?: number } = {}): Promise<Device> {
+  static async connect(
+    serial?: string,
+    { timeout, daemon }: { timeout?: number; daemon?: { timeout?: number } } = {}
+  ): Promise<Device> {
+    const connectTimeout = daemon?.timeout ?? timeout ?? 15_000
+
     const tunnel = await AdbTunnel.open(serial)
     const grpc = new GrpcClient('localhost:7777')
     try {
-      await grpc.waitReady(timeout)
+      await grpc.waitReady(connectTimeout)
     } catch {
       throw new Error(
-        `Could not connect to the moblight daemon on localhost:7777 within ${timeout}ms.\n` +
+        `Could not connect to the moblight daemon on localhost:7777 within ${connectTimeout}ms.\n` +
         `Make sure you ran: moblight connect`
       )
     }
@@ -72,43 +77,6 @@ export class Device {
     const device = new Device(grpc, events, tunnel)
     events.start()
     return device
-  }
-
-  async tap(x: number, y: number): Promise<void> {
-    await this.grpc.tap({ x, y })
-  }
-
-  async tapElement(resourceId: string): Promise<void> {
-    const tree: AccessibilityTree = await this.grpc.getTree()
-    const node = findById(tree.nodes, resourceId)
-    if (!node) throw new Error(`Element not found: ${resourceId}`)
-    const cx = (node.bounds.left + node.bounds.right) / 2
-    const cy = (node.bounds.top + node.bounds.bottom) / 2
-    await this.tap(cx, cy)
-  }
-
-  async tapByText(text: string): Promise<void> {
-    const tree: AccessibilityTree = await this.grpc.getTree()
-    const node = findByText(tree.nodes, text)
-    if (!node) {
-      const visible = collectTexts(tree.nodes)
-      throw new Error(`No element with text "${text}". Visible: ${JSON.stringify(visible)}`)
-    }
-    const cx = (node.bounds.left + node.bounds.right) / 2
-    const cy = (node.bounds.top + node.bounds.bottom) / 2
-    await this.tap(cx, cy)
-  }
-
-  async type(text: string): Promise<void> {
-    await this.grpc.type({ text })
-  }
-
-  async typeIntoNth(index: number, text: string): Promise<void> {
-    await this.grpc.typeIntoNth({ index, text })
-  }
-
-  async swipe(x1: number, y1: number, x2: number, y2: number, ms = 300): Promise<void> {
-    await this.grpc.swipe({ x1, y1, x2, y2, ms })
   }
 
   async waitFor(predicate: (tree: AccessibilityTree) => boolean, timeout = 5000): Promise<void> {
@@ -226,36 +194,47 @@ export class Device {
     return Buffer.from(result.jpeg)
   }
 
+  /**
+   * Waits until the UI event stream has been quiet for `quietMs` (default 300ms).
+   * Use this instead of a fixed sleep when you need to wait for animations or
+   * async state changes to settle before making assertions.
+   *
+   * @example
+   * await device.tap(someButton)
+   * await device.idle()          // wait for transition animation to finish
+   * await expect(screen).toBeVisible()
+   */
+  async idle(quietMs = 300, timeout = 5000): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const deadline = Date.now() + timeout
+      let timer: ReturnType<typeof setTimeout>
+
+      const settle = () => {
+        clearTimeout(timer)
+        timer = setTimeout(() => {
+          this.events.off('event', onEvent)
+          resolve()
+        }, quietMs)
+      }
+
+      const onEvent = () => {
+        if (Date.now() >= deadline) {
+          clearTimeout(timer)
+          this.events.off('event', onEvent)
+          reject(new Error(`device.idle() timed out after ${timeout}ms`))
+          return
+        }
+        settle()
+      }
+
+      this.events.on('event', onEvent)
+      settle()  // start the first quiet window immediately
+    })
+  }
+
   async disconnect(): Promise<void> {
     this.events.stop()
     this.grpc.close()
     await this.tunnel.close()
   }
-}
-
-function findById(nodes: AccessibilityNode[], id: string): AccessibilityNode | undefined {
-  for (const n of nodes) {
-    if (n.resource_id === id) return n
-    const found = findById(n.children ?? [], id)
-    if (found) return found
-  }
-  return undefined
-}
-
-function findByText(nodes: AccessibilityNode[], text: string): AccessibilityNode | undefined {
-  for (const n of nodes) {
-    if (n.text === text || n.content_desc === text) return n
-    const found = findByText(n.children ?? [], text)
-    if (found) return found
-  }
-  return undefined
-}
-
-function collectTexts(nodes: AccessibilityNode[]): string[] {
-  const out: string[] = []
-  for (const n of nodes) {
-    if (n.text) out.push(n.text)
-    out.push(...collectTexts(n.children ?? []))
-  }
-  return out
 }

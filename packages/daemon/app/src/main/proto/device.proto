@@ -18,9 +18,13 @@ service DeviceService {
   rpc GetTree      (Empty)            returns (AccessibilityTree);
   rpc StreamEvents    (Empty)            returns (stream UIEvent);
   rpc HideKeyboard    (Empty)            returns (ActionResult);
-  rpc BatchActions  (BatchRequest)      returns (BatchResult);
+  rpc BatchActions (BatchRequest)       returns (BatchResult);
+  // Scrolls a container by one page using AccessibilityNodeInfo.ACTION_SCROLL_FORWARD/BACKWARD.
+  // Returns success=false when already at the end of the scrollable range — use this for stall detection.
+  rpc Scroll       (ScrollRequest)      returns (ActionResult);
 }
 
+message ScrollRequest     { string node_key = 1; bool forward = 2; }
 message TapRequest        { float x = 1; float y = 2; }
 message TypeRequest       { string text = 1; }
 message TypeIntoNthRequest { int32 index = 1; string text = 2; }

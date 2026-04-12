@@ -72,6 +72,10 @@ export class GrpcClient {
     return this.client.streamEvents({})
   }
 
+  scroll(req: { node_key: string; forward: boolean }): Promise<{ success: boolean; error: string }> {
+    return this.unary('scroll', req)
+  }
+
   batchActions(req: { actions: object[] }): Promise<{
     success: boolean
     failed_at: number

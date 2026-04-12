@@ -2,29 +2,36 @@
 
 Android UI test automation with Playwright-style ergonomics.
 
-A gRPC daemon runs inside the Android Instrumentation process and exposes the accessibility tree, gesture injection, and event streaming over a forwarded ADB port. The TypeScript client wraps that into auto-retrying locators and assertions.
+A gRPC daemon runs inside the Android Instrumentation process and exposes the accessibility tree, gesture injection, and event streaming over a forwarded ADB port. The TypeScript client wraps that into auto-retrying locators, assertions, and batched actions.
 
 ```
-  ┌─────────────────────────────────┐
-  │  Test (TypeScript / Vitest)     │
-  │  Device → Locator → expect()    │
-  └────────────┬────────────────────┘
-               │ gRPC :7777 (adb forward)
-┌──────────────▼──────────────────────┐
-│  Daemon (Kotlin / Instrumentation)  |
-│  UiAutomation · AccessibilityService|
-│  GestureExecutor · ScreenCapture    │
-└─────────────────────────────────────┘
+  ┌──────────────────────────────────────────────────────┐
+  │  Test (TypeScript / Vitest)                          │
+  │                                                      │
+  │  device.getById('btn_login').tap()                   │
+  │  device.batch().typeInto(…).tap(…).waitVisible(…)    │
+  │  expect(locator).toBeVisible()                       │
+  └───────────────────────┬──────────────────────────────┘
+                          │ gRPC (unary + server-streaming)
+                          │ localhost:7777  ←  adb forward
+  ┌───────────────────────▼──────────────────────────────┐
+  │  Daemon  (Kotlin / Android Instrumentation)          │
+  │                                                      │
+  │  GestureExecutor  ──  UiAutomation API               │
+  │  AccessibilityStream  ──  diff events → client       │
+  └──────────────────────────────────────────────────────┘
 ```
+
+Events flow back continuously over the streaming channel. The client applies diffs locally so locator auto-wait never needs a polling round-trip — it reacts the moment the tree changes.
 
 ## Repo layout
 
 ```
-proto/              device.proto — single source of truth for the RPC contract
+proto/              device.proto — RPC contract (source of truth)
 packages/
   daemon/           Android Instrumentation app (Kotlin + gRPC)
   client/           TypeScript test client
-  cli/              moblight CLI (connect, run, explore)
+  cli/              moblight CLI
 apps/
   testapp/          Reference Compose app used in examples/
 examples/           Runnable test files
@@ -35,100 +42,212 @@ examples/           Runnable test files
 - Android device or emulator with USB debugging enabled
 - ADB in PATH
 - Node ≥ 20, pnpm ≥ 9
-- JDK 17+ (for Gradle)
+- JDK 17+ (only if building the daemon from source)
 
 ## Setup
 
 ```bash
+# 1. Install Node dependencies and build the TypeScript packages
 pnpm install
+pnpm build
 
-# Build and install the daemon onto the connected device
-cd packages/daemon
-./gradlew installDebug installDebugAndroidTest
+# 2. Install the daemon APK on the connected device
+pnpm mob:install
 
-# Forward the gRPC port
-adb forward tcp:7777 tcp:7777
-
-# Start the daemon (keeps running until killed)
-adb shell am instrument -w \
-  com.moblight.daemon.test/androidx.test.runner.AndroidJUnitRunner
+# 3. Start the daemon and open the ADB tunnel (keep this running)
+pnpm mob:connect
 ```
+
+That's it. The daemon stays running in the background until you call `pnpm mob:disconnect`.
 
 ## Running tests
 
 ```bash
-# Run a specific test file
-npx vitest run examples/e2e-flow.test.ts
-
 # Run all examples
-npx vitest run examples/
+pnpm test
+
+# Run a specific test file
+pnpm mob:run examples/e2e-flow.test.ts
+
+# Run against a specific device (when multiple are connected)
+pnpm mob:run examples/e2e-flow.test.ts -- -s emulator-5554
 ```
+
+## CLI reference
+
+| Command | Description |
+|---|---|
+| `pnpm mob:install` | Build and install the daemon APK onto the connected device |
+| `pnpm mob:connect` | Open ADB tunnel + start the daemon |
+| `pnpm mob:disconnect` | Stop the daemon and remove the port forward |
+| `pnpm mob:run <file>` | Execute a test file (wraps `vitest run`) |
+| `pnpm mob:explore` | Random-walk the foreground app and dump a state graph |
 
 ## Writing tests
 
+### Basic test
+
 ```ts
-import { Device, expect } from './packages/client/src'
+import { test, expect } from '@moblight/client'
 
-const device = await Device.connect()
+test('shows dashboard after login', async ({ device }) => {
+  const emailInput = device.getById('input_email')
+  const passInput  = device.getById('input_password')
+  const loginBtn   = device.getById('btn_login')
 
-// Locators
-const btn   = device.getById('btn_submit')        // testTag / resource ID
-const label = device.getByText('Welcome')
-const input = device.getByRole('textbox')
-const nth   = device.getByRole('checkbox').nth(2)
+  await emailInput.type('user@example.com')
+  await passInput.type('secret')
+  await loginBtn.tap()
 
-// Actions — all auto-wait for actionability (attached + visible + enabled)
-await btn.tap()
-await input.type('hello')
-await btn.longPress()
-await card.dragTo(dropZone)
-await list.scroll({ direction: 'down' })
-await row.swipe('left')             // e.g. swipe-to-delete
-
-// Assertions — all auto-retry with configurable timeout
-await expect(btn).toBeVisible()
-await expect(btn).toBeEnabled()
-await expect(btn).not.toBeDisabled()
-await expect(label).toHaveText('Done')
-await expect(label).toContainText(/tick: \d+/i)
-await expect(toggle).toBeChecked({ checked: false })
-await expect(input).toHaveValue('hello')
-
-// Device-level
-await device.goBack()
-await device.hideKeyboard()
-await device.waitForNavigation({ to: 'dashboard' })  // waits for screen_dashboard tag
-const jpeg = await device.screenshot()               // auto-hides keyboard first
-
-await device.disconnect()
+  await expect(device.getByDescription('Dashboard screen')).toBeVisible()
+})
 ```
 
-Locators support `nth(n)`, `count()`, and `all()` for multi-match scenarios.
+The `test` fixture automatically connects to the device before each test and disconnects after. To share a single connection across all tests in a file (faster for larger suites), use `makeTest`:
 
-Actions auto-scroll the nearest scrollable container if the target is off-screen (mirrors Playwright's scroll-into-view behaviour).
+```ts
+import { makeTest, expect } from '@moblight/client'
+
+const test = makeTest({ scope: 'file' })
+
+test('first test', async ({ device }) => { … })
+test('second test', async ({ device }) => { … })
+```
+
+### BatchBuilder — collapse multiple actions into one round-trip
+
+Sequential actions make separate RPCs. Batching collapses them into a single call and moves any waits to the daemon side:
+
+```
+Sequential (5 RPCs):                 Batched (1 RPC):
+
+typeInto(email)  ──→ daemon          batchActions([
+typeInto(pass)   ──→ daemon            typeIntoNth(0, email),
+tap(loginBtn)    ──→ daemon            typeIntoNth(1, pass),
+waitVisible(…)   ──→ daemon (poll)     tap(loginBtn),
+waitHidden(…)    ──→ daemon (poll)     waitVisible(spinner, 3s),
+                                       waitHidden(spinner, 5s),
+─── 5 round-trips ───               ]) ──→ daemon
+                                    ─── 1 round-trip ───
+```
+
+Use `device.batch()` to build and execute a batch:
+
+```ts
+test('login navigates to dashboard', async ({ device }) => {
+  const spinner   = device.getById('spinner_login')
+  const dashboard = device.getByDescription('Dashboard screen')
+
+  // All resolved in one daemon call — waits run on the device side.
+  await device.batch()
+    .typeInto(device.getById('input_email'),    'user@example.com')
+    .typeInto(device.getById('input_password'), 'secret')
+    .tap(device.getById('btn_login'))
+    .waitVisible(spinner,   3_000)   // daemon polls until spinner appears
+    .waitHidden(spinner,    5_000)   // daemon polls until spinner is gone
+    .run()
+
+  await expect(dashboard).toBeVisible()
+})
+```
+
+Batch builder methods:
+
+| Method | Description |
+|---|---|
+| `.tap(locator)` | Tap the center of a located element |
+| `.longPress(locator)` | Long-press a located element |
+| `.typeInto(locator, text)` | Type text into a located input |
+| `.typeText(text)` | Type into whichever input currently has focus |
+| `.waitVisible(locator, timeoutMs?)` | Pause batch until node becomes visible |
+| `.waitHidden(locator, timeoutMs?)` | Pause batch until node disappears |
+| `.delay(ms)` | Fixed delay between steps |
+| `.goBack()` | Press the system back button |
+| `.hideKeyboard()` | Dismiss the soft keyboard |
+| `.run(options?)` | Execute the batch; rejects on first failure |
+
+### Locators
+
+```ts
+device.getById('btn_submit')            // testTag / resource ID (suffix match)
+device.getByText('Welcome')             // visible text label
+device.getByDescription('Submit')       // accessibility contentDescription
+device.getByRole('textbox')             // button | textbox | checkbox | radio | switch | slider | img
+device.getByRole('button', { name: 'Log in' })
+device.getByBounds({ left: 32, top: 540, right: 443, bottom: 596 })
+```
+
+Locators support `.nth(n)`, `.count()`, and `.all()` for multi-match scenarios.
+
+### Actions
+
+```ts
+await locator.tap()
+await locator.longPress()
+await locator.type('hello')
+await locator.dragTo(otherLocator)
+```
+
+All actions auto-wait for the element to be attached, visible, and enabled before acting. Auto-scroll kicks in if the element is off-screen.
+
+### Assertions
+
+```ts
+await expect(locator).toBeVisible()
+await expect(locator).toBeHidden()
+await expect(locator).toBeEnabled()
+await expect(locator).toBeDisabled()
+await expect(locator).toBeChecked()
+await expect(locator).toBeChecked({ checked: false })
+await expect(locator).toHaveText('Done')
+await expect(locator).toContainText(/tick: \d+/i)
+await expect(locator).toHaveValue('hello')
+```
+
+All assertions auto-retry until the condition is met or the timeout expires (default 5s). Pass `{ timeout: ms }` to override.
+
+### Device-level helpers
+
+```ts
+await device.goBack()
+await device.hideKeyboard()
+await device.idle()                                   // wait for UI to stop changing
+await device.waitForNavigation({ to: 'dashboard' })  // waits for screen_dashboard node
+const jpeg = await device.screenshot()               // auto-hides keyboard first
+```
+
+## Configuration
+
+`moblight.config.ts` at the repo root:
+
+```ts
+import { defineConfig } from '@moblight/client'
+
+export default defineConfig({
+  daemon: { timeout: 20_000 },  // ms to wait for daemon on connect
+})
+```
 
 ## Proto contract
 
-`proto/device.proto` is the source of truth. The copy at `packages/daemon/app/src/main/proto/device.proto` must be kept in sync manually (Windows can't symlink across drives).
+`proto/device.proto` is the source of truth for the RPC contract. The copy at `packages/daemon/app/src/main/proto/device.proto` must be kept in sync manually (Windows symlinks across drives are unreliable).
 
-After editing the proto, regenerate stubs:
+After editing the proto:
 
 ```bash
-pnpm proto:gen
-cd packages/daemon && ./gradlew build
+pnpm proto:gen           # regenerate TypeScript stubs
+cd packages/daemon && ./gradlew build   # regenerate Kotlin stubs + build APK
 ```
 
-## Marking elements in your app
+## Building the daemon from source
 
-```kotlin
-// Compose — enable resource IDs from testTags
-@OptIn(ExperimentalComposeUiApi::class)
-Box(Modifier.semantics { testTagsAsResourceId = true }) {
+The pre-built APK bundled with the CLI (`packages/cli/apks/moblight-daemon.apk`) covers most use cases. To rebuild:
 
-    Button(
-        modifier = Modifier
-            .testTag("btn_submit")                          // → getById('btn_submit')
-            .semantics { contentDescription = "Submit" }    // → getByDescription('Submit')
-    ) { Text("Submit") }
-}
+```bash
+cd packages/daemon
+./gradlew assembleDebug assembleDebugAndroidTest
+
+# Copy the outputs to the CLI bundle (replaces the pre-built APK)
+cp app/build/outputs/apk/debug/app-debug.apk \
+   ../cli/apks/moblight-daemon.apk
 ```

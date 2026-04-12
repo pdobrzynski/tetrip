@@ -5,14 +5,28 @@
     "build": "pnpm -r build",
     "test": "pnpm -r test",
     "proto:gen": "scripts/gen-proto.sh",
-    "pulse": "ts-node packages/cli/src/index.ts"
+    "pulse": "ts-node packages/cli/src/index.ts",
+    "mob:install": "node packages/cli/dist/index.js install-daemon",
+    "mob:connect": "node packages/cli/dist/index.js connect",
+    "mob:disconnect": "node packages/cli/dist/index.js disconnect",
+    "mob:run": "node packages/cli/dist/index.js run",
+    "mob:explore": "node packages/cli/dist/index.js explore"
   },
   "engines": {
     "node": ">=20",
     "pnpm": ">=9"
   },
   "dependencies": {
+    "@grpc/grpc-js": "^1.14.3",
+    "@grpc/proto-loader": "^0.8.0",
+    "commander": "^14.0.3",
+    "graphology": "^0.26.0",
+    "jiti": "^1.21.7",
     "pnpm": "^10.33.0",
     "vitest": "^4.1.4"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.39",
+    "typescript": "^5.9.3"
   }
 }

@@ -16,7 +16,7 @@ describe('e2e flow', () => {
   }, 20_000)
 
   afterAll(async () => {
-    await device.disconnect()
+    await device?.disconnect()
   })
 
   beforeEach(async () => {
@@ -99,7 +99,7 @@ describe('e2e flow', () => {
     await device.goBack()
   }, 30_000)
 
-  it.only('auto-scrolls in list screen', async () => {
+  it('auto-scrolls in list screen', async () => {
     const list              = device.getByText('List screen')
     const lastListItem      = device.getByText('Item 20')
     const contentOfLastItem = device.getByText('Content for item_19')

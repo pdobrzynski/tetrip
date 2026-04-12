@@ -1,17 +1,24 @@
 {
-  "name": "@moblight/cli",
+  "name": "moblight",
   "version": "0.1.0",
-  "private": true,
+  "private": false,
+  "description": "Event-driven Android test automation CLI",
   "bin": {
     "moblight": "dist/index.js"
   },
+  "files": [
+    "dist",
+    "apks"
+  ],
   "scripts": {
     "build": "tsc",
     "dev": "ts-node src/index.ts"
   },
   "dependencies": {
+    "@grpc/grpc-js": "^1.10.0",
     "@moblight/client": "workspace:*",
-    "commander": "^12.0.0"
+    "commander": "^12.0.0",
+    "jiti": "^1.21.6"
   },
   "devDependencies": {
     "typescript": "^5.4.0",

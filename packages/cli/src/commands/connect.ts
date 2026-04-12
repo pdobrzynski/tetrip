@@ -1,7 +1,7 @@
 import { Command } from 'commander'
-import { execFile } from 'child_process'
+import { execFile, spawn } from 'child_process'
 import { promisify } from 'util'
-import * as net from 'net'
+import * as grpc from '@grpc/grpc-js'
 
 const execFileAsync = promisify(execFile)
 
@@ -29,37 +29,52 @@ export const connectCommand = new Command('connect')
     const serialArgs = serial ? ['-s', serial] : []
     await execFileAsync('adb', [...serialArgs, 'forward', 'tcp:7777', 'tcp:7777'])
 
-    // 3. Start daemon — fire and forget (it blocks inside the device)
+    // 3. Start daemon — detached so it outlives this process.
+    // -w keeps the adb connection alive, which is required for the instrumentation
+    // to stay running on the device. stdio: 'ignore' + unref() lets the CLI exit
+    // immediately while the daemon keeps running in the background.
     console.log('Starting daemon...')
-    execFile('adb', [
+    const child = spawn('adb', [
       ...serialArgs,
-      'shell', 'am', 'instrument',
+      'shell', 'am', 'instrument', '-w',
       'com.moblight.daemon/.DaemonInstrumentation',
-      // no -w flag — that would block this process
-    ])
+    ], {
+      detached: true,
+      stdio: 'ignore',
+    })
+    child.unref()
 
-    // 4. Poll localhost:7777 until the gRPC server is accepting connections
+    // 4. Poll via gRPC until the daemon is actually accepting connections.
+    // A raw TCP check would give a false positive here — ADB's host-side
+    // port-forwarding listener accepts TCP immediately after `adb forward`,
+    // regardless of whether the daemon is listening on the device side.
     console.log('Waiting for daemon to be ready...')
-    await waitForPort(7777, timeout)
+    await waitForGrpc('localhost:7777', timeout)
 
     console.log('Ready. Run `moblight run <test-file>` to execute a test.')
   })
 
-function waitForPort(port: number, timeoutMs: number): Promise<void> {
+function waitForGrpc(address: string, timeoutMs: number): Promise<void> {
   return new Promise((resolve, reject) => {
-    const deadline = Date.now() + timeoutMs
-    const attempt = () => {
-      const socket = net.connect(port, '127.0.0.1')
-      socket.once('connect', () => { socket.destroy(); resolve() })
-      socket.once('error', () => {
-        socket.destroy()
-        if (Date.now() >= deadline) {
+    const channel = new grpc.Channel(address, grpc.credentials.createInsecure(), {})
+    const deadline = new Date(Date.now() + timeoutMs)
+
+    function tryNext() {
+      const state = channel.getConnectivityState(true)
+      if (state === grpc.connectivityState.READY) {
+        channel.close()
+        resolve()
+        return
+      }
+      channel.watchConnectivityState(state, deadline, (err?: Error) => {
+        if (err) {
+          channel.close()
           reject(new Error(`Daemon did not start within ${timeoutMs}ms. Is the APK installed?`))
         } else {
-          setTimeout(attempt, 500)
+          tryNext()
         }
       })
     }
-    attempt()
+    tryNext()
   })
 }

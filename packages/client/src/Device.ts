@@ -46,10 +46,17 @@ export class Device {
     })
   }
 
-  static async connect(serial?: string): Promise<Device> {
+  static async connect(serial?: string, { timeout = 15_000 }: { timeout?: number } = {}): Promise<Device> {
     const tunnel = await AdbTunnel.open(serial)
     const grpc = new GrpcClient('localhost:7777')
-    await grpc.waitReady(5000)
+    try {
+      await grpc.waitReady(timeout)
+    } catch {
+      throw new Error(
+        `Could not connect to the moblight daemon on localhost:7777 within ${timeout}ms.\n` +
+        `Make sure you ran: moblight connect`
+      )
+    }
     const events = new EventStream(grpc)
     const device = new Device(grpc, events, tunnel)
     events.start()

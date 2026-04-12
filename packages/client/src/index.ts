@@ -1,3 +1,5 @@
+export { defineConfig } from './config'
+export type { MoblightConfig } from './config'
 export { Device } from './Device'
 export type { Role } from './Device'
 export { EventStream } from './session/EventStream'

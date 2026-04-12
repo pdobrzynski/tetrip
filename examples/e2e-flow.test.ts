@@ -58,8 +58,8 @@ test('navigates to dashboard on valid login', async ({ device }) => {
     .typeInto(device.getById('input_email'),    'user@nova.test')
     .typeInto(device.getById('input_password'), 'password123')
     .tap(loginBtn)
-    .waitVisible(spinner,  3_000)   // daemon polls until spinner appears
-    .waitHidden(spinner,   5_000)   // daemon polls until spinner disappears
+    .waitVisible(spinner,  3_000)
+    .waitHidden(spinner,   5_000)
     .run()
 
   await expect(dashboard).toBeVisible({ timeout: 5_000 })

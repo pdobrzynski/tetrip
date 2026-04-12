@@ -127,16 +127,16 @@ test('second test', async ({ device }) => { … })
 Sequential actions make separate RPCs. Batching collapses them into a single call and moves any waits to the daemon side:
 
 ```
-Sequential (5 RPCs):                 Batched (1 RPC):
+Sequential (5 RPCs):                      Batched (1 RPC):
 
-typeInto(email)  ──→ daemon          batchActions([
-typeInto(pass)   ──→ daemon            typeIntoNth(0, email),
-tap(loginBtn)    ──→ daemon            typeIntoNth(1, pass),
-waitVisible(…)   ──→ daemon (poll)     tap(loginBtn),
-waitHidden(…)    ──→ daemon (poll)     waitVisible(spinner, 3s),
-                                       waitHidden(spinner, 5s),
-─── 5 round-trips ───               ]) ──→ daemon
-                                    ─── 1 round-trip ───
+typeInto(input_email, 'user@…') ──→ daemon   batchActions([
+typeInto(input_password, '…')   ──→ daemon     typeInto(input_email, 'user@…'),
+tap(btn_login)                  ──→ daemon     typeInto(input_password, '…'),
+waitVisible(spinner_login)      ──→ daemon     tap(btn_login),
+waitHidden(spinner_login)       ──→ daemon     waitVisible(spinner_login, 3s),
+                                               waitHidden(spinner_login, 5s),
+─── 5 round-trips ───                        ]) ──→ daemon
+                                             ─── 1 round-trip ───
 ```
 
 Use `device.batch()` to build and execute a batch:

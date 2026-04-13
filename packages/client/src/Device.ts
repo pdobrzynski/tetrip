@@ -74,7 +74,7 @@ export class Device {
       // Forward to public listeners after the cache is updated.
       this.publicEmitter.emit(event.type, event)
       this.publicEmitter.emit('*', event)
-      const permDialog = detectPermissionDialog(event.diffs ?? [], this.grpc, this.treeCache)
+      const permDialog = detectPermissionDialog(event.diffs ?? [], this.grpc, this.treeCache, event)
       if (permDialog) this.publicEmitter.emit('permission', permDialog)
       const tree = await this.treeCache.get()
       const hash = this.detector.hash(tree)
@@ -178,7 +178,7 @@ export class Device {
    *   .run()
    */
   batch(): BatchBuilder {
-    return new BatchBuilder(this.treeCache, this.grpc, this.emitAction)
+    return new BatchBuilder(this.treeCache, this.waiter, this.grpc, this.emitAction)
   }
 
   async goBack(): Promise<void> {
@@ -236,6 +236,20 @@ export class Device {
    * await device.idle()          // wait for transition animation to finish
    * await expect(screen).toBeVisible()
    */
+  /**
+   * Resolves once the UI has been quiet for 100 ms after a scroll operation.
+   * Use this after `locator.scroll()` or a swipe-based scroll to let the animation
+   * settle before making assertions.
+   *
+   * @example
+   * await device.getById('list_items').scroll({ direction: 'down' })
+   * await device.waitForScrollIdle()
+   * await expect(device.getByText('Item 20')).toBeVisible()
+   */
+  async waitForScrollIdle(timeout = 3000): Promise<void> {
+    return this.idle(100, timeout)
+  }
+
   async idle(quietMs = 300, timeout = 5000): Promise<void> {
     return new Promise((resolve, reject) => {
       const deadline = Date.now() + timeout
@@ -289,6 +303,68 @@ export class Device {
   /** Remove a listener registered with `device.on()`. */
   off<K extends keyof DeviceEventMap>(type: K, handler: DeviceEventMap[K]): void {
     this.publicEmitter.off(type, handler as any)
+  }
+
+  /**
+   * Waits for an event to fire and returns its value. The promise should be
+   * created *before* the action that triggers the event to avoid a race condition.
+   *
+   * Accepts an optional predicate to skip non-matching events, and an optional
+   * timeout (default 30 000 ms).
+   *
+   * @example
+   * // Wait for any FRAME_STABLE after a tap:
+   * const stablePromise = device.waitForEvent('FRAME_STABLE')
+   * await device.getById('btn_submit').tap()
+   * await stablePromise
+   *
+   * @example
+   * // Wait for a NODE_APPEARED that contains a specific node key:
+   * const eventPromise = device.waitForEvent('NODE_APPEARED', e =>
+   *   e.diffs.some(d => d.key.includes('dashboard'))
+   * )
+   * await device.getById('btn_login').tap()
+   * const event = await eventPromise
+   *
+   * @example
+   * // With timeout override:
+   * const eventPromise = device.waitForEvent('navigation', { timeout: 10_000 })
+   * await device.getById('btn_start').tap()
+   * const nav = await eventPromise
+   */
+  waitForEvent<K extends keyof DeviceEventMap>(
+    event: K,
+    optionsOrPredicate?:
+      | ((value: Parameters<DeviceEventMap[K]>[0]) => boolean | Promise<boolean>)
+      | { predicate?: (value: Parameters<DeviceEventMap[K]>[0]) => boolean | Promise<boolean>; timeout?: number },
+  ): Promise<Parameters<DeviceEventMap[K]>[0]> {
+    const { predicate, timeout = 30_000 } =
+      typeof optionsOrPredicate === 'function'
+        ? { predicate: optionsOrPredicate, timeout: 30_000 }
+        : (optionsOrPredicate ?? {})
+
+    return new Promise<Parameters<DeviceEventMap[K]>[0]>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.publicEmitter.off(event as string, handler)
+        reject(new Error(`waitForEvent('${String(event)}') timed out after ${timeout}ms`))
+      }, timeout)
+
+      const handler = async (value: Parameters<DeviceEventMap[K]>[0]) => {
+        try {
+          if (!predicate || await predicate(value)) {
+            clearTimeout(timer)
+            this.publicEmitter.off(event as string, handler)
+            resolve(value)
+          }
+        } catch (err) {
+          clearTimeout(timer)
+          this.publicEmitter.off(event as string, handler)
+          reject(err)
+        }
+      }
+
+      this.publicEmitter.on(event as string, handler)
+    })
   }
 
   /**

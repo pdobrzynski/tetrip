@@ -83,8 +83,8 @@ message BatchAction {
     TypeRequest        type_text         = 3;
     TypeIntoNthRequest type_nth          = 4;
     SwipeRequest       swipe             = 5;
-    Empty              go_back           = 6;
-    Empty              hide_keyboard     = 7;
+    bool               go_back           = 6;
+    bool               hide_keyboard     = 7;
     WaitCondition      wait              = 8;
     TapByKeyRequest    tap_by_key        = 9;
     TapByKeyRequest    long_press_by_key = 10;
@@ -119,10 +119,12 @@ message UIEvent {
     NODE_DISAPPEARED = 1;
     TEXT_CHANGED     = 2;
     FOCUS_CHANGED    = 3;
+    FRAME_STABLE     = 4;  // no diffs + idle period elapsed — UI has settled
   }
-  Type              type      = 1;
-  string            source_id = 2;
-  string            text      = 3;
-  int64             timestamp = 4;
-  repeated NodeDiff diffs     = 5;  // what actually changed in the tree
+  Type              type          = 1;
+  string            source_id     = 2;
+  string            text          = 3;
+  int64             timestamp     = 4;
+  repeated NodeDiff diffs         = 5;  // what actually changed in the tree
+  string            event_package = 6;  // package of the window that changed; set on window transition events
 }

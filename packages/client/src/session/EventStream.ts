@@ -11,11 +11,12 @@ export interface NodeDiff {
 }
 
 export interface UIEvent {
-  type: 'NODE_APPEARED' | 'NODE_DISAPPEARED' | 'TEXT_CHANGED' | 'FOCUS_CHANGED'
+  type: 'NODE_APPEARED' | 'NODE_DISAPPEARED' | 'TEXT_CHANGED' | 'FOCUS_CHANGED' | 'FRAME_STABLE'
   source_id: string
   text: string
   timestamp: string
   diffs: NodeDiff[]
+  event_package?: string  // package of the window that changed; set on window transition events
 }
 
 export class EventStream extends EventEmitter {

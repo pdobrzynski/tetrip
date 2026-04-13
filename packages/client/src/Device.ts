@@ -292,6 +292,68 @@ export class Device {
   }
 
   /**
+   * Waits for an event to fire and returns its value. The promise should be
+   * created *before* the action that triggers the event to avoid a race condition.
+   *
+   * Accepts an optional predicate to skip non-matching events, and an optional
+   * timeout (default 30 000 ms).
+   *
+   * @example
+   * // Wait for any FRAME_STABLE after a tap:
+   * const stablePromise = device.waitForEvent('FRAME_STABLE')
+   * await device.getById('btn_submit').tap()
+   * await stablePromise
+   *
+   * @example
+   * // Wait for a NODE_APPEARED that contains a specific node key:
+   * const eventPromise = device.waitForEvent('NODE_APPEARED', e =>
+   *   e.diffs.some(d => d.key.includes('dashboard'))
+   * )
+   * await device.getById('btn_login').tap()
+   * const event = await eventPromise
+   *
+   * @example
+   * // With timeout override:
+   * const eventPromise = device.waitForEvent('navigation', { timeout: 10_000 })
+   * await device.getById('btn_start').tap()
+   * const nav = await eventPromise
+   */
+  waitForEvent<K extends keyof DeviceEventMap>(
+    event: K,
+    optionsOrPredicate?:
+      | ((value: Parameters<DeviceEventMap[K]>[0]) => boolean | Promise<boolean>)
+      | { predicate?: (value: Parameters<DeviceEventMap[K]>[0]) => boolean | Promise<boolean>; timeout?: number },
+  ): Promise<Parameters<DeviceEventMap[K]>[0]> {
+    const { predicate, timeout = 30_000 } =
+      typeof optionsOrPredicate === 'function'
+        ? { predicate: optionsOrPredicate, timeout: 30_000 }
+        : (optionsOrPredicate ?? {})
+
+    return new Promise<Parameters<DeviceEventMap[K]>[0]>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.publicEmitter.off(event as string, handler)
+        reject(new Error(`waitForEvent('${String(event)}') timed out after ${timeout}ms`))
+      }, timeout)
+
+      const handler = async (value: Parameters<DeviceEventMap[K]>[0]) => {
+        try {
+          if (!predicate || await predicate(value)) {
+            clearTimeout(timer)
+            this.publicEmitter.off(event as string, handler)
+            resolve(value)
+          }
+        } catch (err) {
+          clearTimeout(timer)
+          this.publicEmitter.off(event as string, handler)
+          reject(err)
+        }
+      }
+
+      this.publicEmitter.on(event as string, handler)
+    })
+  }
+
+  /**
    * Resolves the next time a permission dialog appears, returning a handle to
    * accept or deny it. Analogous to Playwright's `page.waitForEvent('filechooser')`.
    *

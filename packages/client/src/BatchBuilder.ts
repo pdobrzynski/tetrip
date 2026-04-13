@@ -234,10 +234,10 @@ export class BatchBuilder {
         return { swipe: { x1: p.x1, y1: p.y1, x2: p.x2, y2: p.y2, ms: p.ms } }
       }
       case 'go_back': {
-        return { go_back: {} }
+        return { go_back: true }
       }
       case 'hide_keyboard': {
-        return { hide_keyboard: {} }
+        return { hide_keyboard: true }
       }
       case 'wait_visible': {
         const key = this.nodeKeyOf(p.locator, stepIndex)
@@ -285,12 +285,15 @@ export class BatchBuilder {
     const nodes = this.treeCache.query(locator.query)
     if (nodes[0]) return nodes[0].node_key || nodes[0].resource_id
 
-    // Node not in snapshot yet — derive wait key from query for daemon suffix matching.
+    // Node not in snapshot yet — derive a synthetic wait key the daemon can match
+    // against the live tree once the target screen appears.
     const q = locator.query
-    if (q.resourceId) return q.resourceId
+    if (q.resourceId)  return q.resourceId
+    if (q.contentDesc) return `@desc:${q.contentDesc}`
+    if (q.text)        return `@text:${q.text}`
     throw new Error(
-      `Batch step ${step}: cannot derive wait key — node not found and no resourceId ` +
-      `to fall back on. ${describeQuery(q)}`
+      `Batch step ${step}: cannot derive wait key — node not found and query has no ` +
+      `resourceId, contentDesc, or text to fall back on. ${describeQuery(q)}`
     )
   }
 }

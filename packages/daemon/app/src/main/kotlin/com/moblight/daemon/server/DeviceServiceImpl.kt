@@ -190,13 +190,28 @@ class DeviceServiceImpl(
     }
 
     /**
-     * Find a node by key: exact match first, then suffix match.
-     * Suffix match lets the client pass a short resourceId like "spinner_login"
-     * which maps to a full key like "com.example:id/spinner_login".
+     * Find a node by key. Resolution order:
+     *  1. Synthetic @desc:<value> — match by contentDesc (set when client locator
+     *     used getByDescription and the node wasn't in the snapshot at batch-build time).
+     *  2. Synthetic @text:<value> — match by text (same situation for getByText).
+     *  3. Exact nodeKey match.
+     *  4. Suffix nodeKey match — lets the client pass a short resourceId like
+     *     "spinner_login" that maps to "com.example:id/spinner_login".
      */
     private fun findNode(tree: com.moblight.daemon.proto.AccessibilityTree, key: String) =
-        tree.nodesList.find { it.nodeKey == key }
-            ?: tree.nodesList.find { it.nodeKey.endsWith("/$key") }
+        when {
+            key.startsWith("@desc:") -> {
+                val desc = key.removePrefix("@desc:")
+                tree.nodesList.find { it.contentDesc == desc }
+            }
+            key.startsWith("@text:") -> {
+                val text = key.removePrefix("@text:")
+                tree.nodesList.find { it.text == text }
+            }
+            else ->
+                tree.nodesList.find { it.nodeKey == key }
+                    ?: tree.nodesList.find { it.nodeKey.endsWith("/$key") }
+        }
 
     override fun streamEvents(request: Empty): Flow<UIEvent> = callbackFlow {
         AccessibilityStream.attach(
@@ -220,9 +235,16 @@ class DeviceServiceImpl(
                 val diffs = cache.invalidateAndDiff()
                 if (diffs.isNotEmpty()) {
                     eventSignal.tryEmit(Unit)   // wake any in-flight executeWait
+                    val type = diffs.map { it.kind }.toSet().let { kinds ->
+                        when {
+                            com.moblight.daemon.proto.NodeDiff.Kind.REMOVED in kinds -> UIEvent.Type.NODE_DISAPPEARED
+                            com.moblight.daemon.proto.NodeDiff.Kind.ADDED   in kinds -> UIEvent.Type.NODE_APPEARED
+                            else -> UIEvent.Type.NODE_APPEARED
+                        }
+                    }
                     trySend(
                         UIEvent.newBuilder()
-                            .setType(UIEvent.Type.NODE_APPEARED)
+                            .setType(type)
                             .setTimestamp(System.currentTimeMillis())
                             .addAllDiffs(diffs)
                             .build()

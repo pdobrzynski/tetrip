@@ -7,6 +7,7 @@
     "test:compare": "tsx scripts/compare-results.ts",
     "test:baseline": "tsx scripts/update-baseline.ts",
     "proto:gen": "scripts/gen-proto.sh",
+    "daemon:build": "bash scripts/build-daemon.sh",
     "pulse": "ts-node packages/cli/src/index.ts",
     "mob:install": "node packages/cli/dist/index.js install-daemon",
     "mob:connect": "node packages/cli/dist/index.js connect",

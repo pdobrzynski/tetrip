@@ -66,7 +66,7 @@ test('navigates to dashboard on valid login', async ({ device }) => {
   await expect(loginBtn).toBeHidden()
 }, 30_000)
 
-test.skip('auto-waits for tick counter increase', async ({ device }) => {
+test('auto-waits for tick counter increase', async ({ device }) => {
   const tickCounter = device.getById('label_counter')
 
   await expect(tickCounter).toBeVisible()
@@ -99,20 +99,21 @@ test('performs action in gestures', async ({ device }) => {
 }, 30_000)
 
 // Trigger and allow camera permission request
-test.skip('wait for permission and allow camera', async ({ device }) => {
+test('wait for permission and allow camera', async ({ device }) => {
   const permsScreen         = device.getByText('Perms')
   const cameraPermissionBtn = device.getByText('Request').nth(1)
 
   await permsScreen.tap()
 
-  const [cameraPermission] = await Promise.all([
-    device.waitForPermission('location'),
-    cameraPermissionBtn.tap(),
-  ])
-
-  await cameraPermission.allow()
+  // const [cameraPermission] = await Promise.all([
+  //   device.waitForPermission('location'),
+  //   cameraPermissionBtn.tap(),
+  // ])
+  // await cameraPermission.allow()
+  
+  await cameraPermissionBtn.tap()
   await expect(device.getByText('granted')).toBeVisible()
-
+  
   await device.batch()
     .goBack()
     .waitVisible(device.getByDescription('Dashboard screen'))

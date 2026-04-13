@@ -11,7 +11,7 @@ export interface NodeDiff {
 }
 
 export interface UIEvent {
-  type: 'NODE_APPEARED' | 'NODE_DISAPPEARED' | 'TEXT_CHANGED' | 'FOCUS_CHANGED'
+  type: 'NODE_APPEARED' | 'NODE_DISAPPEARED' | 'TEXT_CHANGED' | 'FOCUS_CHANGED' | 'FRAME_STABLE'
   source_id: string
   text: string
   timestamp: string

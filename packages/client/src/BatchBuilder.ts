@@ -1,5 +1,6 @@
 import { GrpcClient } from './transport/GrpcClient'
 import { TreeCache } from './state/TreeCache'
+import { Waiter } from './state/Waiter'
 import { Locator, ActionEvent, describeQuery } from './Locator'
 
 // ── Pending action types (pre-resolution) ─────────────────────────────────────
@@ -50,6 +51,7 @@ export class BatchBuilder {
 
   constructor(
     private readonly treeCache: TreeCache,
+    private readonly waiter: Waiter,
     private readonly grpc: GrpcClient,
     private readonly onAction?: (e: ActionEvent) => void,
   ) {}
@@ -187,15 +189,20 @@ export class BatchBuilder {
     }
 
     const deadline = Date.now() + timeout
-    while (true) {
-      this.treeCache.invalidate()
-      await this.treeCache.get()
 
+    // One fresh fetch before we start — after this, applyDiffs keeps the
+    // cache current so get() inside the loop is always a cache hit.
+    this.treeCache.invalidate()
+    await this.treeCache.get()
+
+    while (true) {
       try {
         return this.resolve(p, step)
       } catch (e: unknown) {
         if (Date.now() >= deadline) throw e
-        //await new Promise(r => setTimeout(r, 100))
+        // Wake on the next event (daemon watchdog fires within 200 ms for any
+        // tree change) rather than spinning with back-to-back RPCs.
+        await this.waiter.nextChange(100)
       }
     }
   }

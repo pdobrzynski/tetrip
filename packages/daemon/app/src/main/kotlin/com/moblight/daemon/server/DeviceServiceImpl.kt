@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 class DeviceServiceImpl(
@@ -205,6 +207,30 @@ class DeviceServiceImpl(
             },
             emit = { event -> trySend(event) },
         )
-        awaitClose { /* UiAutomation listener is GC'd when the flow is cancelled */ }
+
+        // Watchdog: catches tree changes that Android never reports via accessibility
+        // events — network-driven UI updates, Compose AnimatedVisibility, data binding,
+        // etc. Diffs the live tree every 200 ms and emits a synthetic event when
+        // something changed. From the client's perspective this is indistinguishable
+        // from a real event, so waitUntil/waitForActionable resolve immediately rather
+        // than waiting for the 500 ms client-side polling fallback.
+        val watchdog = launch {
+            while (isActive) {
+                delay(200)
+                val diffs = cache.invalidateAndDiff()
+                if (diffs.isNotEmpty()) {
+                    eventSignal.tryEmit(Unit)   // wake any in-flight executeWait
+                    trySend(
+                        UIEvent.newBuilder()
+                            .setType(UIEvent.Type.NODE_APPEARED)
+                            .setTimestamp(System.currentTimeMillis())
+                            .addAllDiffs(diffs)
+                            .build()
+                    )
+                }
+            }
+        }
+
+        awaitClose { watchdog.cancel() }
     }
 }

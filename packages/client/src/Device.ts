@@ -178,7 +178,7 @@ export class Device {
    *   .run()
    */
   batch(): BatchBuilder {
-    return new BatchBuilder(this.treeCache, this.grpc, this.emitAction)
+    return new BatchBuilder(this.treeCache, this.waiter, this.grpc, this.emitAction)
   }
 
   async goBack(): Promise<void> {

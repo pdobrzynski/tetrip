@@ -121,9 +121,10 @@ message UIEvent {
     FOCUS_CHANGED    = 3;
     FRAME_STABLE     = 4;  // no diffs + idle period elapsed — UI has settled
   }
-  Type              type      = 1;
-  string            source_id = 2;
-  string            text      = 3;
-  int64             timestamp = 4;
-  repeated NodeDiff diffs     = 5;  // what actually changed in the tree
+  Type              type          = 1;
+  string            source_id     = 2;
+  string            text          = 3;
+  int64             timestamp     = 4;
+  repeated NodeDiff diffs         = 5;  // what actually changed in the tree
+  string            event_package = 6;  // package of the window that changed; set on window transition events
 }

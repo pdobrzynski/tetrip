@@ -175,24 +175,42 @@ const PERMISSION_CONTROLLER_PATTERNS = [
   'packageinstaller',   // pre-Android 10
 ]
 
+const PERMISSION_WINDOW_PACKAGES = [
+  'permissioncontroller',
+  'packageinstaller',
+]
+
 /**
- * Returns a `PermissionDialog` if the diff set indicates a permission dialog
- * just appeared, or `null` otherwise.
+ * Returns a `PermissionDialog` if the event indicates a permission dialog just
+ * appeared, or `null` otherwise.
  *
- * Detection uses resource IDs from the system permission controller (locale-
- * independent). The permission group is inferred from dialog text keywords
- * (English only — falls back to `'unknown'` on other locales).
+ * Two detection paths, tried in order:
+ *  1. Window-layer: `event_package` contains the permission controller package
+ *     name (locale-independent, fires on WINDOW_STATE_CHANGED before diffs arrive).
+ *  2. Diff-based fallback: ADDED nodes contain permission controller resource IDs
+ *     (locale-independent, works when event_package is absent).
+ *
+ * The permission group is inferred from dialog text keywords (English only —
+ * falls back to `'unknown'` on other locales).
  */
 export function detectPermissionDialog(
   diffs: NodeDiff[],
   grpc: GrpcClient,
   treeCache: TreeCache,
+  event?: { event_package?: string },
 ): PermissionDialog | null {
   const added = diffs.filter(d => d.kind === 'ADDED')
-  const isDialog = added.some(d =>
-    PERMISSION_CONTROLLER_PATTERNS.some(p => (d.node?.resource_id ?? d.key).includes(p))
-  )
-  if (!isDialog) return null
+
+  const isPermissionWindow =
+    event?.event_package != null &&
+    PERMISSION_WINDOW_PACKAGES.some(p => event.event_package!.includes(p))
+
+  if (!isPermissionWindow) {
+    const isDialog = added.some(d =>
+      PERMISSION_CONTROLLER_PATTERNS.some(p => (d.node?.resource_id ?? d.key).includes(p))
+    )
+    if (!isDialog) return null
+  }
 
   const addedText = added
     .filter(d => d.node?.text)

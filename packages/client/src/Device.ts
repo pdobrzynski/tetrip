@@ -74,7 +74,7 @@ export class Device {
       // Forward to public listeners after the cache is updated.
       this.publicEmitter.emit(event.type, event)
       this.publicEmitter.emit('*', event)
-      const permDialog = detectPermissionDialog(event.diffs ?? [], this.grpc, this.treeCache)
+      const permDialog = detectPermissionDialog(event.diffs ?? [], this.grpc, this.treeCache, event)
       if (permDialog) this.publicEmitter.emit('permission', permDialog)
       const tree = await this.treeCache.get()
       const hash = this.detector.hash(tree)
@@ -236,6 +236,20 @@ export class Device {
    * await device.idle()          // wait for transition animation to finish
    * await expect(screen).toBeVisible()
    */
+  /**
+   * Resolves once the UI has been quiet for 100 ms after a scroll operation.
+   * Use this after `locator.scroll()` or a swipe-based scroll to let the animation
+   * settle before making assertions.
+   *
+   * @example
+   * await device.getById('list_items').scroll({ direction: 'down' })
+   * await device.waitForScrollIdle()
+   * await expect(device.getByText('Item 20')).toBeVisible()
+   */
+  async waitForScrollIdle(timeout = 3000): Promise<void> {
+    return this.idle(100, timeout)
+  }
+
   async idle(quietMs = 300, timeout = 5000): Promise<void> {
     return new Promise((resolve, reject) => {
       const deadline = Date.now() + timeout

@@ -16,6 +16,7 @@ export interface UIEvent {
   text: string
   timestamp: string
   diffs: NodeDiff[]
+  event_package?: string  // package of the window that changed; set on window transition events
 }
 
 export class EventStream extends EventEmitter {

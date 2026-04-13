@@ -1,6 +1,7 @@
 package com.moblight.daemon.bridge
 
 import android.app.UiAutomation
+import android.view.accessibility.AccessibilityEvent
 import com.moblight.daemon.proto.NodeDiff
 import com.moblight.daemon.proto.UIEvent
 import kotlinx.coroutines.CoroutineScope
@@ -27,27 +28,57 @@ object AccessibilityStream {
         val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
         var debounceJob: Job? = null
         var lastEventTime = 0L
+        var knownWindowIds = emptySet<Int>()
 
         uiAuto.setOnAccessibilityEventListener { event ->
-            if (event.source == null) return@setOnAccessibilityEventListener
+            val isWindowTransition =
+                event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+                event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED
+
+            // Window transition events fire with no source on navigation and dialog
+            // appearances — let them through. Everything else with no source is noise.
+            if (event.source == null && !isWindowTransition) return@setOnAccessibilityEventListener
 
             lastEventTime = System.currentTimeMillis()
-
-            // All events coalesce: cancel any pending flush and restart the idle
-            // timer. The flush fires once the UI goes quiet for IDLE_MS, or
-            // unconditionally after MAX_COALESCE_MS to bound animation storms.
             debounceJob?.cancel()
-            val capturedLastEventTime = lastEventTime
-            debounceJob = scope.launch {
-                val deadline = capturedLastEventTime + MAX_COALESCE_MS
-                while (true) {
-                    delay(IDLE_MS)
-                    val idle = System.currentTimeMillis() - lastEventTime >= IDLE_MS
-                    val overdue = System.currentTimeMillis() >= deadline
-                    if (idle || overdue) break
+
+            if (isWindowTransition) {
+                // Derive package from new windows on WINDOWS_CHANGED (window-layer approach —
+                // locale-independent, fires before content diffs arrive), or fall back to
+                // event.packageName on WINDOW_STATE_CHANGED.
+                val pkg = if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
+                    val currentWindows = uiAuto.windows ?: emptyList()
+                    val currentIds = currentWindows.map { it.id }.toSet()
+                    val newPkg = currentWindows
+                        .filter { it.id !in knownWindowIds }
+                        .firstNotNullOfOrNull { it.root?.packageName?.toString() }
+                        ?: event.packageName?.toString() ?: ""
+                    knownWindowIds = currentIds
+                    newPkg
+                } else {
+                    event.packageName?.toString() ?: ""
                 }
-                val diffs = onInvalidate()
-                dispatchEvent(diffs, emit)
+
+                // Screen transitions need immediate notification — don't wait for idle.
+                debounceJob = scope.launch {
+                    val diffs = onInvalidate()
+                    dispatchEvent(diffs, emit, pkg)
+                }
+            } else {
+                // All other events: coalesce until the UI goes quiet for IDLE_MS,
+                // or unconditionally after MAX_COALESCE_MS to bound animation storms.
+                val capturedLastEventTime = lastEventTime
+                debounceJob = scope.launch {
+                    val deadline = capturedLastEventTime + MAX_COALESCE_MS
+                    while (true) {
+                        delay(IDLE_MS)
+                        val idle = System.currentTimeMillis() - lastEventTime >= IDLE_MS
+                        val overdue = System.currentTimeMillis() >= deadline
+                        if (idle || overdue) break
+                    }
+                    val diffs = onInvalidate()
+                    dispatchEvent(diffs, emit)
+                }
             }
         }
     }
@@ -55,15 +86,16 @@ object AccessibilityStream {
     private fun dispatchEvent(
         diffs: List<NodeDiff>,
         emit: (UIEvent) -> Unit,
+        eventPackage: String = "",
     ) {
         try {
             val type = typeFromDiffs(diffs)
-            val proto = UIEvent.newBuilder()
+            val builder = UIEvent.newBuilder()
                 .setType(type)
                 .setTimestamp(System.currentTimeMillis())
                 .addAllDiffs(diffs)
-                .build()
-            emit(proto)
+            if (eventPackage.isNotEmpty()) builder.setEventPackage(eventPackage)
+            emit(builder.build())
         } catch (_: Exception) {
             // Flow channel closed — listener will be GC'd
         }
@@ -83,7 +115,6 @@ object AccessibilityStream {
             NodeDiff.Kind.REMOVED in kinds -> UIEvent.Type.NODE_DISAPPEARED
             NodeDiff.Kind.ADDED   in kinds -> UIEvent.Type.NODE_APPEARED
             else -> {
-                // CHANGED only — inspect what changed
                 val anyTextChange = diffs.any { it.node.text.isNotEmpty() }
                 if (anyTextChange) UIEvent.Type.TEXT_CHANGED else UIEvent.Type.NODE_APPEARED
             }

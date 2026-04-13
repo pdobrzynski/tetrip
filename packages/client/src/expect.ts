@@ -1,4 +1,4 @@
-import { Locator } from './Locator'
+import { Locator, describeQuery } from './Locator'
 import { AccessibilityNode } from './state/StateDetector'
 
 export interface AssertOptions {
@@ -19,31 +19,43 @@ class LocatorAssert {
 
   /** Retries until the element is visible (or hidden, if negated). */
   toBeVisible(opts: AssertOptions = {}): Promise<void> {
+    const name  = this.negated ? 'not.toBeVisible' : 'toBeVisible'
     const state = this.negated ? 'hidden' : 'visible'
-    return this.locator.waitFor({ state, timeout: opts.timeout ?? DEFAULT_TIMEOUT })
+    return this.assert(name, () =>
+      this.locator.waitFor({ state, timeout: opts.timeout ?? DEFAULT_TIMEOUT })
+    )
   }
 
   /** Retries until the element is hidden (or visible, if negated). */
   toBeHidden(opts: AssertOptions = {}): Promise<void> {
+    const name  = this.negated ? 'not.toBeHidden' : 'toBeHidden'
     const state = this.negated ? 'visible' : 'hidden'
-    return this.locator.waitFor({ state, timeout: opts.timeout ?? DEFAULT_TIMEOUT })
+    return this.assert(name, () =>
+      this.locator.waitFor({ state, timeout: opts.timeout ?? DEFAULT_TIMEOUT })
+    )
   }
 
   /** Retries until the element is enabled (node.enabled === true). */
   toBeEnabled(opts: AssertOptions = {}): Promise<void> {
-    return this.retryNode(
-      node => node !== undefined && (this.negated ? !node.enabled : node.enabled),
-      opts.timeout ?? DEFAULT_TIMEOUT,
-      this.negated ? 'not.toBeEnabled' : 'toBeEnabled'
+    const name = this.negated ? 'not.toBeEnabled' : 'toBeEnabled'
+    return this.assert(name, () =>
+      this.retryNode(
+        node => node !== undefined && (this.negated ? !node.enabled : node.enabled),
+        opts.timeout ?? DEFAULT_TIMEOUT,
+        name,
+      )
     )
   }
 
   /** Retries until the element is disabled (node.enabled === false). */
   toBeDisabled(opts: AssertOptions = {}): Promise<void> {
-    return this.retryNode(
-      node => node !== undefined && (this.negated ? node.enabled : !node.enabled),
-      opts.timeout ?? DEFAULT_TIMEOUT,
-      this.negated ? 'not.toBeDisabled' : 'toBeDisabled'
+    const name = this.negated ? 'not.toBeDisabled' : 'toBeDisabled'
+    return this.assert(name, () =>
+      this.retryNode(
+        node => node !== undefined && (this.negated ? node.enabled : !node.enabled),
+        opts.timeout ?? DEFAULT_TIMEOUT,
+        name,
+      )
     )
   }
 
@@ -58,10 +70,13 @@ class LocatorAssert {
    */
   toBeChecked(opts: { checked?: boolean } & AssertOptions = {}): Promise<void> {
     const want = opts.checked ?? true
-    return this.retryNode(
-      node => node !== undefined && (this.negated ? node.checked !== want : node.checked === want),
-      opts.timeout ?? DEFAULT_TIMEOUT,
-      this.negated ? 'not.toBeChecked' : want ? 'toBeChecked' : 'toBeChecked({ checked: false })'
+    const name = this.negated ? 'not.toBeChecked' : want ? 'toBeChecked' : 'toBeChecked({ checked: false })'
+    return this.assert(name, () =>
+      this.retryNode(
+        node => node !== undefined && (this.negated ? node.checked !== want : node.checked === want),
+        opts.timeout ?? DEFAULT_TIMEOUT,
+        name,
+      )
     )
   }
 
@@ -74,15 +89,18 @@ class LocatorAssert {
    * await expect(ageInput).toHaveValue(25)
    */
   toHaveValue(expected: string | number, opts: AssertOptions = {}): Promise<void> {
-    const str = String(expected)
-    return this.retryNode(
-      node => {
-        if (node === undefined) return false
-        const matches = node.text === str
-        return this.negated ? !matches : matches
-      },
-      opts.timeout ?? DEFAULT_TIMEOUT,
-      this.negated ? `not.toHaveValue(${JSON.stringify(str)})` : `toHaveValue(${JSON.stringify(str)})`
+    const str  = String(expected)
+    const name = this.negated ? `not.toHaveValue(${JSON.stringify(str)})` : `toHaveValue(${JSON.stringify(str)})`
+    return this.assert(name, () =>
+      this.retryNode(
+        node => {
+          if (node === undefined) return false
+          const matches = node.text === str
+          return this.negated ? !matches : matches
+        },
+        opts.timeout ?? DEFAULT_TIMEOUT,
+        name,
+      )
     )
   }
 
@@ -97,33 +115,56 @@ class LocatorAssert {
    */
   toContainText(expected: string | RegExp | Array<string | RegExp>, opts: AssertOptions = {}): Promise<void> {
     const patterns = Array.isArray(expected) ? expected : [expected]
-    return this.retryNode(
-      node => {
-        if (node === undefined) return false
-        const haystack = [node.text, node.content_desc].filter(Boolean)
-        const allMatch = patterns.every(p =>
-          haystack.some(s => typeof p === 'string' ? s.includes(p) : p.test(s))
-        )
-        return this.negated ? !allMatch : allMatch
-      },
-      opts.timeout ?? DEFAULT_TIMEOUT,
-      this.negated
-        ? `not.toContainText(${describePatterns(patterns)})`
-        : `toContainText(${describePatterns(patterns)})`
+    const name     = this.negated
+      ? `not.toContainText(${describePatterns(patterns)})`
+      : `toContainText(${describePatterns(patterns)})`
+    return this.assert(name, () =>
+      this.retryNode(
+        node => {
+          if (node === undefined) return false
+          const haystack = [node.text, node.content_desc].filter(Boolean)
+          const allMatch = patterns.every(p =>
+            haystack.some(s => typeof p === 'string' ? s.includes(p) : p.test(s))
+          )
+          return this.negated ? !allMatch : allMatch
+        },
+        opts.timeout ?? DEFAULT_TIMEOUT,
+        name,
+      )
     )
   }
 
   /** Retries until the element's text (or content_desc) equals the expected string. */
   toHaveText(expected: string, opts: AssertOptions = {}): Promise<void> {
-    return this.retryNode(
-      node => {
-        if (node === undefined) return false
-        const matches = node.text === expected || node.content_desc === expected
-        return this.negated ? !matches : matches
-      },
-      opts.timeout ?? DEFAULT_TIMEOUT,
-      this.negated ? `not.toHaveText("${expected}")` : `toHaveText("${expected}")`
+    const name = this.negated ? `not.toHaveText("${expected}")` : `toHaveText("${expected}")`
+    return this.assert(name, () =>
+      this.retryNode(
+        node => {
+          if (node === undefined) return false
+          const matches = node.text === expected || node.content_desc === expected
+          return this.negated ? !matches : matches
+        },
+        opts.timeout ?? DEFAULT_TIMEOUT,
+        name,
+      )
     )
+  }
+
+  // ── Internals ─────────────────────────────────────────────────────────────────
+
+  /**
+   * Runs an assertion, emitting a pass or fail trace entry either way.
+   * Rethrows on failure so the test still fails normally.
+   */
+  private async assert(name: string, run: () => Promise<void>): Promise<void> {
+    const target = describeQuery(this.locator.query)
+    try {
+      await run()
+      this.locator.recordAction({ action: 'assert', assertion: name, target, result: 'pass' })
+    } catch (err) {
+      this.locator.recordAction({ action: 'assert', assertion: name, target, result: 'fail' })
+      throw err
+    }
   }
 
   private retryNode(

@@ -14,6 +14,7 @@ export type ActionEvent =
   | { action: 'scroll';    target: string; direction: string }
   | { action: 'goBack' }
   | { action: 'batch';     steps: string[] }
+  | { action: 'assert';    assertion: string; target: string; result: 'pass' | 'fail' }
 
 // ── Bounds ────────────────────────────────────────────────────────────────────
 
@@ -88,6 +89,11 @@ export class Locator {
     private readonly nthIndex?: number,
     private readonly onAction?: (e: ActionEvent) => void,
   ) {}
+
+  /** Emit an action event — used by LocatorAssert to record assertion outcomes. */
+  recordAction(e: ActionEvent): void {
+    this.onAction?.(e)
+  }
 
   /**
    * Resolve this locator's node from the current index snapshot.

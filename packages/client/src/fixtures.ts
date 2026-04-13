@@ -1,34 +1,76 @@
 import { test as base } from 'vitest'
 import { writeFileSync, mkdirSync } from 'fs'
 import { join } from 'path'
-import { Device } from './Device'
+import { Device, NavigationEvent } from './Device'
 import { UIEvent } from './session/EventStream'
 import { PermissionDialog } from './session/PermissionDialog'
 import { ActionEvent } from './Locator'
 import { MoblightConfig } from './config'
 
+// ── Trace entry types ─────────────────────────────────────────────────────────
+
+type DiffNode = {
+  node_key:     string
+  resource_id:  string
+  class_name:   string
+  text:         string
+  content_desc: string
+  bounds:       { left: number; top: number; right: number; bottom: number }
+  clickable:    boolean
+  focused:      boolean
+  visible:      boolean
+  enabled:      boolean
+  checked:      boolean
+  editable:     boolean
+  scrollable:   boolean
+  content_hash: number
+}
+
+/** Standard trace — lightweight summary of each event. */
 type UITraceEntry = {
-  ms: number
-  kind: 'ui'
-  type: string
+  ms:       number
+  kind:     'ui'
+  type:     string
   source_id: string
-  text: string
+  text:     string
   diffs: Array<{ kind: string; key: string; text: string; visible: boolean }>
 }
 
+/** Verbose trace — all node fields for every diff, plus server timestamp and sequence. */
+type UITraceEntryVerbose = {
+  ms:        number
+  seq:       number
+  kind:      'ui'
+  type:      string
+  source_id: string
+  text:      string
+  server_ts: string | number
+  diff_count: number
+  diffs: Array<{ kind: string; key: string; node: DiffNode | null }>
+}
+
 type PermissionTraceEntry = {
-  ms: number
-  kind: 'permission'
+  ms:         number
+  kind:       'permission'
   permission: string
 }
 
 type ActionTraceEntry = { ms: number; kind: 'action' } & ActionEvent
 
-type TraceEntry = UITraceEntry | PermissionTraceEntry | ActionTraceEntry
+type NavigationTraceEntry = { ms: number; kind: 'navigation' } & NavigationEvent
+
+type TraceEntry =
+  | UITraceEntry
+  | UITraceEntryVerbose
+  | PermissionTraceEntry
+  | ActionTraceEntry
+  | NavigationTraceEntry
+
+// ── Fixture ───────────────────────────────────────────────────────────────────
 
 type DeviceFixtures = {
   device: Device
-  /** Auto fixture — collects all UIEvents during the test and saves to traces/<name>.json. */
+  /** Auto fixture — collects all events during the test and saves to traces/<name>.json. */
   _trace: void
 }
 
@@ -53,6 +95,9 @@ type DeviceFixtures = {
  *
  * // Shared device across the suite (faster — one connect/disconnect per file):
  * export const test = makeTest({ scope: 'file' })
+ *
+ * // Full detail for debugging — every node field, server timestamp, sequence:
+ * export const test = makeTest({ verbose: true })
  */
 export function makeTest(options: {
   /** Device serial to connect to. Omit to use the first detected device. */
@@ -66,8 +111,19 @@ export function makeTest(options: {
    * Defaults to `'traces'`. Pass `false` to disable tracing.
    */
   traceDir?: string | false
+  /**
+   * When true, each UI event entry includes all 13 AccessibilityNode fields
+   * for every diff (instead of just text + visible), plus the daemon-side
+   * timestamp and a sequence number.
+   *
+   * Useful for understanding which events fire during a flow and what the
+   * node state looks like at each step — without any extra test code.
+   *
+   * @default false
+   */
+  verbose?: boolean
 } = {}) {
-  const { serial, scope = 'test', config = {}, traceDir = 'traces' } = options
+  const { serial, scope = 'test', config = {}, traceDir = 'traces', verbose = false } = options
 
   return base.extend<DeviceFixtures>({
     device: [
@@ -86,27 +142,61 @@ export function makeTest(options: {
 
         const entries: TraceEntry[] = []
         const t0 = Date.now()
+        let seq = 0
 
-        const uiListener = (event: UIEvent) => {
-          entries.push({
-            ms: Date.now() - t0,
-            kind: 'ui',
-            type: event.type,
-            source_id: event.source_id ?? '',
-            text: event.text ?? '',
-            diffs: event.diffs?.map(d => ({
-              kind: d.kind,
-              key: d.key,
-              text: d.node?.text ?? '',
-              visible: d.node?.visible ?? false,
-            })) ?? [],
-          })
-        }
+        const uiListener = verbose
+          ? (event: UIEvent) => {
+              entries.push({
+                ms:         Date.now() - t0,
+                seq:        seq++,
+                kind:       'ui',
+                type:       event.type,
+                source_id:  event.source_id ?? '',
+                text:       event.text ?? '',
+                server_ts:  event.timestamp,
+                diff_count: event.diffs?.length ?? 0,
+                diffs: (event.diffs ?? []).map(d => ({
+                  kind: d.kind,
+                  key:  d.key,
+                  node: d.node ? {
+                    node_key:     d.node.node_key,
+                    resource_id:  d.node.resource_id,
+                    class_name:   d.node.class_name,
+                    text:         d.node.text,
+                    content_desc: d.node.content_desc,
+                    bounds:       d.node.bounds,
+                    clickable:    d.node.clickable,
+                    focused:      d.node.focused,
+                    visible:      d.node.visible,
+                    enabled:      d.node.enabled,
+                    checked:      d.node.checked,
+                    editable:     d.node.editable,
+                    scrollable:   d.node.scrollable,
+                    content_hash: d.node.content_hash,
+                  } : null,
+                })),
+              })
+            }
+          : (event: UIEvent) => {
+              entries.push({
+                ms:        Date.now() - t0,
+                kind:      'ui',
+                type:      event.type,
+                source_id: event.source_id ?? '',
+                text:      event.text ?? '',
+                diffs: event.diffs?.map(d => ({
+                  kind:    d.kind,
+                  key:     d.key,
+                  text:    d.node?.text ?? '',
+                  visible: d.node?.visible ?? false,
+                })) ?? [],
+              })
+            }
 
         const permissionListener = (dialog: PermissionDialog) => {
           entries.push({
-            ms: Date.now() - t0,
-            kind: 'permission',
+            ms:         Date.now() - t0,
+            kind:       'permission',
             permission: dialog.permission,
           })
         }
@@ -115,13 +205,19 @@ export function makeTest(options: {
           entries.push({ ms: Date.now() - t0, kind: 'action', ...event })
         }
 
+        const navigationListener = (event: NavigationEvent) => {
+          entries.push({ ms: Date.now() - t0, kind: 'navigation', ...event })
+        }
+
         device.on('*', uiListener)
         device.on('permission', permissionListener)
         device.on('action', actionListener)
+        device.on('navigation', navigationListener)
         await use()
         device.off('*', uiListener)
         device.off('permission', permissionListener)
         device.off('action', actionListener)
+        device.off('navigation', navigationListener)
 
         // Sanitise the test name for use as a filename.
         const safeName = task.name.replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '').toLowerCase()

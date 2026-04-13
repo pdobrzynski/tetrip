@@ -13,23 +13,33 @@ export interface StateEdge {
 
 export class StateGraph {
   private graph = new Graph<StateNode, StateEdge>({ type: 'directed', multi: false })
-  private currentHash: string | null = null
+  private _currentHash: string | null = null
 
-  record(hash: string, action?: string): void {
-    if (!this.graph.hasNode(hash)) {
+  get currentHash(): string | null {
+    return this._currentHash
+  }
+
+  /**
+   * Records a state visit and returns `true` when `hash` is seen for the
+   * first time (i.e. the transition is a navigation to a brand-new screen).
+   */
+  record(hash: string, action?: string): boolean {
+    const isNew = !this.graph.hasNode(hash)
+    if (isNew) {
       this.graph.addNode(hash, { hash, visitCount: 0, firstSeen: Date.now() })
     }
     this.graph.updateNodeAttribute(hash, 'visitCount', v => (v ?? 0) + 1)
 
-    if (this.currentHash && action) {
-      const edgeKey = `${this.currentHash}->${hash}`
+    if (this._currentHash && action) {
+      const edgeKey = `${this._currentHash}->${hash}`
       if (!this.graph.hasEdge(edgeKey)) {
-        this.graph.addEdgeWithKey(edgeKey, this.currentHash, hash, { action, count: 0 })
+        this.graph.addEdgeWithKey(edgeKey, this._currentHash, hash, { action, count: 0 })
       }
       this.graph.updateEdgeAttribute(edgeKey, 'count', c => (c ?? 0) + 1)
     }
 
-    this.currentHash = hash
+    this._currentHash = hash
+    return isNew
   }
 
   export(): object {

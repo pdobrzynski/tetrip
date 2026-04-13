@@ -313,9 +313,9 @@ export class Locator {
   }
 
   /**
-   * Polls until all required checks pass, then returns the node.
-   * Forces a fresh fetch on each iteration (invalidate + get) so actionability
-   * state is never read from a stale snapshot.
+   * Waits until all required checks pass, then returns the node.
+   * Starts with one fresh fetch, then relies on applyDiffs() keeping the cache
+   * current after every event — no extra RPC per iteration.
    * If 'visible' keeps failing while the element is attached, automatically
    * scrolls the nearest scrollable container downward (scroll-into-view).
    */
@@ -323,9 +323,12 @@ export class Locator {
     const deadline = Date.now() + timeout
     const startTime = Date.now()
 
+    // One fresh fetch at the start — after this, Device.ts keeps the cache
+    // current via applyDiffs(), so get() inside the loop is always a cache hit
+    // (or shares an already-in-flight RPC on 0-diff events).
+    this.treeCache.invalidate()
+
     while (true) {
-      // Always fetch fresh — actionability checks need current state.
-      this.treeCache.invalidate()
       await this.treeCache.get()
 
       const node = this.resolveNode()  // O(1) from the rebuilt index
@@ -356,6 +359,7 @@ export class Locator {
             forward: true,
           })
           await this.waiter.nextChange(200)  // wait for tree to reflect the new scroll position
+          this.treeCache.invalidate()        // scroll changed positions — next get() must be fresh
           continue
         }
       }

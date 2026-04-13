@@ -11,12 +11,15 @@ import { Locator, LocatorQuery, BoundsQuery, ActionEvent } from './Locator'
 import { BatchBuilder } from './BatchBuilder'
 
 /** Maps each subscribable event name to the argument its handler receives. */
+export type NavigationEvent = { from: string; to: string }
+
 type DeviceEventMap = {
   [K in UIEvent['type']]: (event: UIEvent) => void
 } & {
   '*':        (event: UIEvent) => void
   permission: (dialog: PermissionDialog) => void
   action:     (event: ActionEvent) => void
+  navigation: (event: NavigationEvent) => void
 }
 
 export type DeviceEventType = keyof DeviceEventMap
@@ -74,7 +77,12 @@ export class Device {
       const permDialog = detectPermissionDialog(event.diffs ?? [], this.grpc, this.treeCache)
       if (permDialog) this.publicEmitter.emit('permission', permDialog)
       const tree = await this.treeCache.get()
-      this.graph.record(this.detector.hash(tree))
+      const hash = this.detector.hash(tree)
+      const from = this.graph.currentHash
+      const isNew = this.graph.record(hash)
+      if (isNew && from !== null) {
+        this.publicEmitter.emit('navigation', { from, to: hash })
+      }
     })
   }
 

@@ -1,4 +1,4 @@
-import { EventStream } from '../session/EventStream'
+import { EventStream, UIEvent } from '../session/EventStream'
 import { AccessibilityNode, AccessibilityTree } from './StateDetector'
 import { TreeCache } from './TreeCache'
 
@@ -55,7 +55,12 @@ export class Waiter {
 
       // Device.ts registers its 'event' listener before Waiter does, so applyDiffs()
       // has already run by the time onEvent fires — the cache is current, no settle needed.
-      const onEvent = () => checkCached()
+      // Skip the predicate check entirely when the event carried no diffs: the tree
+      // didn't change, so the result would be identical to the previous check.
+      const onEvent = (event: UIEvent) => {
+        if (event.diffs !== undefined && event.diffs.length === 0) return
+        checkCached()
+      }
 
       // 500 ms polling fallback — catches cases where an event was missed entirely.
       const poll = setInterval(checkFresh, 500)

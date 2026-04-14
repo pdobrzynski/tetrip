@@ -25,6 +25,17 @@ type DeviceEventMap = {
 export type DeviceEventType = keyof DeviceEventMap
 
 /**
+ * Named hardware keys accepted by device.pressKey().
+ * Maps to Android KeyEvent keycodes on the daemon side.
+ */
+export type KeyCode =
+  | 'back'         | 'home'         | 'enter'
+  | 'delete'       | 'tab'          | 'space'
+  | 'escape'       | 'menu'
+  | 'volume_up'    | 'volume_down'  | 'power'
+  | 'dpad_up'      | 'dpad_down'    | 'dpad_left' | 'dpad_right' | 'dpad_center'
+
+/**
  * Android widget class names, abstracted into Playwright-style role names.
  * Used with device.getByRole().
  */
@@ -184,6 +195,20 @@ export class Device {
   async goBack(): Promise<void> {
     this.emitAction({ action: 'goBack' })
     await this.grpc.goBack()
+  }
+
+  /**
+   * Injects a hardware key event by name.                                                                                                                                         
+   * Use for keys that have no semantic locator equivalent — IME "Done", volume,                                                                                                   
+   * navigation keys, or dismissing dialogs with Escape.                                                                                                                           
+   *                                                                                                                                                                               
+   * @example                                                                                                                                                                      
+   * await device.pressKey('enter')        // confirm IME / submit form                                                                                                            
+   * await device.pressKey('volume_up')    // test media-volume UI                                                                                                                 
+   * await device.pressKey('dpad_right')   // navigate focusable carousel                                                                                                          
+   */                                                                                                                                                                              
+  async pressKey(key: KeyCode): Promise<void> {                                                                                                                                    
+    await this.grpc.pressKey({ key })                                                                                                                                              
   }
 
   /**

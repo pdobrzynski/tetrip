@@ -1,7 +1,7 @@
 export { defineConfig } from './config'
 export type { MoblightConfig } from './config'
 export { Device } from './Device'
-export type { Role, DeviceEventType } from './Device'
+export type { Role, KeyCode, DeviceEventType } from './Device'
 export { PermissionDialog } from './session/PermissionDialog'
 export type { AndroidPermission } from './session/PermissionDialog'
 export { EventStream } from './session/EventStream'

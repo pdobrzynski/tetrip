@@ -5,10 +5,8 @@
  * Prereq: mob connect (daemon running, port 7777 forwarded)
  */
 
-import { writeFileSync } from 'fs'
 import { makeTest } from '../packages/client/src/fixtures'
 import { expect } from '../packages/client/src'
-import type { UIEvent } from '../packages/client/src'
 
 const test = makeTest({ scope: 'file', verbose: true })
 

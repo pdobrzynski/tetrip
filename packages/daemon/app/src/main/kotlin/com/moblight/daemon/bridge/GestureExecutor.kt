@@ -6,6 +6,7 @@ import android.graphics.Rect
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.InputDevice
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import kotlin.math.max
@@ -40,6 +41,33 @@ class GestureExecutor(private val uiAuto: UiAutomation) {
 
     fun goBack(): Boolean =
         uiAuto.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+
+    /**
+     * Injects a hardware key DOWN+UP pair by name. Returns false if the name is
+     * not recognised. Volume and power keys require no app permission beyond the
+     * INJECT_EVENTS grant that UiAutomation already holds.
+     */
+    fun pressKey(keyName: String): Boolean {
+        val keyCode = KEY_NAME_TO_CODE[keyName] ?: return false
+        val downTime = SystemClock.uptimeMillis()
+        val down = KeyEvent(downTime, downTime, KeyEvent.ACTION_DOWN, keyCode, 0)
+        val up   = KeyEvent(downTime, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, keyCode, 0)
+        return uiAuto.injectInputEvent(down, true) && uiAuto.injectInputEvent(up, true)
+    }
+
+    /**
+     * Clears the nth editable field via ACTION_SET_TEXT(""). Index matches
+     * the same ordering used by typeIntoNth.
+     */
+    fun clearText(index: Int): Boolean {
+        val root = uiAuto.rootInActiveWindow ?: return false
+        val editables = mutableListOf<AccessibilityNodeInfo>()
+        collectEditable(root, editables)
+        val node = editables.getOrNull(index) ?: return false
+        return node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "")
+        })
+    }
 
     /**
      * Dismisses the soft keyboard by clearing input focus from the currently
@@ -214,5 +242,26 @@ class GestureExecutor(private val uiAuto: UiAutomation) {
         for (i in 0 until node.childCount) {
             node.getChild(i)?.let { collectEditable(it, result) }
         }
+    }
+
+    companion object {
+        private val KEY_NAME_TO_CODE = mapOf(
+            "back"         to KeyEvent.KEYCODE_BACK,
+            "home"         to KeyEvent.KEYCODE_HOME,
+            "enter"        to KeyEvent.KEYCODE_ENTER,
+            "delete"       to KeyEvent.KEYCODE_DEL,
+            "tab"          to KeyEvent.KEYCODE_TAB,
+            "space"        to KeyEvent.KEYCODE_SPACE,
+            "escape"       to KeyEvent.KEYCODE_ESCAPE,
+            "menu"         to KeyEvent.KEYCODE_MENU,
+            "volume_up"    to KeyEvent.KEYCODE_VOLUME_UP,
+            "volume_down"  to KeyEvent.KEYCODE_VOLUME_DOWN,
+            "power"        to KeyEvent.KEYCODE_POWER,
+            "dpad_up"      to KeyEvent.KEYCODE_DPAD_UP,
+            "dpad_down"    to KeyEvent.KEYCODE_DPAD_DOWN,
+            "dpad_left"    to KeyEvent.KEYCODE_DPAD_LEFT,
+            "dpad_right"   to KeyEvent.KEYCODE_DPAD_RIGHT,
+            "dpad_center"  to KeyEvent.KEYCODE_DPAD_CENTER,
+        )
     }
 }

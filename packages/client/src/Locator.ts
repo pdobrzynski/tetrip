@@ -108,6 +108,27 @@ export class Locator {
   // ── Multi-match ──────────────────────────────────────────────────────────────
 
   /**
+   * Returns a new Locator that adds extra query constraints on top of this one.
+   * All criteria must match on the same node (AND semantics).
+   *
+   * @example
+   * // Narrow "all buttons" to "enabled buttons labelled Submit":
+   * device.getByRole('button').filter({ text: 'Submit' })
+   * // Combine role + resource-id suffix:
+   * device.getByRole('textbox').filter({ resourceId: 'input_email' })
+   */
+  filter(criteria: LocatorQuery): Locator {
+    return new Locator(
+      { ...this.query, ...criteria },
+      this.waiter,
+      this.treeCache,
+      this.grpc,
+      this.nthIndex,
+      this.onAction,
+    )
+  }
+
+  /**
    * Returns a new Locator targeting only the nth match (0-indexed).
    *
    * @example
@@ -280,6 +301,12 @@ export class Locator {
     return node?.text || node?.content_desc || undefined
   }
 
+  /** Snapshot: true if the element exists and is checked (CheckBox, Switch, RadioButton). No retrying. */
+  async isChecked(): Promise<boolean> {
+    await this.treeCache.get()
+    return this.resolveNode()?.checked ?? false
+  }
+
   /** Snapshot: true if the element exists and is visible. No retrying. */
   async isVisible(): Promise<boolean> {
     await this.treeCache.get()
@@ -302,6 +329,43 @@ export class Locator {
   async isClickable(): Promise<boolean> {
     await this.treeCache.get()
     return CHECK_FN.clickable(this.resolveNode())
+  }
+
+  /**
+   * Snapshot: returns the value of any named field on the underlying
+   * `AccessibilityNode`. Useful for attributes that don't have a dedicated
+   * helper (`node_key`, `content_hash`, `bounds`, etc.).
+   *
+   * @example
+   * const key  = await locator.getAttribute('node_key')
+   * const rect = await locator.getAttribute('bounds')
+   * const hint = await locator.getAttribute('content_desc')
+   */
+  async getAttribute<K extends keyof AccessibilityNode>(name: K): Promise<AccessibilityNode[K] | undefined> {
+    await this.treeCache.get()
+    return this.resolveNode()?.[name]
+  }
+
+  /**
+   * Clears the content of an editable field via `ACTION_SET_TEXT` (no extra
+   * tap or focus gesture required). Safe to call before `type()` when the
+   * field may already contain text.
+   *
+   * @example
+   * await device.getById('input_search').clearText()
+   * await device.getById('input_search').type('new query')
+   */
+  async clearText(options: ActionOptions = {}): Promise<void> {
+    await this.waitForActionable(['attached', 'visible', 'enabled', 'editable'], options.timeout ?? 5000)
+
+    const target = this.resolveNode()
+    if (!target) throw new Error(`Element not found for clearText(): ${describeQuery(this.query)}`)
+
+    const editables = this.treeCache.editableNodes()
+    const index = editables.indexOf(target)
+    if (index === -1) throw new Error(`Element is not editable: ${describeQuery(this.query)}`)
+
+    await this.grpc.clearText({ index })
   }
 
   // ── Internal ─────────────────────────────────────────────────────────────────

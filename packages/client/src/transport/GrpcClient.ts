@@ -76,6 +76,14 @@ export class GrpcClient {
     return this.unary('scroll', req)
   }
 
+  pressKey(req: { key: string }): Promise<{ success: boolean; error: string }> {
+    return this.unary('pressKey', req)
+  }
+
+  clearText(req: { index: number }): Promise<{ success: boolean; error: string }> {
+    return this.unary('clearText', req)
+  }
+
   batchActions(req: { actions: object[] }): Promise<{
     success: boolean
     failed_at: number

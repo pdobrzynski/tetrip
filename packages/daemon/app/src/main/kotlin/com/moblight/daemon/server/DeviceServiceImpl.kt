@@ -63,6 +63,22 @@ class DeviceServiceImpl(
         return ActionResult.newBuilder().setSuccess(ok).build()
     }
 
+    override suspend fun pressKey(request: PressKeyRequest): ActionResult {
+        val ok = gestures.pressKey(request.key)
+        return ActionResult.newBuilder()
+            .setSuccess(ok)
+            .apply { if (!ok) setError("Unknown key name: '${request.key}'") }
+            .build()
+    }
+
+    override suspend fun clearText(request: ClearTextRequest): ActionResult {
+        val ok = gestures.clearText(request.index)
+        return ActionResult.newBuilder()
+            .setSuccess(ok)
+            .apply { if (!ok) setError("No editable field at index ${request.index}") }
+            .build()
+    }
+
 
     override suspend fun swipe(request: SwipeRequest): ActionResult {
         val ok = gestures.swipe(request.x1, request.y1, request.x2, request.y2, request.ms)

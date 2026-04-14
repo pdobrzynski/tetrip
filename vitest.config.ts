@@ -8,12 +8,11 @@ export default defineConfig({
       json: 'test-results/current.json',
     },
     globalSetup: './vitest.setup.ts',
-    // Cap parallelism to the pool size when it is known ahead of time
-    // (e.g. MOBLIGHT_POOL_SIZE=2 npx vitest run). Without the env var Vitest
-    // uses its default (CPU count), which is fine — extra workers simply queue
-    // on the pool server until a device becomes available.
-    maxWorkers: process.env.MOBLIGHT_POOL_SIZE
-      ? parseInt(process.env.MOBLIGHT_POOL_SIZE, 10)
+    // Set by `moblight run` before this process starts so the worker count
+    // matches the device count. Without it Vitest defaults to CPU count —
+    // extra workers simply queue on the pool server for a free device.
+    maxWorkers: process.env.MOBLIGHT_WORKERS
+      ? parseInt(process.env.MOBLIGHT_WORKERS, 10)
       : undefined,
   },
 })

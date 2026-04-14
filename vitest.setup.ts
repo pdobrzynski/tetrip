@@ -33,10 +33,10 @@ export async function setup(): Promise<void> {
   server = new AllocationServer()
   await server.start(devices, listenPort)
 
-  // These env vars are inherited by all Vitest worker threads (Vitest documents
-  // that process.env mutations in globalSetup are visible to workers).
+  // Expose the port to workers. MOBLIGHT_WORKERS is intentionally not touched
+  // here — it must be set before Vitest starts (done by `moblight run`) because
+  // maxWorkers is resolved from vitest.config.ts before globalSetup runs.
   process.env.MOBLIGHT_POOL_PORT = String(listenPort)
-  process.env.MOBLIGHT_POOL_SIZE = String(devices.length)
 
   const names = devices.map(d => `${d.serial}:${d.port}${d.name ? ` (${d.name})` : ''}`).join(', ')
   console.log(`[moblight] pool ready — ${devices.length} device(s): ${names}`)

@@ -43,13 +43,18 @@ export class AdbTunnel {
     readonly remotePort: number
   ) {}
 
-  static async open(serial?: string, port = 7777): Promise<AdbTunnel> {
+  /**
+   * @param localPort  Host-side port that GrpcClient connects to. Default 7777.
+   * @param remotePort Device-side port the daemon listens on. Always 7777 —
+   *                   only exposed here so tests can override without rebuilding.
+   */
+  static async open(serial?: string, localPort = 7777, remotePort = 7777): Promise<AdbTunnel> {
     const args = serial
-      ? ['-s', serial, 'forward', `tcp:${port}`, `tcp:${port}`]
-      : ['forward', `tcp:${port}`, `tcp:${port}`]
+      ? ['-s', serial, 'forward', `tcp:${localPort}`, `tcp:${remotePort}`]
+      : ['forward', `tcp:${localPort}`, `tcp:${remotePort}`]
 
     await execFileAsync(ADB, args)
-    return new AdbTunnel(serial, port, port)
+    return new AdbTunnel(serial, localPort, remotePort)
   }
 
   async close(): Promise<void> {

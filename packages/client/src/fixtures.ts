@@ -6,6 +6,7 @@ import { UIEvent } from './session/EventStream'
 import { PermissionDialog } from './session/PermissionDialog'
 import { ActionEvent } from './Locator'
 import { MoblightConfig } from './config'
+import { PoolClient } from './pool/PoolClient'
 
 // ── Trace entry types ─────────────────────────────────────────────────────────
 
@@ -128,9 +129,25 @@ export function makeTest(options: {
   return base.extend<DeviceFixtures>({
     device: [
       async ({}, use) => {
-        const device = await Device.connect(serial, config)
-        await use(device)
-        await device.disconnect()
+        const poolPortEnv = process.env.MOBLIGHT_POOL_PORT
+        if (poolPortEnv) {
+          // Pool mode: claim a device from the allocation server, connect to it,
+          // then release it after the test so other workers can use it.
+          const client = new PoolClient(parseInt(poolPortEnv, 10))
+          const claimed = await client.claim()
+          const device = await Device.connect(claimed.serial, { ...(config as object), port: claimed.port })
+          try {
+            await use(device)
+          } finally {
+            await device.disconnect()
+            await client.release(claimed.serial)
+          }
+        } else {
+          // Single-device mode: connect directly (original behaviour).
+          const device = await Device.connect(serial, config)
+          await use(device)
+          await device.disconnect()
+        }
       },
       { scope },
     ],

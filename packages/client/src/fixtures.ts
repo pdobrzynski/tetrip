@@ -8,6 +8,30 @@ import { ActionEvent } from './Locator'
 import { MoblightConfig } from './config'
 import { PoolClient } from './pool/PoolClient'
 
+// ── Default retry predicate ───────────────────────────────────────────────────
+
+/**
+ * Returns true for errors that are worth retrying — transient timing and
+ * transport issues that are not caused by a real product bug.
+ *
+ * Assertion errors (wrong value, wrong state) are intentionally excluded:
+ * retrying them masks real failures and wastes time.
+ */
+function defaultShouldRetry(err: unknown): boolean {
+  if (!(err instanceof Error)) return false
+  // Vitest / Chai assertion failures → real bug, don't retry.
+  if (err.name === 'AssertionError') return false
+  // reset() already failed — retrying would just fail again.
+  if (err.message.startsWith('reset() failed')) return false
+  // Timeout from waitFor / waitForActionable / waitForEvent / idle.
+  if (/timed?\s*out/i.test(err.message)) return true
+  // gRPC transport errors.
+  if (err.message.includes('UNAVAILABLE') || err.message.includes('DEADLINE_EXCEEDED')) return true
+  // ADB / daemon connection errors.
+  if (err.message.includes('Could not connect')) return true
+  return false
+}
+
 // ── Trace entry types ─────────────────────────────────────────────────────────
 
 type DiffNode = {
@@ -73,6 +97,8 @@ type DeviceFixtures = {
   device: Device
   /** Auto fixture — collects all events during the test and saves to traces/<name>.json. */
   _trace: void
+  /** Auto fixture — runs the reset callback before each test (always test-scoped). */
+  _reset: void
 }
 
 /**
@@ -123,10 +149,63 @@ export function makeTest(options: {
    * @default false
    */
   verbose?: boolean
+  /**
+   * Called before every test (and before every retry) with the connected device.
+   * Use it to reset app state so each test starts from a clean slate.
+   *
+   * Runs inside the trace window, so any accessibility events fired during
+   * reset (navigation, node changes) are captured in the trace file.
+   *
+   * If reset throws, the test is marked as failed immediately with a clear
+   * "reset() failed" message — the test body is not run.
+   *
+   * @example
+   * export const test = makeTest({
+   *   scope: 'file',
+   *   reset: async (device) => {
+   *     await device.goBack()
+   *     await device.getById('screen_home').waitFor({ state: 'visible' })
+   *   },
+   * })
+   *
+   * @example
+   * // Hard reset via ADB — clears all app data between tests
+   * import { execFile } from 'child_process'
+   * export const test = makeTest({
+   *   reset: async () => {
+   *     await execFileAsync('adb', ['shell', 'pm', 'clear', 'com.example.app'])
+   *   },
+   * })
+   */
+  reset?: (device: Device) => Promise<void>
+  /**
+   * Number of retry attempts when a retryable error is thrown (default: 0).
+   * Each retry calls `reset` (if provided) before re-running the test body.
+   *
+   * Distinct from Vitest's `test.retry` — only retries on transient errors
+   * (timeouts, gRPC transport failures) and never on assertion failures.
+   *
+   * @example
+   * export const test = makeTest({ retries: 2 })
+   */
+  retries?: number
+  /**
+   * Override which errors trigger a retry. Receives the thrown value and
+   * returns true if the test should be retried.
+   * Defaults to retrying on timeouts and gRPC transport errors only.
+   *
+   * @example
+   * export const test = makeTest({
+   *   retries: 2,
+   *   retryOn: (err) => err instanceof Error && err.message.includes('flaky'),
+   * })
+   */
+  retryOn?: (err: unknown) => boolean
 } = {}) {
-  const { serial, scope = 'test', config = {}, traceDir = 'traces', verbose = false } = options
+  const { serial, scope = 'test', config = {}, traceDir = 'traces', verbose = false,
+          reset, retries = 0, retryOn } = options
 
-  return base.extend<DeviceFixtures>({
+  const t = base.extend<DeviceFixtures>({
     device: [
       async ({}, use) => {
         const poolPortEnv = process.env.MOBLIGHT_POOL_PORT
@@ -243,7 +322,77 @@ export function makeTest(options: {
       },
       { auto: true },
     ],
+
+    // Runs before every individual test, regardless of the device scope.
+    // Declared after _trace so reset events are captured in the trace file.
+    _reset: [
+      async ({ device }, use) => {
+        if (reset) {
+          try {
+            await reset(device)
+          } catch (err) {
+            throw new Error(
+              `reset() failed before test — ${(err as Error).message ?? err}`
+            )
+          }
+        }
+        await use()
+      },
+      { auto: true },
+    ],
   })
+
+  // ── Retry wrapper ───────────────────────────────────────────────────────────
+  // No retries configured → return the extended test as-is.
+  if (!retries) return t
+
+  const shouldRetry = retryOn ?? defaultShouldRetry
+
+  /**
+   * Wraps a test body function so that retryable failures are caught and
+   * the body is re-executed (with a reset) up to `retries` more times.
+   * Fixture args (including `device`) are forwarded unchanged.
+   */
+  const makeRetryBody = (fn: (...args: any[]) => Promise<void>) =>
+    async function (this: unknown, ...args: Parameters<typeof fn>) {
+      const { device } = args[0] as { device: Device }
+      for (let attempt = 0; ; attempt++) {
+        try {
+          return await fn.apply(this, args)
+        } catch (err) {
+          if (attempt >= retries || !shouldRetry(err)) throw err
+          process.stderr.write(
+            `[moblight] retry ${attempt + 1}/${retries} — ${(err as Error).message}\n`
+          )
+          if (reset) {
+            try { await reset(device) } catch (e) {
+              throw new Error(
+                `reset() failed during retry ${attempt + 1}: ${(e as Error).message}`
+              )
+            }
+          }
+        }
+      }
+    }
+
+  // Proxy intercepts direct calls and named variants (.only, .skip, …).
+  // .extend is left unwrapped (creates new fixtures, not a test body).
+  // .each is left unwrapped (two-call signature; wrap the inner fn there if needed).
+  return new Proxy(t, {
+    apply(target, thisArg, [name, fn, opts]) {
+      return Reflect.apply(target as any, thisArg, [name, makeRetryBody(fn), opts])
+    },
+    get(target, prop: string) {
+      const val = Reflect.get(target, prop)
+      if (typeof val !== 'function' || prop === 'extend' || prop === 'each') return val
+      return new Proxy(val, {
+        apply(subTarget, subThis, args: any[]) {
+          if (typeof args[1] === 'function') args[1] = makeRetryBody(args[1])
+          return Reflect.apply(subTarget, subThis, args)
+        },
+      })
+    },
+  }) as typeof t
 }
 
 /** Pre-built test with default settings (per-test device, first available serial). */

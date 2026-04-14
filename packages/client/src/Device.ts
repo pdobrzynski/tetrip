@@ -99,17 +99,18 @@ export class Device {
 
   static async connect(
     serial?: string,
-    { timeout, daemon }: { timeout?: number; daemon?: { timeout?: number } } = {}
+    { timeout, daemon, port }: { timeout?: number; daemon?: { timeout?: number; port?: number }; port?: number } = {}
   ): Promise<Device> {
     const connectTimeout = daemon?.timeout ?? timeout ?? 15_000
+    const grpcPort = port ?? daemon?.port ?? 7777
 
-    const tunnel = await AdbTunnel.open(serial)
-    const grpc = new GrpcClient('localhost:7777')
+    const tunnel = await AdbTunnel.open(serial, grpcPort)
+    const grpc = new GrpcClient(`localhost:${grpcPort}`)
     try {
       await grpc.waitReady(connectTimeout)
     } catch {
       throw new Error(
-        `Could not connect to the moblight daemon on localhost:7777 within ${connectTimeout}ms.\n` +
+        `Could not connect to the moblight daemon on localhost:${grpcPort} within ${connectTimeout}ms.\n` +
         `Make sure you ran: moblight connect`
       )
     }

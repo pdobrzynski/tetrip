@@ -13,6 +13,10 @@
     "./fixtures": {
       "require": "./dist/fixtures.js",
       "types": "./dist/fixtures.d.ts"
+    },
+    "./pool": {
+      "require": "./dist/pool/index.js",
+      "types": "./dist/pool/index.d.ts"
     }
   },
   "files": [

@@ -199,6 +199,38 @@ export class Device {
   }
 
   /**
+   * Resets the app under test by clearing its data and relaunching it.
+   * Equivalent to "Clear storage" in Android Settings → Apps.
+   *
+   * Stops the app, wipes all data/cache (`pm clear`), relaunches via the
+   * LAUNCHER intent, then waits for the daemon to accept connections again
+   * before resolving — so the next action can proceed immediately.
+   *
+   * Pass `clearData: false` to restart without wiping storage (useful when
+   * you only want a clean process, not a clean data state).
+   *
+   * @example
+   * afterEach(async () => {
+   *   await device.resetApp('com.nova.testapp')
+   * })
+   *
+   * @example
+   * await device.resetApp('com.nova.testapp', { clearData: false, timeout: 15_000 })
+   */
+  async resetApp(
+    packageId: string,
+    { clearData = true, timeout = 10_000 }: { clearData?: boolean; timeout?: number } = {}
+  ): Promise<void> {
+    await this.tunnel.shell(`am force-stop ${packageId}`)
+    if (clearData) {
+      await this.tunnel.shell(`pm clear ${packageId}`)
+    }
+    await this.tunnel.shell(`monkey -p ${packageId} -c android.intent.category.LAUNCHER 1`)
+    this.treeCache.invalidate()
+    await this.grpc.waitReady(timeout)
+  }
+
+  /**
    * Injects a hardware key event by name.                                                                                                                                         
    * Use for keys that have no semantic locator equivalent — IME "Done", volume,                                                                                                   
    * navigation keys, or dismissing dialogs with Escape.                                                                                                                           

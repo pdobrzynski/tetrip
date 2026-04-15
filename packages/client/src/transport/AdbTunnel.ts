@@ -57,6 +57,15 @@ export class AdbTunnel {
     return new AdbTunnel(serial, localPort, remotePort)
   }
 
+  async shell(command: string): Promise<string> {
+    const args = [
+      ...(this.serial ? ['-s', this.serial] : []),
+      'shell', command,
+    ]
+    const { stdout } = await execFileAsync(ADB, args)
+    return stdout
+  }
+
   async close(): Promise<void> {
     const args = this.serial
       ? ['-s', this.serial, 'forward', '--remove', `tcp:${this.localPort}`]

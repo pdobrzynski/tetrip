@@ -14,5 +14,6 @@ export default defineConfig({
     maxWorkers: process.env.MOBLIGHT_WORKERS
       ? parseInt(process.env.MOBLIGHT_WORKERS, 10)
       : undefined,
+    //retry: 1
   },
 })

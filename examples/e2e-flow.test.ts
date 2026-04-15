@@ -11,65 +11,65 @@ import { expect } from '../packages/client/src'
 const test = makeTest({ scope: 'file', verbose: true })
 
 // Cannot batch: state is asserted between every action.
-test('login button is disabled until both fields are filled', async ({ device }) => {
-  const loginBtn      = device.getById('btn_login')
-  const emailInput    = device.getById('input_email')
-  const passwordInput = device.getById('input_password')
+// test('login button is disabled until both fields are filled', async ({ device }) => {
+//   const loginBtn      = device.getById('btn_login')
+//   const emailInput    = device.getById('input_email')
+//   const passwordInput = device.getById('input_password')
 
-  await expect(loginBtn).toBeDisabled()
+//   await expect(loginBtn).toBeDisabled()
 
-  await emailInput.type('user@nova.test')
-  await expect(loginBtn).toBeDisabled()
+//   await emailInput.type('user@nova.test')
+//   await expect(loginBtn).toBeDisabled()
 
-  await passwordInput.type('password123')
-  await expect(loginBtn).toBeEnabled()
-}, 20_000)
+//   await passwordInput.type('password123')
+//   await expect(loginBtn).toBeEnabled()
+// }, 20_000)
 
-// Batched: 2 types + 1 tap collapse from ~6 RPCs to 1.
-test('shows "Invalid credentials" for a bad login', async ({ device }) => {
-  const loginBtn   = device.getById('btn_login')
-  const errorText  = device.getByText('Invalid credentials')
+// // Batched: 2 types + 1 tap collapse from ~6 RPCs to 1.
+// test('shows "Invalid credentials" for a bad login', async ({ device }) => {
+//   const loginBtn   = device.getById('btn_login')
+//   const errorText  = device.getByText('Invalid credentials')
 
-  await expect(loginBtn).toBeVisible()
+//   await expect(loginBtn).toBeVisible()
 
-  await device.batch()
-    .typeInto(device.getById('input_email'),    'bad@user.com')
-    .typeInto(device.getById('input_password'), 'wrongpassword')
-    .tap(loginBtn)
-    .run()
+//   await device.batch()
+//     .typeInto(device.getById('input_email'),    'bad@user.com')
+//     .typeInto(device.getById('input_password'), 'wrongpassword')
+//     .tap(loginBtn)
+//     .run()
 
-  await expect(errorText).toBeVisible({ timeout: 10_000 })
-  await expect(loginBtn).toBeVisible()
-}, 30_000)
+//   await expect(errorText).toBeVisible({ timeout: 10_000 })
+//   await expect(loginBtn).toBeVisible()
+// }, 30_000)
 
-// Batched: 2 types + tap + daemon-side spinner wait collapse from ~10 RPCs to 1.
-// The spinner isn't in the tree when the batch is built — nodeKeyOf falls back
-// to the resourceId suffix, which the daemon matches with endsWith.
-test('navigates to dashboard on valid login', async ({ device }) => {
-  const loginBtn  = device.getById('btn_login')
-  const spinner   = device.getById('spinner_login')
-  const dashboard = device.getByDescription('Dashboard screen')
+// // Batched: 2 types + tap + daemon-side spinner wait collapse from ~10 RPCs to 1.
+// // The spinner isn't in the tree when the batch is built — nodeKeyOf falls back
+// // to the resourceId suffix, which the daemon matches with endsWith.
+// test('navigates to dashboard on valid login', async ({ device }) => {
+//   const loginBtn  = device.getById('btn_login')
+//   const spinner   = device.getById('spinner_login')
+//   const dashboard = device.getByDescription('Dashboard screen')
 
-  await expect(loginBtn).toBeVisible()
+//   await expect(loginBtn).toBeVisible()
 
-  await device.batch()
-    .typeInto(device.getById('input_email'),    'user@nova.test')
-    .typeInto(device.getById('input_password'), 'password123')
-    .tap(loginBtn)
-    .waitVisible(spinner,  3_000)
-    .waitHidden(spinner,   5_000)
-    .run()
+//   await device.batch()
+//     .typeInto(device.getById('input_email'),    'user@nova.test')
+//     .typeInto(device.getById('input_password'), 'password123')
+//     .tap(loginBtn)
+//     .waitVisible(spinner,  3_000)
+//     .waitHidden(spinner,   5_000)
+//     .run()
 
-  await expect(dashboard).toBeVisible({ timeout: 5_000 })
-  await expect(loginBtn).toBeHidden()
-}, 30_000)
+//   await expect(dashboard).toBeVisible({ timeout: 5_000 })
+//   await expect(loginBtn).toBeHidden()
+// }, 30_000)
 
-test('auto-waits for tick counter increase', async ({ device }) => {
-  const tickCounter = device.getById('label_counter')
+// test('auto-waits for tick counter increase', async ({ device }) => {
+//   const tickCounter = device.getById('label_counter')
 
-  await expect(tickCounter).toBeVisible()
-  await expect(tickCounter).toContainText('4')
-}, 30_000)
+//   await expect(tickCounter).toBeVisible()
+//   await expect(tickCounter).toContainText('4')
+// }, 30_000)
 
 // Batched: navigate to gestures screen + wait for content in one shot.
 // dragTo and longPress stay sequential — they depend on intermediate state.

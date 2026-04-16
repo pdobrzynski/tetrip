@@ -20,6 +20,9 @@ service DeviceService {
   rpc PressKey     (PressKeyRequest)    returns (ActionResult);
   // Clears the text of the nth editable field via ACTION_SET_TEXT (index matches typeIntoNth).
   rpc ClearText    (ClearTextRequest)   returns (ActionResult);
+  // Playwright-style single-round-trip action: resolve → act → wait for idle.
+  // The daemon owns the full loop — no client-side polling needed.
+  rpc Interact     (InteractRequest)    returns (InteractResult);
 }
 
 message ScrollRequest     { string node_key = 1; bool forward = 2; }
@@ -111,6 +114,61 @@ message NodeDiff {
   Kind              kind = 1;
   string            key  = 2;   // resource_id, or "className@left,top,right,bottom" for untagged nodes
   AccessibilityNode node = 3;   // full node state (empty for REMOVED)
+}
+
+// ── Interact ──────────────────────────────────────────────────────────────────
+
+// Mirrors LocatorQuery on the TS client — same matching semantics.
+message QueryLocator {
+  optional string resource_id  = 1;  // suffix match
+  optional string text         = 2;  // exact match
+  optional string content_desc = 3;  // exact match
+  optional string class_name   = 4;  // case-insensitive partial match
+}
+
+// Post-action condition the daemon polls before returning.
+// Used when an action causes a navigation or new element to appear.
+message InteractWaitCondition {
+  oneof kind {
+    QueryLocator node_visible = 1;
+    QueryLocator node_hidden  = 2;
+  }
+}
+
+message InteractWaitOptions {
+  optional bool                  wait_for_idle   = 1;  // wait for quiet_window_ms after last event (default true)
+  int32                          quiet_window_ms = 2;  // ms of silence before resolving (default 150)
+  int32                          timeout_ms      = 3;  // total budget incl. resolution + action + wait (default 5000)
+  repeated InteractWaitCondition conditions      = 4;  // optional explicit post-conditions
+}
+
+message InteractRequest {
+  // What to act on.
+  oneof target {
+    string       node_key = 1;  // use if already resolved
+    QueryLocator query    = 2;  // daemon resolves; retries until visible+enabled or timeout
+  }
+
+  // What to do.
+  oneof action {
+    bool   tap        = 10;  // ACTION_CLICK on the resolved node
+    bool   long_press = 11;  // long-press gesture on the resolved node
+    string type_text  = 12;  // ACTION_SET_TEXT on the resolved node (must be editable)
+    bool   clear_text = 13;  // ACTION_SET_TEXT with "" on the resolved node
+  }
+
+  // If true, scrolls the nearest scrollable container forward during resolution
+  // when the target node is in the tree but not yet visible. Off by default.
+  bool scroll_into_view = 21;
+
+  InteractWaitOptions wait = 20;
+}
+
+message InteractResult {
+  bool   success     = 1;
+  string error       = 2;
+  int64  started_at  = 3;  // epoch ms — when resolution began
+  int64  finished_at = 4;  // epoch ms — when idle wait resolved
 }
 
 message UIEvent {

@@ -4,6 +4,40 @@ import path from 'path'
 
 const PROTO_PATH = path.resolve(__dirname, '../../../../proto/device.proto')
 
+// ── Interact types ────────────────────────────────────────────────────────────
+// Field names are snake_case to match the proto wire format (keepCase: true).
+
+export interface QueryLocator {
+  resource_id?:  string
+  text?:         string
+  content_desc?: string
+  class_name?:   string
+}
+
+export interface InteractRequest {
+  // target — set exactly one
+  node_key?: string
+  query?:    QueryLocator
+
+  // action — set exactly one
+  tap?:        boolean
+  long_press?: boolean
+  type_text?:  string
+  clear_text?: boolean
+
+  scroll_into_view?: boolean  // scroll nearest container if node exists but isn't visible yet
+
+  wait?: {
+    wait_for_idle?:   boolean
+    quiet_window_ms?: number
+    timeout_ms?:      number
+    conditions?: Array<{
+      node_visible?: QueryLocator
+      node_hidden?:  QueryLocator
+    }>
+  }
+}
+
 const packageDef = protoLoader.loadSync(PROTO_PATH, {
   keepCase: true,
   longs: String,
@@ -91,6 +125,10 @@ export class GrpcClient {
     results: Array<{ success: boolean; error: string }>
   }> {
     return this.unary('batchActions', req)
+  }
+
+  interact(req: InteractRequest): Promise<{ success: boolean; error: string }> {
+    return this.unary('interact', req)
   }
 
   private unary<T>(method: string, req: object): Promise<T> {

@@ -1,6 +1,6 @@
 import { Waiter } from './state/Waiter'
 import { TreeCache } from './state/TreeCache'
-import { GrpcClient } from './transport/GrpcClient'
+import { GrpcClient, QueryLocator } from './transport/GrpcClient'
 import { AccessibilityNode } from './state/StateDetector'
 
 // ── ActionEvent ───────────────────────────────────────────────────────────────
@@ -76,6 +76,11 @@ const CHECK_FN: Record<ActionCheck, (node: AccessibilityNode | undefined) => boo
 export interface ActionOptions {
   /** How long to wait for actionability checks to pass. Default: 5000ms. */
   timeout?: number
+  /**
+   * Scroll the nearest scrollable container forward while waiting for the element
+   * to become visible. Useful for elements inside long lists. Default: false.
+   */
+  scrollIntoView?: boolean
 }
 
 // ── Locator ───────────────────────────────────────────────────────────────────
@@ -181,33 +186,49 @@ export class Locator {
 
   async tap(options: ActionOptions = {}): Promise<void> {
     this.onAction?.({ action: 'tap', target: describeQuery(this.query) })
-    const node = await this.waitForActionable(['attached', 'visible', 'enabled'], options.timeout ?? 5000)
-    const cx = (node.bounds.left + node.bounds.right) / 2
-    const cy = (node.bounds.top + node.bounds.bottom) / 2
-    await this.grpc.tap({ x: cx, y: cy })
+    const timeout = options.timeout ?? 5000
+    const ql = toQueryLocator(this.query, this.nthIndex)
+    if (ql) {
+      const res = await this.grpc.interact({ query: ql, tap: true, scroll_into_view: options.scrollIntoView, wait: { timeout_ms: timeout } })
+      if (!res.success) throw new Error(res.error)
+      return
+    }
+    // Fallback for name/bounds queries or nth > 0 — client-side resolution.
+    const node = await this.waitForActionable(['attached', 'visible', 'enabled'], timeout)
+    await this.grpc.tap({ x: (node.bounds.left + node.bounds.right) / 2, y: (node.bounds.top + node.bounds.bottom) / 2 })
   }
 
   async type(text: string, options: ActionOptions = {}): Promise<void> {
     this.onAction?.({ action: 'type', target: describeQuery(this.query), text })
-    await this.waitForActionable(['attached', 'visible', 'enabled', 'editable'], options.timeout ?? 5000)
-
-    // waitForActionable already fetched a fresh snapshot — resolve from index.
+    const timeout = options.timeout ?? 5000
+    const ql = toQueryLocator(this.query, this.nthIndex)
+    if (ql) {
+      const res = await this.grpc.interact({ query: ql, type_text: text, scroll_into_view: options.scrollIntoView, wait: { timeout_ms: timeout } })
+      if (!res.success) throw new Error(res.error)
+      return
+    }
+    // Fallback for name/bounds queries or nth > 0 — client-side resolution.
+    await this.waitForActionable(['attached', 'visible', 'enabled', 'editable'], timeout)
     const target = this.resolveNode()
     if (!target) throw new Error(`Element not found for type(): ${describeQuery(this.query)}`)
-
     const editables = this.treeCache.editableNodes()
     const index = editables.indexOf(target)
     if (index === -1) throw new Error(`Element is not editable: ${describeQuery(this.query)}`)
-
     await this.grpc.typeIntoNth({ index, text })
   }
 
   async longPress(options: ActionOptions = {}): Promise<void> {
     this.onAction?.({ action: 'longPress', target: describeQuery(this.query) })
-    const node = await this.waitForActionable(['attached', 'visible', 'enabled'], options.timeout ?? 5000)
-    const cx = (node.bounds.left + node.bounds.right) / 2
-    const cy = (node.bounds.top + node.bounds.bottom) / 2
-    await this.grpc.longPress({ x: cx, y: cy })
+    const timeout = options.timeout ?? 5000
+    const ql = toQueryLocator(this.query, this.nthIndex)
+    if (ql) {
+      const res = await this.grpc.interact({ query: ql, long_press: true, scroll_into_view: options.scrollIntoView, wait: { timeout_ms: timeout } })
+      if (!res.success) throw new Error(res.error)
+      return
+    }
+    // Fallback for name/bounds queries or nth > 0 — client-side resolution.
+    const node = await this.waitForActionable(['attached', 'visible', 'enabled'], timeout)
+    await this.grpc.longPress({ x: (node.bounds.left + node.bounds.right) / 2, y: (node.bounds.top + node.bounds.bottom) / 2 })
   }
 
   /**
@@ -356,15 +377,20 @@ export class Locator {
    * await device.getById('input_search').type('new query')
    */
   async clearText(options: ActionOptions = {}): Promise<void> {
-    await this.waitForActionable(['attached', 'visible', 'enabled', 'editable'], options.timeout ?? 5000)
-
+    const timeout = options.timeout ?? 5000
+    const ql = toQueryLocator(this.query, this.nthIndex)
+    if (ql) {
+      const res = await this.grpc.interact({ query: ql, clear_text: true, scroll_into_view: options.scrollIntoView, wait: { timeout_ms: timeout } })
+      if (!res.success) throw new Error(res.error)
+      return
+    }
+    // Fallback for name/bounds queries or nth > 0 — client-side resolution.
+    await this.waitForActionable(['attached', 'visible', 'enabled', 'editable'], timeout)
     const target = this.resolveNode()
     if (!target) throw new Error(`Element not found for clearText(): ${describeQuery(this.query)}`)
-
     const editables = this.treeCache.editableNodes()
     const index = editables.indexOf(target)
     if (index === -1) throw new Error(`Element is not editable: ${describeQuery(this.query)}`)
-
     await this.grpc.clearText({ index })
   }
 
@@ -465,6 +491,23 @@ export class Locator {
 }
 
 // ── Tree helpers (kept for external use by Device.ts helpers) ─────────────────
+
+/**
+ * Converts a LocatorQuery to the proto QueryLocator wire shape.
+ * Returns null when the query uses features the daemon can't handle
+ * (name OR-match, bounds, or nth > 0), so callers can fall back to
+ * the client-side resolution path.
+ */
+function toQueryLocator(q: LocatorQuery, nthIndex?: number): QueryLocator | null {
+  if (q.name !== undefined || q.bounds !== undefined) return null
+  if (nthIndex !== undefined && nthIndex !== 0) return null
+  return {
+    ...(q.resourceId  !== undefined && { resource_id:  q.resourceId  }),
+    ...(q.text        !== undefined && { text:         q.text        }),
+    ...(q.contentDesc !== undefined && { content_desc: q.contentDesc }),
+    ...(q.className   !== undefined && { class_name:   q.className   }),
+  }
+}
 
 export function findNode(
   nodes: AccessibilityNode[],

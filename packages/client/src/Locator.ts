@@ -193,8 +193,8 @@ export class Locator {
       if (!res.success) throw new Error(res.error)
       return
     }
-    // Fallback for name/bounds queries or nth > 0 — client-side resolution.
-    const node = await this.waitForActionable(['attached', 'visible', 'enabled'], timeout)
+    // Fallback for bounds queries or nth > 0 — client-side resolution.
+    const node = await this.waitForActionable(['attached', 'visible', 'enabled'], timeout, options.scrollIntoView ?? false)
     await this.grpc.tap({ x: (node.bounds.left + node.bounds.right) / 2, y: (node.bounds.top + node.bounds.bottom) / 2 })
   }
 
@@ -207,8 +207,8 @@ export class Locator {
       if (!res.success) throw new Error(res.error)
       return
     }
-    // Fallback for name/bounds queries or nth > 0 — client-side resolution.
-    await this.waitForActionable(['attached', 'visible', 'enabled', 'editable'], timeout)
+    // Fallback for bounds queries or nth > 0 — client-side resolution.
+    await this.waitForActionable(['attached', 'visible', 'enabled', 'editable'], timeout, options.scrollIntoView ?? false)
     const target = this.resolveNode()
     if (!target) throw new Error(`Element not found for type(): ${describeQuery(this.query)}`)
     const editables = this.treeCache.editableNodes()
@@ -226,8 +226,8 @@ export class Locator {
       if (!res.success) throw new Error(res.error)
       return
     }
-    // Fallback for name/bounds queries or nth > 0 — client-side resolution.
-    const node = await this.waitForActionable(['attached', 'visible', 'enabled'], timeout)
+    // Fallback for bounds queries or nth > 0 — client-side resolution.
+    const node = await this.waitForActionable(['attached', 'visible', 'enabled'], timeout, options.scrollIntoView ?? false)
     await this.grpc.longPress({ x: (node.bounds.left + node.bounds.right) / 2, y: (node.bounds.top + node.bounds.bottom) / 2 })
   }
 
@@ -279,7 +279,19 @@ export class Locator {
     options: { direction: 'up' | 'down' | 'left' | 'right'; distance?: number } & ActionOptions = { direction: 'down' }
   ): Promise<void> {
     this.onAction?.({ action: 'scroll', target: describeQuery(this.query), direction: options.direction })
-    const node = await this.waitForActionable(['attached', 'visible'], options.timeout ?? 5000)
+    const timeout = options.timeout ?? 5000
+    const ql = toQueryLocator(this.query, this.nthIndex)
+    if (ql) {
+      const res = await this.grpc.interact({
+        query: ql,
+        scroll_content: { direction: options.direction, ...(options.distance !== undefined && { distance_px: options.distance }) },
+        wait: { timeout_ms: timeout },
+      })
+      if (!res.success) throw new Error(res.error)
+      return
+    }
+    // Fallback for bounds queries or nth > 0 — client-side resolution.
+    const node = await this.waitForActionable(['attached', 'visible'], timeout)
     await this.scrollNode(node, options.direction, options.distance)
   }
 
@@ -297,11 +309,22 @@ export class Locator {
     options: ActionOptions & { distance?: number } = {}
   ): Promise<void> {
     this.onAction?.({ action: 'swipe', target: describeQuery(this.query), direction })
-    const node = await this.waitForActionable(['attached', 'visible'], options.timeout ?? 5000)
+    const timeout = options.timeout ?? 5000
+    const ql = toQueryLocator(this.query, this.nthIndex)
+    if (ql) {
+      const res = await this.grpc.interact({
+        query: ql,
+        swipe_finger: { direction, ...(options.distance !== undefined && { distance_px: options.distance }) },
+        wait: { timeout_ms: timeout },
+      })
+      if (!res.success) throw new Error(res.error)
+      return
+    }
+    // Fallback for bounds queries or nth > 0 — client-side resolution.
+    const node = await this.waitForActionable(['attached', 'visible'], timeout)
     const cx = (node.bounds.left + node.bounds.right) / 2
     const cy = (node.bounds.top + node.bounds.bottom) / 2
     const dist = options.distance ?? 300
-
     let x2 = cx, y2 = cy
     switch (direction) {
       case 'up':    y2 = cy - dist; break
@@ -309,7 +332,6 @@ export class Locator {
       case 'left':  x2 = cx - dist; break
       case 'right': x2 = cx + dist; break
     }
-
     await this.grpc.swipe({ x1: cx, y1: cy, x2, y2, ms: 300 })
   }
 
@@ -384,8 +406,8 @@ export class Locator {
       if (!res.success) throw new Error(res.error)
       return
     }
-    // Fallback for name/bounds queries or nth > 0 — client-side resolution.
-    await this.waitForActionable(['attached', 'visible', 'enabled', 'editable'], timeout)
+    // Fallback for bounds queries or nth > 0 — client-side resolution.
+    await this.waitForActionable(['attached', 'visible', 'enabled', 'editable'], timeout, options.scrollIntoView ?? false)
     const target = this.resolveNode()
     if (!target) throw new Error(`Element not found for clearText(): ${describeQuery(this.query)}`)
     const editables = this.treeCache.editableNodes()
@@ -415,7 +437,7 @@ export class Locator {
    * If 'visible' keeps failing while the element is attached, automatically
    * scrolls the nearest scrollable container downward (scroll-into-view).
    */
-  private async waitForActionable(checks: ActionCheck[], timeout: number): Promise<AccessibilityNode> {
+  private async waitForActionable(checks: ActionCheck[], timeout: number, scrollIntoView = false): Promise<AccessibilityNode> {
     const deadline = Date.now() + timeout
     const startTime = Date.now()
 
@@ -444,9 +466,9 @@ export class Locator {
       }
 
       // Auto-scroll: use ACTION_SCROLL_FORWARD after a 200ms grace period.
-      // Do NOT break on result.success=false — that can mean "key lookup failed"
-      // as well as "end of list". The timeout is the correct "not found" signal.
-      if (checks.includes('visible') && !CHECK_FN.visible(node) && Date.now() - startTime > 200) {
+      // Only when scrollIntoView is explicitly opted in — matches the behaviour
+      // of the primary interact path (daemon also defaults scroll_into_view=false).
+      if (scrollIntoView && checks.includes('visible') && !CHECK_FN.visible(node) && Date.now() - startTime > 200) {
         const tree = await this.treeCache.get()
         const scrollable = tree.nodes.find(n => n.scrollable)
         if (scrollable) {
@@ -499,13 +521,14 @@ export class Locator {
  * the client-side resolution path.
  */
 function toQueryLocator(q: LocatorQuery, nthIndex?: number): QueryLocator | null {
-  if (q.name !== undefined || q.bounds !== undefined) return null
+  if (q.bounds !== undefined) return null
   if (nthIndex !== undefined && nthIndex !== 0) return null
   return {
     ...(q.resourceId  !== undefined && { resource_id:  q.resourceId  }),
     ...(q.text        !== undefined && { text:         q.text        }),
     ...(q.contentDesc !== undefined && { content_desc: q.contentDesc }),
     ...(q.className   !== undefined && { class_name:   q.className   }),
+    ...(q.name        !== undefined && { name:         q.name        }),
   }
 }
 

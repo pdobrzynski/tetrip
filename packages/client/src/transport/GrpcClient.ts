@@ -12,6 +12,7 @@ export interface QueryLocator {
   text?:         string
   content_desc?: string
   class_name?:   string
+  name?:         string  // OR match: node.text OR node.content_desc
 }
 
 export interface InteractRequest {
@@ -24,6 +25,9 @@ export interface InteractRequest {
   long_press?: boolean
   type_text?:  string
   clear_text?: boolean
+
+  scroll_content?: { direction: string; distance_px?: number }  // content direction swipe
+  swipe_finger?:   { direction: string; distance_px?: number }  // finger direction swipe
 
   scroll_into_view?: boolean  // scroll nearest container if node exists but isn't visible yet
 

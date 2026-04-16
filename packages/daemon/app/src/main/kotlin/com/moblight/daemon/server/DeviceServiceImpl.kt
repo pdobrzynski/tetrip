@@ -267,6 +267,35 @@ class DeviceServiceImpl(
                 gestures.clearText(idx)
             }
 
+            InteractRequest.ActionCase.SCROLL_CONTENT -> {
+                val g    = request.scrollContent
+                val dist = if (g.hasDistancePx() && g.distancePx > 0) g.distancePx.toFloat()
+                           else if (g.direction == "up" || g.direction == "down")
+                               (node.bounds.bottom - node.bounds.top) * 0.6f
+                           else
+                               (node.bounds.right - node.bounds.left) * 0.6f
+                // Content direction is opposite to finger direction.
+                val (x2, y2) = when (g.direction) {
+                    "down"  -> Pair(cx, cy - dist)
+                    "up"    -> Pair(cx, cy + dist)
+                    "right" -> Pair(cx - dist, cy)
+                    else    -> Pair(cx + dist, cy)  // left
+                }
+                gestures.swipe(cx, cy, x2, y2, 400)
+            }
+
+            InteractRequest.ActionCase.SWIPE_FINGER -> {
+                val g    = request.swipeFinger
+                val dist = if (g.hasDistancePx() && g.distancePx > 0) g.distancePx.toFloat() else 300f
+                val (x2, y2) = when (g.direction) {
+                    "up"    -> Pair(cx, cy - dist)
+                    "down"  -> Pair(cx, cy + dist)
+                    "left"  -> Pair(cx - dist, cy)
+                    else    -> Pair(cx + dist, cy)  // right
+                }
+                gestures.swipe(cx, cy, x2, y2, 300)
+            }
+
             else -> return fail("No action specified in InteractRequest")
         }
 
@@ -408,11 +437,11 @@ class DeviceServiceImpl(
         tree: AccessibilityTree,
         query: QueryLocator,
     ): AccessibilityNode? = tree.nodesList.find { node ->
-        (!query.hasResourceId()  || node.nodeKey.endsWith(query.resourceId))  &&
-        (!query.hasText()        || node.text == query.text)                  &&
-        (!query.hasContentDesc() || node.contentDesc == query.contentDesc)    &&
-        (!query.hasClassName()   || node.className.lowercase()
-                                        .contains(query.className.lowercase()))
+        (!query.hasResourceId()  || node.nodeKey.endsWith(query.resourceId))                       &&
+        (!query.hasText()        || node.text == query.text)                                       &&
+        (!query.hasContentDesc() || node.contentDesc == query.contentDesc)                         &&
+        (!query.hasClassName()   || node.className.lowercase().contains(query.className.lowercase())) &&
+        (!query.hasName()        || node.text == query.name || node.contentDesc == query.name)
     }
 
     private fun describeInteractTarget(request: InteractRequest): String = when (request.targetCase) {

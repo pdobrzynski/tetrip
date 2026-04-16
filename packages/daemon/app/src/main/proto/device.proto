@@ -129,6 +129,7 @@ message QueryLocator {
   optional string text         = 2;  // exact match
   optional string content_desc = 3;  // exact match
   optional string class_name   = 4;  // case-insensitive partial match
+  optional string name         = 5;  // OR match: node.text OR node.content_desc (used by getByRole)
 }
 
 // Post-action condition the daemon polls before returning.
@@ -147,6 +148,11 @@ message InteractWaitOptions {
   repeated InteractWaitCondition conditions      = 4;  // optional explicit post-conditions
 }
 
+message GestureAction {
+  string        direction   = 1;  // up / down / left / right
+  optional int32 distance_px = 2;  // pixels; omit to use 60% of the node's dimension
+}
+
 message InteractRequest {
   // What to act on.
   oneof target {
@@ -156,10 +162,12 @@ message InteractRequest {
 
   // What to do.
   oneof action {
-    bool   tap        = 10;  // ACTION_CLICK on the resolved node
-    bool   long_press = 11;  // long-press gesture on the resolved node
-    string type_text  = 12;  // ACTION_SET_TEXT on the resolved node (must be editable)
-    bool   clear_text = 13;  // ACTION_SET_TEXT with "" on the resolved node
+    bool          tap            = 10;  // ACTION_CLICK on the resolved node
+    bool          long_press     = 11;  // long-press gesture on the resolved node
+    string        type_text      = 12;  // ACTION_SET_TEXT on the resolved node (must be editable)
+    bool          clear_text     = 13;  // ACTION_SET_TEXT with "" on the resolved node
+    GestureAction scroll_content = 14;  // swipe in content direction ('down' = finger swipes up)
+    GestureAction swipe_finger   = 15;  // swipe in finger direction ('left' = finger moves left)
   }
 
   // If true, scrolls the nearest scrollable container forward during resolution

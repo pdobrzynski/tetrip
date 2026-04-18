@@ -1,5 +1,5 @@
 import { EventStream, UIEvent } from '../session/EventStream'
-import { AccessibilityNode, AccessibilityTree } from './StateDetector'
+import { AccessibilityTree } from './StateDetector'
 import { TreeCache } from './TreeCache'
 
 export class Waiter {
@@ -8,7 +8,8 @@ export class Waiter {
   async waitUntil(
     predicate: (tree: AccessibilityTree) => boolean,
     timeout: number,
-    label?: string  // e.g. "expect(locator({ text: 'Dashboard' })).toBeVisible()"
+    label?: string,
+    stack?: string
   ): Promise<void> {
     return new Promise((resolve, reject) => {
       let done = false
@@ -22,19 +23,13 @@ export class Waiter {
         err ? reject(err) : resolve()
       }
 
-      // On timeout: fetch one last snapshot so the error shows what was on screen.
-      const timer = setTimeout(async () => {
-        try {
-          this.treeCache.invalidate()
-          const tree = await this.treeCache.get()
-          const texts = collectVisible(tree.nodes)
-        } catch { /* treeCache.get() can fail if daemon disconnected */ }
-
-        const headline = label
+      const timer = setTimeout(() => {
+        const message = label
           ? `Timed out after ${timeout}ms\n\n  ${label}`
-          : `waitUntil timed out after ${timeout}ms`
-
-        finish(new Error(headline))
+          : `Timed out after ${timeout}ms`
+        const err = new Error(message)
+        if (stack) err.stack = `${message}\n${stack}`
+        finish(err)
       }, timeout)
 
       // Read from cache — valid after an event has applied a diff.
@@ -81,13 +76,4 @@ export class Waiter {
       this.stream.once('event', done)
     })
   }
-}
-
-function collectVisible(nodes: AccessibilityNode[]): string[] {
-  const out: string[] = []
-  for (const n of nodes) {
-    if (n.visible && n.text) out.push(n.text)
-    out.push(...collectVisible(n.children ?? []))
-  }
-  return out
 }

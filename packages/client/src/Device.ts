@@ -7,7 +7,7 @@ import { StateGraph } from './state/StateGraph'
 import { StateDetector, AccessibilityTree, AccessibilityNode } from './state/StateDetector'
 import { TreeCache } from './state/TreeCache'
 import { Waiter } from './state/Waiter'
-import { Locator, LocatorQuery, BoundsQuery, ActionEvent } from './Locator'
+import { Locator, LocatorQuery, BoundsQuery, ActionEvent, callerStack } from './Locator'
 import { BatchBuilder } from './BatchBuilder'
 
 /** Maps each subscribable event name to the argument its handler receives. */
@@ -121,7 +121,8 @@ export class Device {
   }
 
   async waitFor(predicate: (tree: AccessibilityTree) => boolean, timeout = 5000): Promise<void> {
-    return this.waiter.waitUntil(predicate, timeout)
+    const stack = callerStack()
+    return this.waiter.waitUntil(predicate, timeout, undefined, stack)
   }
 
   /** Low-level locator — compose any combination of query fields. */
@@ -309,6 +310,7 @@ export class Device {
   }
 
   async idle(quietMs = 300, timeout = 5000): Promise<void> {
+    const stack = callerStack()
     return new Promise((resolve, reject) => {
       const deadline = Date.now() + timeout
       let timer: ReturnType<typeof setTimeout>
@@ -325,7 +327,10 @@ export class Device {
         if (Date.now() >= deadline) {
           clearTimeout(timer)
           this.events.off('event', onEvent)
-          reject(new Error(`device.idle() timed out after ${timeout}ms`))
+          const message = `device.idle() timed out after ${timeout}ms`
+          const err = new Error(message)
+          err.stack = `${message}\n${stack}`
+          reject(err)
           return
         }
         settle()

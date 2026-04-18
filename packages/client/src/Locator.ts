@@ -144,6 +144,16 @@ export class Locator {
     return new Locator(this.query, this.waiter, this.treeCache, this.grpc, n, this.onAction)
   }
 
+  first(): Locator {
+    return this.nth(0)
+  }
+
+  async last(): Promise<Locator> {
+    const n = await this.count()
+    if (n === 0) throw new Error(`last(): ${describeQuery(this.query)} — no elements found`)
+    return this.nth(n - 1)
+  }
+
   /** Snapshot: count of nodes currently matching this locator's query. */
   async count(): Promise<number> {
     await this.treeCache.get()
@@ -165,10 +175,9 @@ export class Locator {
   // ── State waits ─────────────────────────────────────────────────────────────
 
   waitFor({ state = 'visible', timeout = 5000 }: WaitForOptions = {}): Promise<void> {
+    const stack = callerStack()
     return this.waiter.waitUntil(
       _tree => {
-        // resolveNode() reads from the index, which is already up to date
-        // because waitUntil called treeCache.get() before invoking this predicate.
         const node = this.resolveNode()
         switch (state) {
           case 'attached': return node !== undefined
@@ -178,19 +187,22 @@ export class Locator {
         }
       },
       timeout,
-      `${describeQuery(this.query)}.waitFor({ state: '${state}' })`
+      `${describeQuery(this.query)}.waitFor({ state: '${state}' })`,
+      stack
     )
   }
 
   // ── Actions ─────────────────────────────────────────────────────────────────
 
   async tap(options: ActionOptions = {}): Promise<void> {
+    const stack = callerStack()
     this.onAction?.({ action: 'tap', target: describeQuery(this.query) })
     const timeout = options.timeout ?? 5000
     const ql = toQueryLocator(this.query, this.nthIndex)
     if (ql) {
+      await this.assertUnique('tap', stack)
       const res = await this.grpc.interact({ query: ql, tap: true, scroll_into_view: options.scrollIntoView, wait: { timeout_ms: timeout } })
-      if (!res.success) throw new Error(res.error)
+      if (!res.success) throw actionError(`tap(): ${describeQuery(this.query)} — ${res.error}`, stack)
       return
     }
     // Fallback for bounds queries or nth > 0 — client-side resolution.
@@ -199,31 +211,35 @@ export class Locator {
   }
 
   async type(text: string, options: ActionOptions = {}): Promise<void> {
+    const stack = callerStack()
     this.onAction?.({ action: 'type', target: describeQuery(this.query), text })
     const timeout = options.timeout ?? 5000
     const ql = toQueryLocator(this.query, this.nthIndex)
     if (ql) {
+      await this.assertUnique('type', stack)
       const res = await this.grpc.interact({ query: ql, type_text: text, scroll_into_view: options.scrollIntoView, wait: { timeout_ms: timeout } })
-      if (!res.success) throw new Error(res.error)
+      if (!res.success) throw actionError(`type(): ${describeQuery(this.query)} — ${res.error}`, stack)
       return
     }
     // Fallback for bounds queries or nth > 0 — client-side resolution.
     await this.waitForActionable(['attached', 'visible', 'enabled', 'editable'], timeout, options.scrollIntoView ?? false)
     const target = this.resolveNode()
-    if (!target) throw new Error(`Element not found for type(): ${describeQuery(this.query)}`)
+    if (!target) throw actionError(`type(): ${describeQuery(this.query)} — not found`, stack)
     const editables = this.treeCache.editableNodes()
     const index = editables.indexOf(target)
-    if (index === -1) throw new Error(`Element is not editable: ${describeQuery(this.query)}`)
+    if (index === -1) throw actionError(`type(): ${describeQuery(this.query)} — not editable`, stack)
     await this.grpc.typeIntoNth({ index, text })
   }
 
   async longPress(options: ActionOptions = {}): Promise<void> {
+    const stack = callerStack()
     this.onAction?.({ action: 'longPress', target: describeQuery(this.query) })
     const timeout = options.timeout ?? 5000
     const ql = toQueryLocator(this.query, this.nthIndex)
     if (ql) {
+      await this.assertUnique('longPress', stack)
       const res = await this.grpc.interact({ query: ql, long_press: true, scroll_into_view: options.scrollIntoView, wait: { timeout_ms: timeout } })
-      if (!res.success) throw new Error(res.error)
+      if (!res.success) throw actionError(`longPress(): ${describeQuery(this.query)} — ${res.error}`, stack)
       return
     }
     // Fallback for bounds queries or nth > 0 — client-side resolution.
@@ -240,6 +256,7 @@ export class Locator {
    * await card.dragTo(dropZone, { duration: 1500 })
    */
   async dragTo(target: Locator | BoundsQuery, options: ActionOptions & { duration?: number } = {}): Promise<void> {
+    const stack = callerStack()
     this.onAction?.({
       action: 'dragTo',
       from: describeQuery(this.query),
@@ -253,7 +270,7 @@ export class Locator {
     if (target instanceof Locator) {
       // Both locators share the same treeCache — snapshot is already fresh from waitForActionable.
       const targetNode = target.resolveNode()
-      if (!targetNode) throw new Error(`dragTo target not found: ${describeQuery(target.query)}`)
+      if (!targetNode) throw actionError(`dragTo(): target ${describeQuery(target.query)} — not found`, stack)
       x2 = (targetNode.bounds.left + targetNode.bounds.right) / 2
       y2 = (targetNode.bounds.top + targetNode.bounds.bottom) / 2
     } else {
@@ -278,16 +295,18 @@ export class Locator {
   async scroll(
     options: { direction: 'up' | 'down' | 'left' | 'right'; distance?: number } & ActionOptions = { direction: 'down' }
   ): Promise<void> {
+    const stack = callerStack()
     this.onAction?.({ action: 'scroll', target: describeQuery(this.query), direction: options.direction })
     const timeout = options.timeout ?? 5000
     const ql = toQueryLocator(this.query, this.nthIndex)
     if (ql) {
+      await this.assertUnique('scroll', stack)
       const res = await this.grpc.interact({
         query: ql,
         scroll_content: { direction: options.direction, ...(options.distance !== undefined && { distance_px: options.distance }) },
         wait: { timeout_ms: timeout },
       })
-      if (!res.success) throw new Error(res.error)
+      if (!res.success) throw actionError(`scroll(): ${describeQuery(this.query)} — ${res.error}`, stack)
       return
     }
     // Fallback for bounds queries or nth > 0 — client-side resolution.
@@ -308,16 +327,18 @@ export class Locator {
     direction: 'up' | 'down' | 'left' | 'right',
     options: ActionOptions & { distance?: number } = {}
   ): Promise<void> {
+    const stack = callerStack()
     this.onAction?.({ action: 'swipe', target: describeQuery(this.query), direction })
     const timeout = options.timeout ?? 5000
     const ql = toQueryLocator(this.query, this.nthIndex)
     if (ql) {
+      await this.assertUnique('swipe', stack)
       const res = await this.grpc.interact({
         query: ql,
         swipe_finger: { direction, ...(options.distance !== undefined && { distance_px: options.distance }) },
         wait: { timeout_ms: timeout },
       })
-      if (!res.success) throw new Error(res.error)
+      if (!res.success) throw actionError(`swipe(): ${describeQuery(this.query)} — ${res.error}`, stack)
       return
     }
     // Fallback for bounds queries or nth > 0 — client-side resolution.
@@ -399,34 +420,50 @@ export class Locator {
    * await device.getById('input_search').type('new query')
    */
   async clearText(options: ActionOptions = {}): Promise<void> {
+    const stack = callerStack()
     const timeout = options.timeout ?? 5000
     const ql = toQueryLocator(this.query, this.nthIndex)
     if (ql) {
+      await this.assertUnique('clearText', stack)
       const res = await this.grpc.interact({ query: ql, clear_text: true, scroll_into_view: options.scrollIntoView, wait: { timeout_ms: timeout } })
-      if (!res.success) throw new Error(res.error)
+      if (!res.success) throw actionError(`clearText(): ${describeQuery(this.query)} — ${res.error}`, stack)
       return
     }
     // Fallback for bounds queries or nth > 0 — client-side resolution.
     await this.waitForActionable(['attached', 'visible', 'enabled', 'editable'], timeout, options.scrollIntoView ?? false)
     const target = this.resolveNode()
-    if (!target) throw new Error(`Element not found for clearText(): ${describeQuery(this.query)}`)
+    if (!target) throw actionError(`clearText(): ${describeQuery(this.query)} — not found`, stack)
     const editables = this.treeCache.editableNodes()
     const index = editables.indexOf(target)
-    if (index === -1) throw new Error(`Element is not editable: ${describeQuery(this.query)}`)
+    if (index === -1) throw actionError(`clearText(): ${describeQuery(this.query)} — not editable`, stack)
     await this.grpc.clearText({ index })
   }
 
   // ── Internal ─────────────────────────────────────────────────────────────────
 
+  private async assertUnique(action: string, stack: string): Promise<void> {
+    if (this.nthIndex !== undefined) return
+    await this.treeCache.get()
+    const count = this.treeCache.query(this.query).length
+    if (count > 1) {
+      throw actionError(
+        `${action}(): ${describeQuery(this.query)} — matched ${count} elements, use .nth() or .filter() to target one`,
+        stack
+      )
+    }
+  }
+
   waitForNode(
     predicate: (node: AccessibilityNode | undefined) => boolean,
     timeout: number,
-    label: string
+    label: string,
+    stack?: string
   ): Promise<void> {
     return this.waiter.waitUntil(
       _tree => predicate(this.resolveNode()),
       timeout,
-      label
+      label,
+      stack
     )
   }
 
@@ -455,13 +492,9 @@ export class Locator {
       if (results.every(r => r.passed)) return node!
 
       if (Date.now() >= deadline) {
-        const checkLines = results
-          .map(r => `  ${r.passed ? '✓' : '✗'} ${r.check}`)
-          .join('\n')
         throw new Error(
-          `Timed out after ${timeout}ms\n\n` +
-          `  ${describeQuery(this.query)} actionability checks\n\n` +
-          checkLines
+          `${describeQuery(this.query)} not actionable after ${timeout}ms\n` +
+          results.map(r => `  ${r.passed ? '✓' : '✗'} ${r.check}`).join('\n')
         )
       }
 
@@ -510,6 +543,21 @@ export class Locator {
 
     await this.grpc.swipe({ x1: cx, y1: cy, x2, y2, ms: 400 })
   }
+}
+
+// ── Error helpers ─────────────────────────────────────────────────────────────
+
+// Captures the stack above the calling action method so thrown errors point
+// at the user's test code rather than internal Locator frames.
+// Must be called synchronously (before any await) at the top of each public action.
+export function callerStack(): string {
+  return new Error().stack!.split('\n').slice(3).join('\n')
+}
+
+function actionError(message: string, stack: string): Error {
+  const err = new Error(message)
+  err.stack = `${message}\n${stack}`
+  return err
 }
 
 // ── Tree helpers (kept for external use by Device.ts helpers) ─────────────────

@@ -4,10 +4,8 @@ import { LocatorQuery } from '../Locator'
 import { AccessibilityNode } from '../state/StateDetector'
 import { NodeDiff } from './EventStream'
 
-// ── Permission type ───────────────────────────────────────────────────────────
-
 /**
- * Friendly names for Android dangerous permission groups.
+ * Friendly names for Android permission groups.
  * Covers all groups that show a runtime dialog on modern Android.
  * Use `'unknown'` when the dialog text doesn't match any known group
  * (e.g. on non-English devices or custom OEM dialogs).
@@ -28,21 +26,13 @@ export type AndroidPermission =
   | 'nearby-devices'
   | 'unknown'
 
-/**
- * Maps each permission group to keywords that appear in Android's permission
- * dialog message text. English only — on non-English devices, detection falls
- * back to `'unknown'` but the dialog handle still works normally.
- */
 const PERMISSION_KEYWORDS: Record<Exclude<AndroidPermission, 'unknown'>, readonly string[]> = {
-  // "take pictures and record video" — Pixel wording; "camera" — other OEMs
   camera:         ['camera', 'take pictures', 'take photos', 'record video', 'photos and videos'],
-  // "record audio" / "microphone" depending on API level
   microphone:     ['microphone', 'record audio'],
   location:       ['location'],
   contacts:       ['contacts'],
   phone:          ['phone', 'call logs', 'calls'],
   sms:            ['sms', 'text messages', 'mms'],
-  // "access files" / "access photos" / "storage" depending on API level
   storage:        ['storage', 'files', 'access photos', 'access media', 'access music'],
   calendar:       ['calendar', 'events'],
   sensors:        ['body sensors'],
@@ -51,8 +41,6 @@ const PERMISSION_KEYWORDS: Record<Exclude<AndroidPermission, 'unknown'>, readonl
   notifications:  ['send you notifications', 'notifications'],
   'nearby-devices': ['nearby devices', 'find, connect to, and determine'],
 }
-
-// ── PermissionDialog ──────────────────────────────────────────────────────────
 
 /**
  * Handle for an Android permission dialog.
@@ -73,7 +61,6 @@ const PERMISSION_KEYWORDS: Record<Exclude<AndroidPermission, 'unknown'>, readonl
  * await dialog.allowOnce()   // "Only this time"
  */
 export class PermissionDialog {
-  /** Which permission group this dialog is requesting. */
   readonly permission: AndroidPermission
 
   constructor(
@@ -95,7 +82,7 @@ export class PermissionDialog {
       { text: 'Allow all the time' },
       { text: 'Allow' },
       { resourceId: 'permission_allow_foreground_only_button' },
-      { text: 'While using the app' },          // Pixel / Android 11+ (short form)
+      { text: 'While using the app' },
       { text: 'Allow only while using the app' },
       { text: 'Only while using the app' },
     ])
@@ -108,7 +95,7 @@ export class PermissionDialog {
   async allowWhileUsing(): Promise<void> {
     const hit = await this.tapFirst([
       { resourceId: 'permission_allow_foreground_only_button' },
-      { text: 'While using the app' },          // Pixel / Android 11+ (short form)
+      { text: 'While using the app' },
       { text: 'Allow only while using the app' },
       { text: 'Only while using the app' },
     ], { throws: false })
@@ -135,8 +122,6 @@ export class PermissionDialog {
       { text: 'Deny' },
     ])
   }
-
-  // ── Internal ──────────────────────────────────────────────────────────────
 
   private async tapFirst(
     queries: LocatorQuery[],
@@ -165,14 +150,12 @@ export class PermissionDialog {
   }
 }
 
-// ── Detection ─────────────────────────────────────────────────────────────────
-
 const PERMISSION_CONTROLLER_PATTERNS = [
   'permission_allow_button',
   'permission_deny_button',
   'grant_dialog',
   'permissioncontroller',
-  'packageinstaller',   // pre-Android 10
+  'packageinstaller',
 ]
 
 const PERMISSION_WINDOW_PACKAGES = [
@@ -190,7 +173,7 @@ const PERMISSION_WINDOW_PACKAGES = [
  *  2. Diff-based fallback: ADDED nodes contain permission controller resource IDs
  *     (locale-independent, works when event_package is absent).
  *
- * The permission group is inferred from dialog text keywords (English only —
+ * The permission group is inferred from dialog text keywords (English only -
  * falls back to `'unknown'` on other locales).
  */
 export function detectPermissionDialog(

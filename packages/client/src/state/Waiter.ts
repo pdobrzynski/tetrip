@@ -32,15 +32,12 @@ export class Waiter {
         finish(err)
       }, timeout)
 
-      // Read from cache — valid after an event has applied a diff.
       const checkCached = async () => {
         if (done) return
         const tree = await this.treeCache.get()
         if (predicate(tree)) finish()
       }
 
-      // Always fetch fresh — safety net for missed events or eventless state changes
-      // (e.g. a button becoming enabled without firing an accessibility event).
       const checkFresh = async () => {
         if (done) return
         this.treeCache.invalidate()

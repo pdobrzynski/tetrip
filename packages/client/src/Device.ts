@@ -10,7 +10,6 @@ import { Waiter } from './state/Waiter'
 import { Locator, LocatorQuery, BoundsQuery, ActionEvent, callerStack } from './Locator'
 import { BatchBuilder } from './BatchBuilder'
 
-/** Maps each subscribable event name to the argument its handler receives. */
 export type NavigationEvent = { from: string; to: string }
 
 type DeviceEventMap = {
@@ -24,10 +23,7 @@ type DeviceEventMap = {
 
 export type DeviceEventType = keyof DeviceEventMap
 
-/**
- * Named hardware keys accepted by device.pressKey().
- * Maps to Android KeyEvent keycodes on the daemon side.
- */
+/** Named hardware keys accepted by `pressKey()`. */
 export type KeyCode =
   | 'back'         | 'home'         | 'enter'
   | 'delete'       | 'tab'          | 'space'
@@ -35,10 +31,7 @@ export type KeyCode =
   | 'volume_up'    | 'volume_down'  | 'power'
   | 'dpad_up'      | 'dpad_down'    | 'dpad_left' | 'dpad_right' | 'dpad_center'
 
-/**
- * Android widget class names, abstracted into Playwright-style role names.
- * Used with device.getByRole().
- */
+/** Android widget class names mapped to role identifiers. */
 export type Role =
   | 'button'       // android.widget.Button / Compose Button
   | 'textbox'      // android.widget.EditText / Compose TextField
@@ -75,14 +68,11 @@ export class Device {
     this.treeCache = new TreeCache(grpc)
     this.waiter = new Waiter(events, this.treeCache)
     events.on('event', async (event: UIEvent) => {
-      // Apply diff directly to the local snapshot when the daemon provides one,
-      // avoiding a getTree() RPC for every accessibility event.
       if (event.diffs?.length > 0) {
         this.treeCache.applyDiffs(event.diffs)
       } else {
         this.treeCache.invalidate()
       }
-      // Forward to public listeners after the cache is updated.
       this.publicEmitter.emit(event.type, event)
       this.publicEmitter.emit('*', event)
       const permDialog = detectPermissionDialog(event.diffs ?? [], this.grpc, this.treeCache, event)
@@ -146,25 +136,21 @@ export class Device {
   }
 
   /**
-   * Find by screen bounds — last resort when no semantic identifier exists.
-   * Copy exact values from the debug-tree output, or add tolerance for fuzzy matching.
+   * Find by screen bounds. Supports an optional tolerance in pixels.
    *
    * @example
    * device.getByBounds({ left: 32, top: 540, right: 443, bottom: 596 })
-   * device.getByBounds({ left: 32, top: 540, right: 443, bottom: 596, tolerance: 8 })
    */
   getByBounds(bounds: BoundsQuery): Locator {
     return new Locator({ bounds }, this.waiter, this.treeCache, this.grpc, undefined, this.emitAction)
   }
 
   /**
-   * Find by widget role (button, textbox, checkbox, …).
-   * Pass `{ name }` to narrow by accessible name (text or contentDescription).
+   * Find by widget role. Pass `{ name }` to narrow by accessible name.
    *
    * @example
    * device.getByRole('button', { name: 'Log in' })
-   * device.getByRole('textbox')          // first text input on screen
-   * device.getByRole('checkbox', { name: 'Alpha checkbox, unchecked' })
+   * device.getByRole('textbox')
    */
   getByRole(role: Role, options?: { name?: string }): Locator {
     return new Locator(
@@ -184,10 +170,7 @@ export class Device {
    * await device.batch()
    *   .tap(device.getById('input_email'))
    *   .typeText('user@example.com')
-   *   .tap(device.getById('input_password'))
-   *   .typeText('secret')
    *   .tap(device.getById('btn_login'))
-   *   .waitVisible(device.getById('dashboard'))
    *   .run()
    */
   batch(): BatchBuilder {
@@ -200,23 +183,12 @@ export class Device {
   }
 
   /**
-   * Resets the app under test by clearing its data and relaunching it.
-   * Equivalent to "Clear storage" in Android Settings → Apps.
-   *
-   * Stops the app, wipes all data/cache (`pm clear`), relaunches via the
-   * LAUNCHER intent, then waits for the daemon to accept connections again
-   * before resolving — so the next action can proceed immediately.
-   *
-   * Pass `clearData: false` to restart without wiping storage (useful when
-   * you only want a clean process, not a clean data state).
+   * Resets the app by clearing its data and relaunching it.
+   * Pass `clearData: false` to restart without wiping storage.
    *
    * @example
-   * afterEach(async () => {
-   *   await device.resetApp('com.nova.testapp')
-   * })
-   *
-   * @example
-   * await device.resetApp('com.nova.testapp', { clearData: false, timeout: 15_000 })
+   * await device.resetApp('com.nova.testapp')
+   * await device.resetApp('com.nova.testapp', { clearData: false })
    */
   async resetApp(
     packageId: string,
@@ -232,53 +204,39 @@ export class Device {
   }
 
   /**
-   * Injects a hardware key event by name.                                                                                                                                         
-   * Use for keys that have no semantic locator equivalent — IME "Done", volume,                                                                                                   
-   * navigation keys, or dismissing dialogs with Escape.                                                                                                                           
-   *                                                                                                                                                                               
-   * @example                                                                                                                                                                      
-   * await device.pressKey('enter')        // confirm IME / submit form                                                                                                            
-   * await device.pressKey('volume_up')    // test media-volume UI                                                                                                                 
-   * await device.pressKey('dpad_right')   // navigate focusable carousel                                                                                                          
-   */                                                                                                                                                                              
-  async pressKey(key: KeyCode): Promise<void> {                                                                                                                                    
-    await this.grpc.pressKey({ key })                                                                                                                                              
+   * Injects a hardware key event by name.
+   *
+   * @example
+   * await device.pressKey('enter')
+   * await device.pressKey('volume_up')
+   */
+  async pressKey(key: KeyCode): Promise<void> {
+    await this.grpc.pressKey({ key })
   }
 
   /**
    * Waits until a named screen becomes visible.
-   * Matches the `screen_<name>` testTag convention used in this project.
    *
    * @example
-   * await loginBtn.tap()
    * await device.waitForNavigation({ to: 'dashboard' })
-   * await device.waitForNavigation({ to: 'forms', timeout: 10_000 })
    */
   async waitForNavigation({ to, timeout = 5000 }: { to: string; timeout?: number }): Promise<void> {
     return new Locator({ resourceId: `${to}` }, this.waiter, this.treeCache, this.grpc)
       .waitFor({ state: 'visible', timeout })
   }
 
-  /**
-   * Returns true if the soft keyboard is currently shown.
-   * Derived from the accessibility tree — any editable node with input focus
-   * indicates the keyboard is up. No extra RPC; uses a single getTree call.
-   */
+  /** Returns true if the soft keyboard is currently shown. */
   async isKeyboardVisible(): Promise<boolean> {
     const tree: AccessibilityTree = await this.grpc.getTree()
     return tree.nodes.some((n: AccessibilityNode) => n.focused && n.editable)
   }
 
-  /** Dismisses the soft keyboard if it is currently shown. Safe to call when it is not. */
+  /** Dismisses the soft keyboard if shown. */
   async hideKeyboard(): Promise<void> {
     await this.grpc.hideKeyboard()
   }
 
-  /**
-   * Takes a JPEG screenshot.
-   * Automatically hides the soft keyboard first so it never obscures the UI
-   * in failure screenshots or visual assertions.
-   */
+  /** Takes a JPEG screenshot, hiding the soft keyboard first if visible. */
   async screenshot(): Promise<Buffer> {
     if (await this.isKeyboardVisible()) await this.grpc.hideKeyboard()
     const result = await this.grpc.screenshot()
@@ -286,29 +244,23 @@ export class Device {
   }
 
   /**
-   * Waits until the UI event stream has been quiet for `quietMs` (default 300ms).
-   * Use this instead of a fixed sleep when you need to wait for animations or
-   * async state changes to settle before making assertions.
-   *
-   * @example
-   * await device.tap(someButton)
-   * await device.idle()          // wait for transition animation to finish
-   * await expect(screen).toBeVisible()
-   */
-  /**
-   * Resolves once the UI has been quiet for 100 ms after a scroll operation.
-   * Use this after `locator.scroll()` or a swipe-based scroll to let the animation
-   * settle before making assertions.
+   * Resolves once the UI has been quiet for 100ms after a scroll operation.
    *
    * @example
    * await device.getById('list_items').scroll({ direction: 'down' })
    * await device.waitForScrollIdle()
-   * await expect(device.getByText('Item 20')).toBeVisible()
    */
   async waitForScrollIdle(timeout = 3000): Promise<void> {
     return this.idle(100, timeout)
   }
 
+  /**
+   * Resolves once the UI event stream has been quiet for `quietMs`.
+   *
+   * @example
+   * await device.tap(someButton)
+   * await device.idle()
+   */
   async idle(quietMs = 300, timeout = 5000): Promise<void> {
     const stack = callerStack()
     return new Promise((resolve, reject) => {
@@ -337,7 +289,7 @@ export class Device {
       }
 
       this.events.on('event', onEvent)
-      settle()  // start the first quiet window immediately
+      settle()
     })
   }
 
@@ -348,52 +300,29 @@ export class Device {
   }
 
   /**
-   * Subscribe to events from the daemon or synthetic device events.
+   * Subscribe to daemon or synthetic device events.
    *
-   * Raw stream events — handler receives a `UIEvent`:
    * @example
    * device.on('NODE_APPEARED', event => console.log(event.diffs))
-   * device.on('*', event => log(event))  // full UI timeline (tracing)
-   *
-   * Synthetic events — handler receives a typed handle:
-   * @example
    * device.on('permission', dialog => dialog.allow())
    */
   on<K extends keyof DeviceEventMap>(type: K, handler: DeviceEventMap[K]): void {
     this.publicEmitter.on(type, handler as any)
   }
 
-  /** Remove a listener registered with `device.on()`. */
+  /** Remove a listener registered with `on()`. */
   off<K extends keyof DeviceEventMap>(type: K, handler: DeviceEventMap[K]): void {
     this.publicEmitter.off(type, handler as any)
   }
 
   /**
-   * Waits for an event to fire and returns its value. The promise should be
-   * created *before* the action that triggers the event to avoid a race condition.
-   *
-   * Accepts an optional predicate to skip non-matching events, and an optional
-   * timeout (default 30 000 ms).
+   * Waits for an event to fire and returns its value. Create the promise before
+   * the action that triggers the event to avoid a race condition.
    *
    * @example
-   * // Wait for any FRAME_STABLE after a tap:
    * const stablePromise = device.waitForEvent('FRAME_STABLE')
    * await device.getById('btn_submit').tap()
    * await stablePromise
-   *
-   * @example
-   * // Wait for a NODE_APPEARED that contains a specific node key:
-   * const eventPromise = device.waitForEvent('NODE_APPEARED', e =>
-   *   e.diffs.some(d => d.key.includes('dashboard'))
-   * )
-   * await device.getById('btn_login').tap()
-   * const event = await eventPromise
-   *
-   * @example
-   * // With timeout override:
-   * const eventPromise = device.waitForEvent('navigation', { timeout: 10_000 })
-   * await device.getById('btn_start').tap()
-   * const nav = await eventPromise
    */
   waitForEvent<K extends keyof DeviceEventMap>(
     event: K,
@@ -431,19 +360,10 @@ export class Device {
   }
 
   /**
-   * Resolves the next time a permission dialog appears, returning a handle to
-   * accept or deny it. Analogous to Playwright's `page.waitForEvent('filechooser')`.
-   *
-   * Pass a permission name to wait for a specific dialog and ignore others.
-   * Permission detection is keyword-based (English only) — omit the filter on
-   * non-English devices and inspect `dialog.permission` yourself.
+   * Resolves the next time a permission dialog appears.
+   * Pass a permission name to wait for a specific dialog.
    *
    * @example
-   * // Any permission dialog:
-   * const dialog = await device.waitForPermission()
-   * await dialog.allow()
-   *
-   * // Specific permission, paired with the triggering action:
    * const [dialog] = await Promise.all([
    *   device.waitForPermission('camera'),
    *   device.getById('btn_open_camera').tap(),

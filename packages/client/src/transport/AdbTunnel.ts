@@ -18,7 +18,6 @@ function resolveAdb(): string {
     }
   }
 
-  // Common default locations
   const home = os.homedir()
   candidates.push(
     path.join(home, 'AppData', 'Local', 'Android', 'Sdk', 'platform-tools', bin),

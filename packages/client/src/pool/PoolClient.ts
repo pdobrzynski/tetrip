@@ -34,8 +34,6 @@ export class PoolClient {
   }
 }
 
-// ── HTTP helper ───────────────────────────────────────────────────────────────
-
 function poolRequest(
   port: number,
   method: string,

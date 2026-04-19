@@ -1,7 +1,5 @@
 import http from 'http'
 
-// ── Public types ──────────────────────────────────────────────────────────────
-
 export interface PoolDevice {
   serial: string
   port: number
@@ -11,13 +9,9 @@ export interface PoolDevice {
 export const POOL_SERVER_DEFAULT_PORT = 7700
 export const DEVICE_BASE_PORT        = 7777
 
-// ── Internal state ────────────────────────────────────────────────────────────
-
 interface PoolEntry extends PoolDevice {
   claimed: boolean
 }
-
-// ── Server ────────────────────────────────────────────────────────────────────
 
 /**
  * Lightweight HTTP allocation server that manages a fixed pool of Android
@@ -61,13 +55,10 @@ export class AllocationServer {
   }
 
   async stop(): Promise<void> {
-    // Remaining waiters have their own deadline timers — they'll self-resolve with 503.
     await new Promise<void>((resolve, reject) => {
       this.server.close(err => (err ? reject(err) : resolve()))
     })
   }
-
-  // ── Request handlers ────────────────────────────────────────────────────────
 
   private handleClaim({ timeout = 30_000 }: { timeout?: number }, res: http.ServerResponse): void {
     const deadline = Date.now() + timeout
@@ -86,8 +77,6 @@ export class AllocationServer {
         return
       }
 
-      // No device free — queue a waiter with its own deadline timer so it
-      // cleans itself up rather than waiting forever.
       const remaining = deadline - Date.now()
       if (remaining <= 0) {
         respond(503, { error: `No device available within ${timeout}ms` })
@@ -115,7 +104,6 @@ export class AllocationServer {
     const entry = this.entries.find(e => e.serial === serial)
     if (entry) {
       entry.claimed = false
-      // Hand the newly freed device to the oldest waiter, if any.
       this.drainWaiters()
     }
     res.writeHead(200).end()
@@ -127,8 +115,6 @@ export class AllocationServer {
       this.entries.map(({ serial, port, name, claimed }) => ({ serial, port, name, claimed }))
     ))
   }
-
-  // ── Internals ──────────────────────────────────────────────────────────────
 
   /**
    * Pairs available devices with queued waiters, FIFO.
@@ -144,8 +130,6 @@ export class AllocationServer {
     }
   }
 }
-
-// ── Helpers ───────────────────────────────────────────────────────────────────
 
 function readBody(req: http.IncomingMessage): Promise<unknown> {
   return new Promise((resolve, reject) => {

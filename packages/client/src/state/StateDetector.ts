@@ -18,12 +18,11 @@ export interface AccessibilityNode {
   checked: boolean
   editable: boolean
   scrollable: boolean
-  node_key: string    // stable identity: resource_id or "className:treeDepthPath"
-  content_hash: number // hash of all visible state fields
+  node_key: string
+  content_hash: number
 }
 
 export class StateDetector {
-  // Produces a stable hash of the tree's interactive structure (ignores transient text).
   hash(tree: AccessibilityTree): string {
     const signature = tree.nodes
       .filter(n => n.clickable || n.focused)

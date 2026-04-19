@@ -3,8 +3,6 @@ import { TreeCache } from './state/TreeCache'
 import { Waiter } from './state/Waiter'
 import { Locator, ActionEvent, describeQuery } from './Locator'
 
-// ── Pending action types (pre-resolution) ─────────────────────────────────────
-
 type PendingAction =
   | { kind: 'tap';          x: number; y: number }
   | { kind: 'tap_loc';      locator: Locator }
@@ -19,16 +17,12 @@ type PendingAction =
   | { kind: 'wait_hidden';  locator: Locator; timeout: number }
   | { kind: 'delay';        ms: number }
 
-// ── BatchResult ───────────────────────────────────────────────────────────────
-
 export interface BatchResult {
   success:  boolean
-  failedAt: number  // index of first failed action; -1 if all passed
+  failedAt: number
   error:    string
   results:  Array<{ success: boolean; error: string }>
 }
-
-// ── BatchBuilder ──────────────────────────────────────────────────────────────
 
 /**
  * Queues multiple actions and sends them in a single gRPC round-trip.
@@ -55,8 +49,6 @@ export class BatchBuilder {
     private readonly grpc: GrpcClient,
     private readonly onAction?: (e: ActionEvent) => void,
   ) {}
-
-  // ── Gesture actions ──────────────────────────────────────────────────────────
 
   /** Tap at raw screen coordinates. */
   tapAt(x: number, y: number): this {
@@ -112,8 +104,6 @@ export class BatchBuilder {
     return this
   }
 
-  // ── Wait conditions (executed on-device, no round-trip) ──────────────────────
-
   /** Daemon polls until the matched node is visible, or timeout elapses. */
   waitVisible(locator: Locator, timeout = 5000): this {
     this.pending.push({ kind: 'wait_visible', locator, timeout })
@@ -132,8 +122,6 @@ export class BatchBuilder {
     return this
   }
 
-  // ── Execute ──────────────────────────────────────────────────────────────────
-
   /**
    * Resolves all locators from the current snapshot and sends the full batch
    * in a single gRPC call. Throws if any action fails (error message includes
@@ -144,8 +132,6 @@ export class BatchBuilder {
 
     this.onAction?.({ action: 'batch', steps: this.pending.map(describePending) })
 
-    // Resolve each step independently so every locator-based action gets its own
-    // full auto-wait budget rather than sharing a single deadline across all steps.
     const actions: object[] = []
     for (let i = 0; i < this.pending.length; i++) {
       actions.push(await this.resolveStep(this.pending[i], i, perStepTimeout))
@@ -168,8 +154,6 @@ export class BatchBuilder {
     return result
   }
 
-  // ── Resolution ────────────────────────────────────────────────────────────────
-
   /**
    * Resolves a single pending action, retrying locator lookups with fresh
    * snapshots until `timeout` elapses. Coordinate/text actions resolve
@@ -190,8 +174,6 @@ export class BatchBuilder {
 
     const deadline = Date.now() + timeout
 
-    // One fresh fetch before we start — after this, applyDiffs keeps the
-    // cache current so get() inside the loop is always a cache hit.
     this.treeCache.invalidate()
     await this.treeCache.get()
 

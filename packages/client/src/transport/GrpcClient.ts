@@ -4,32 +4,26 @@ import path from 'path'
 
 const PROTO_PATH = path.resolve(__dirname, '../../../../proto/device.proto')
 
-// ── Interact types ────────────────────────────────────────────────────────────
-// Field names are snake_case to match the proto wire format (keepCase: true).
-
 export interface QueryLocator {
   resource_id?:  string
   text?:         string
   content_desc?: string
   class_name?:   string
-  name?:         string  // OR match: node.text OR node.content_desc
+  name?:         string
 }
 
 export interface InteractRequest {
-  // target — set exactly one
   node_key?: string
   query?:    QueryLocator
-
-  // action — set exactly one
   tap?:        boolean
   long_press?: boolean
   type_text?:  string
   clear_text?: boolean
 
-  scroll_content?: { direction: string; distance_px?: number }  // content direction swipe
-  swipe_finger?:   { direction: string; distance_px?: number }  // finger direction swipe
+  scroll_content?: { direction: string; distance_px?: number }
+  swipe_finger?:   { direction: string; distance_px?: number }
 
-  scroll_into_view?: boolean  // scroll nearest container if node exists but isn't visible yet
+  scroll_into_view?: boolean
 
   wait?: {
     wait_for_idle?:   boolean

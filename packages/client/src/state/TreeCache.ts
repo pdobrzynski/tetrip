@@ -3,14 +3,12 @@ import { AccessibilityNode, AccessibilityTree } from './StateDetector'
 import { LocatorQuery } from '../Locator'
 import { NodeDiff } from '../session/EventStream'
 
-// ── Index ─────────────────────────────────────────────────────────────────────
-
 interface NodeIndex {
   byText:        Map<string, AccessibilityNode[]>
   byContentDesc: Map<string, AccessibilityNode[]>
-  byResourceId:  Map<string, AccessibilityNode[]>  // keyed by full resource_id
-  byClassName:   Map<string, AccessibilityNode[]>  // keyed by lowercased class_name
-  editable:      AccessibilityNode[]               // all editable nodes, in tree order
+  byResourceId:  Map<string, AccessibilityNode[]>
+  byClassName:   Map<string, AccessibilityNode[]>
+  editable:      AccessibilityNode[]
 }
 
 function buildIndex(nodes: AccessibilityNode[]): NodeIndex {
@@ -39,8 +37,6 @@ function push(map: Map<string, AccessibilityNode[]>, key: string, node: Accessib
   else map.set(key, [node])
 }
 
-// ── Matching (mirrors Locator.matches, kept in sync) ──────────────────────────
-
 function matchesBounds(
   node: AccessibilityNode,
   q: LocatorQuery['bounds'] & {}
@@ -58,8 +54,6 @@ function matchesBounds(
     Math.abs(b.bottom - bottom) <= tolerance
   )
 }
-
-// ── TreeCache ─────────────────────────────────────────────────────────────────
 
 /**
  * Single cached copy of the accessibility tree, with a live index.
@@ -79,8 +73,6 @@ export class TreeCache {
   private invalidatedDuringFetch = false
 
   constructor(private readonly grpc: GrpcClient) {}
-
-  // ── Mutation ──────────────────────────────────────────────────────────────
 
   /** Mark the cache stale — next get() will re-fetch via RPC. */
   invalidate(): void {
@@ -117,8 +109,6 @@ export class TreeCache {
 
     this.setSnapshot({ nodes: Array.from(nodeMap.values()) })
   }
-
-  // ── Reads ─────────────────────────────────────────────────────────────────
 
   /**
    * Returns the tree. If the snapshot is clean, no RPC is made.
@@ -159,7 +149,6 @@ export class TreeCache {
     const idx = this.index
     let pool: AccessibilityNode[] | null = null
 
-    // Exact-match indexes — most selective, applied first.
     if (q.text !== undefined) {
       pool = intersect(pool, idx.byText.get(q.text) ?? [])
     }
@@ -167,7 +156,6 @@ export class TreeCache {
       pool = intersect(pool, idx.byContentDesc.get(q.contentDesc) ?? [])
     }
     if (q.resourceId !== undefined) {
-      // Suffix match across all resource IDs — still faster than a full scan.
       const byId: AccessibilityNode[] = []
       for (const [id, nodes] of idx.byResourceId) {
         if (id.endsWith(q.resourceId)) byId.push(...nodes)
@@ -175,7 +163,6 @@ export class TreeCache {
       pool = intersect(pool, byId)
     }
     if (q.name !== undefined) {
-      // name matches text OR contentDesc
       const byName = new Set([
         ...(idx.byText.get(q.name) ?? []),
         ...(idx.byContentDesc.get(q.name) ?? []),
@@ -191,7 +178,6 @@ export class TreeCache {
       pool = intersect(pool, byCn)
     }
 
-    // Bounds: no index, apply as post-filter.
     if (q.bounds !== undefined) {
       const src = pool ?? this.snapshot.nodes
       pool = src.filter(n => matchesBounds(n, q.bounds!))
@@ -205,16 +191,12 @@ export class TreeCache {
     return this.index?.editable ?? []
   }
 
-  // ── Private ───────────────────────────────────────────────────────────────
-
   private setSnapshot(tree: AccessibilityTree): void {
     this.snapshot = tree
     this.index    = buildIndex(tree.nodes)
     this.dirty    = false
   }
 }
-
-// ── Helpers ───────────────────────────────────────────────────────────────────
 
 function nodeKey(n: AccessibilityNode): string {
   return n.node_key || n.resource_id ||

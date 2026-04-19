@@ -1,5 +1,11 @@
+import * as fs from 'fs'
+import * as path from 'path'
 import { Locator, describeQuery, callerStack } from './Locator'
 import { AccessibilityNode } from './state/StateDetector'
+import { Device } from './Device'
+import { PNG } from 'pngjs'
+import pixelmatch from 'pixelmatch'
+import jpeg from 'jpeg-js'
 
 export interface AssertOptions {
   timeout?: number
@@ -189,22 +195,83 @@ class LocatorAssert {
 }
 
 /**
- * Create auto-retrying assertions for a Locator — default 5 seconds.
+ * Create auto-retrying assertions for a Locator, or visual assertions for a Device.
  *
  * @example
- * const loginBtn = device.locator({ text: 'Log in' })
- * await expect(loginBtn).toBeVisible()
- * await expect(loginBtn).not.toBeVisible({ timeout: 10_000 })
- * await expect(loginBtn).toHaveText('Log in')
+ * // Locator assertions (auto-retry, default 5 s)
+ * await expect(device.getByText('Log in')).toBeVisible()
  * await expect(label).toContainText('Welcome')
- * await expect(label).toContainText(/tick: \d+/i)
- * await expect(label).toContainText(['Hello', /world/i])
+ *
+ * // Visual snapshot assertion
+ * await expect(device).toHaveView('login-screen')
  */
-export function expect(locator: Locator): LocatorAssert {
-  return new LocatorAssert(locator)
+export function expect(target: Locator): LocatorAssert
+export function expect(target: Device):  DeviceAssert
+export function expect(target: Locator | Device): LocatorAssert | DeviceAssert {
+  if (target instanceof Device) return new DeviceAssert(target)
+  return new LocatorAssert(target as Locator)
 }
 
 function describePatterns(patterns: Array<string | RegExp>): string {
   const items = patterns.map(p => (typeof p === 'string' ? `"${p}"` : p.toString()))
   return patterns.length === 1 ? items[0] : `[${items.join(', ')}]`
+}
+
+// ── Visual assertions ─────────────────────────────────────────────────────────
+
+export interface VisualMatchOptions {
+  /** pixelmatch per-pixel threshold (0–1). Default: 0.1 */
+  threshold?: number
+  /** Override the snapshot directory for this assertion. */
+  snapshotDir?: string
+}
+
+class DeviceAssert {
+  constructor(private readonly device: Device) {}
+
+  async toHaveView(name: string, opts: VisualMatchOptions = {}): Promise<void> {
+    const stack       = callerStack()
+    const threshold   = opts.threshold   ?? 0.1
+    const snapshotDir = opts.snapshotDir ?? process.env.MOBLIGHT_SNAPSHOT_DIR ?? 'visual-snapshots'
+    const refPath     = path.resolve(snapshotDir, `${name}.png`)
+    const diffDir     = path.resolve(snapshotDir, 'diff')
+    const diffPath    = path.join(diffDir, `${name}.png`)
+
+    try {
+      const jpegBuf = await this.device.screenshot()
+      const { data: actualRgba, width, height } = jpeg.decode(jpegBuf, { useTArray: true })
+
+      if (!fs.existsSync(refPath) || process.env.MOBLIGHT_UPDATE_SNAPSHOTS) {
+        const ref  = new PNG({ width, height })
+        ref.data   = Buffer.from(actualRgba)
+        fs.mkdirSync(path.dirname(refPath), { recursive: true })
+        fs.writeFileSync(refPath, PNG.sync.write(ref))
+        return
+      }
+
+      const refPng = PNG.sync.read(fs.readFileSync(refPath))
+
+      if (refPng.width !== width || refPng.height !== height) {
+        throw new Error(
+          `toHaveView("${name}"): size mismatch — ` +
+          `reference ${refPng.width}×${refPng.height}, actual ${width}×${height}`
+        )
+      }
+
+      const diff    = new PNG({ width, height })
+      const numDiff = pixelmatch(refPng.data, Buffer.from(actualRgba), diff.data, width, height, { threshold })
+
+      if (numDiff > 0) {
+        fs.mkdirSync(diffDir, { recursive: true })
+        fs.writeFileSync(diffPath, PNG.sync.write(diff))
+        const pct = ((numDiff / (width * height)) * 100).toFixed(2)
+        throw new Error(
+          `toHaveView("${name}"): ${numDiff} pixels differ (${pct}%). Diff → ${diffPath}`
+        )
+      }
+    } catch (err) {
+      if (err instanceof Error) err.stack = `${err.message}\n${stack}`
+      throw err
+    }
+  }
 }

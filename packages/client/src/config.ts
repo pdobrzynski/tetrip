@@ -30,6 +30,13 @@ export interface MoblightConfig {
     /** Directory for screenshots (relative to outputDir). Default: 'screenshots' */
     dir?: string
   }
+
+  visualTesting?: {
+    /** Directory for reference PNGs. Default: 'visual-snapshots' */
+    snapshotDir?: string
+    /** pixelmatch per-pixel threshold (0–1). Default: 0.1 */
+    threshold?: number
+  }
 }
 
 type ReporterType = 'html' | 'json' | 'junit'

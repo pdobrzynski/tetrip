@@ -11,6 +11,11 @@ import { expect } from '../../packages/client/src'
 
 const test = makeTest({ scope: 'file', verbose: true })
 
+test('visual test for login screen', async ({ device }) => {
+  await device.getById('input_email').type('bad@user.com')
+  await expect(device).toHaveView('login-screen')
+}, 30_000)
+
 test('login button is disabled until both fields are filled', async ({ device }) => {
   const loginBtn      = device.getById('btn_login')
   const emailInput    = device.getById('input_email')

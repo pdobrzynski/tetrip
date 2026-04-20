@@ -1,3 +1,5 @@
+export type TraceMode = 'off' | 'on' | 'retain-on-failure' | 'on-first-retry'
+
 export interface MoblightConfig {
   /** Connected devices to target. If omitted, uses the first detected device. */
   devices?: Array<{ serial: string; name?: string }>
@@ -29,6 +31,32 @@ export interface MoblightConfig {
     on?: 'always' | 'never' | 'failure'
     /** Directory for screenshots (relative to outputDir). Default: 'screenshots' */
     dir?: string
+  }
+
+  trace?: {
+    /**
+     * When to save a trace. Applies to all `makeTest()` calls that don't
+     * set `traceMode` explicitly.
+     * @default 'on'
+     */
+    mode?: TraceMode
+    /**
+     * When to capture screenshots.
+     *
+     * - `'off'`        — no screenshots at all, including no failure screenshot
+     * - `'on-failure'` — capture one screenshot at test end when the test fails;
+     *                    zero overhead on passing tests (default)
+     * - `'on-action'`  — capture after every action + on failure; highest detail,
+     *                    highest overhead
+     *
+     * @default 'on-failure'
+     */
+    screenshots?: 'off' | 'on-failure' | 'on-action'
+    /**
+     * Output directory for trace files.
+     * @default 'traces'
+     */
+    outputDir?: string
   }
 
   visualTesting?: {

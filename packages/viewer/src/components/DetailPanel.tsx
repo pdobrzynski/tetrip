@@ -1,0 +1,138 @@
+import { useState } from 'react'
+import type { Step } from '../types'
+import type { UINode } from '../core/adapter'
+import ScreenshotView from './ScreenshotView'
+import OverlayLayer from './OverlayLayer'
+
+type NaturalSize = { w: number; h: number }
+
+type Props = {
+  step:           Step | null
+  lastSsUrl:      string | null
+  nodes:          UINode[]
+  selectedNodeId: string | null
+  onSelectNode:   (id: string) => void
+  hoveredNodeId?: string | null
+  onHoverNode?:   (id: string | null) => void
+}
+
+export default function DetailPanel({ step, lastSsUrl, nodes, selectedNodeId, onSelectNode, hoveredNodeId, onHoverNode }: Props) {
+  const [naturalSize, setNaturalSize] = useState<NaturalSize | null>(null)
+
+  if (!step) {
+    return (
+      <div style={{
+        flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center',
+        color: 'var(--color-muted)', fontSize: 13,
+      }}>
+        Select a step
+      </div>
+    )
+  }
+
+  const ssUrl      = step.ssUrl ?? lastSsUrl
+  const isFailShot = step.type === 'failure' || (!step.ssUrl && !!lastSsUrl)
+
+  return (
+    <div style={{ flex: 1, overflowY: 'auto', padding: '20px 32px' }}>
+      {ssUrl && (
+        <ScreenshotView
+          image={ssUrl}
+          isFailShot={isFailShot}
+          onLoad={(w, h) => setNaturalSize({ w, h })}
+        >
+          <OverlayLayer
+            nodes={nodes}
+            naturalSize={naturalSize}
+            selectedNodeId={selectedNodeId}
+            hoveredNodeId={hoveredNodeId}
+            onSelect={onSelectNode}
+            onHover={onHoverNode}
+          />
+        </ScreenshotView>
+      )}
+
+      <StepFields step={step} />
+    </div>
+  )
+}
+
+function StepFields({ step }: { step: Step }) {
+  const e = step.entry
+
+  if (step.type === 'action') {
+    return (
+      <Section title="Action">
+        <Field k="action"    v={String(e.action)} />
+        {e.scrollIntoView ? <Field k="scrolled" v="scrolled into view" highlight /> : null}
+        {e.target    ? <Field k="target"    v={formatTarget(String(e.target))} /> : null}
+        {e.text      ? <Field k="text"      v={String(e.text)} />      : null}
+        {e.direction ? <Field k="direction" v={String(e.direction)} /> : null}
+        {e.from      ? <Field k="from"      v={formatTarget(String(e.from))} /> : null}
+        {e.to        ? <Field k="to"        v={formatTarget(String(e.to))} />   : null}
+        <Field k="at" v={`${e.ms}ms`} />
+      </Section>
+    )
+  }
+  if (step.type === 'nav') {
+    return (
+      <Section title="Navigation">
+        <Field k="from" v={String(e.from)} />
+        <Field k="to"   v={String(e.to)} />
+        <Field k="at"   v={`${e.ms}ms`} />
+      </Section>
+    )
+  }
+  if (step.type === 'perm') {
+    return (
+      <Section title="Permission Dialog">
+        <Field k="permission" v={String(e.permission)} />
+        <Field k="at"         v={`${e.ms}ms`} />
+      </Section>
+    )
+  }
+  return null
+}
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div style={{ marginBottom: 14 }}>
+      <div style={{
+        fontSize: 10, fontWeight: 700, textTransform: 'uppercase',
+        letterSpacing: '.07em', color: 'var(--color-muted)', marginBottom: 6,
+      }}>
+        {title}
+      </div>
+      <div style={{
+        background: 'var(--color-surface)', border: '1px solid var(--color-border)',
+        borderRadius: 6, padding: '8px 12px',
+      }}>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+function formatTarget(raw: string): string {
+  const m = raw.match(/^locator\(\{\s*(\w+):\s*'((?:[^'\\]|\\.)*)'\s*\}\)$/)
+  if (m) {
+    const [, field, value] = m
+    if (field === 'text' || field === 'name') return `getByText('${value}')`
+    if (field === 'resourceId')               return `getById('${value}')`
+    if (field === 'contentDesc')              return `getByDescription('${value}')`
+  }
+  return raw
+}
+
+function Field({ k, v, highlight }: { k: string; v: string; highlight?: boolean }) {
+  return (
+    <div style={{ display: 'flex', gap: 10, padding: '2px 0', alignItems: 'baseline' }}>
+      <span style={{ color: 'var(--color-muted)', minWidth: 72, flexShrink: 0, fontSize: 11 }}>{k}</span>
+      <span style={{
+        fontFamily: 'monospace', fontSize: 11, wordBreak: 'break-all',
+        color: highlight ? 'var(--color-warn)' : 'var(--color-text)',
+      }}>{v}</span>
+    </div>
+  )
+}
+

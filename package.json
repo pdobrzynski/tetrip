@@ -13,7 +13,11 @@
     "mob:connect": "node packages/cli/dist/index.js connect",
     "mob:disconnect": "node packages/cli/dist/index.js disconnect",
     "mob:run": "node packages/cli/dist/index.js run",
-    "mob:explore": "node packages/cli/dist/index.js explore"
+    "mob:explore": "node packages/cli/dist/index.js explore",
+    "mob:show-trace": "node packages/cli/dist/index.js show-trace",
+    "mob:serve": "node packages/cli/dist/index.js serve",
+    "build:viewer": "pnpm --filter @moblight/viewer build",
+    "dev:viewer": "pnpm --filter @moblight/viewer dev"
   },
   "engines": {
     "node": ">=20",
@@ -22,14 +26,18 @@
   "dependencies": {
     "@grpc/grpc-js": "^1.14.3",
     "@grpc/proto-loader": "^0.8.0",
+    "adm-zip": "^0.5.17",
     "commander": "^14.0.3",
     "graphology": "^0.26.0",
     "jiti": "^1.21.7",
     "pnpm": "^10.33.0",
-    "vitest": "^4.1.4"
+    "vitest": "^4.1.4",
+    "ws": "^8.20.0"
   },
   "devDependencies": {
+    "@types/adm-zip": "^0.5.8",
     "@types/node": "^20.19.39",
+    "@types/ws": "^8.18.1",
     "tsx": "^4.0.0",
     "typescript": "^5.9.3"
   }

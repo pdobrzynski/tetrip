@@ -4,9 +4,9 @@ import { GrpcClient, QueryLocator } from './transport/GrpcClient'
 import { AccessibilityNode } from './state/StateDetector'
 
 export type ActionEvent =
-  | { action: 'tap';       target: string }
-  | { action: 'type';      target: string; text: string }
-  | { action: 'longPress'; target: string }
+  | { action: 'tap';       target: string; scrollIntoView?: boolean }
+  | { action: 'type';      target: string; text: string; scrollIntoView?: boolean }
+  | { action: 'longPress'; target: string; scrollIntoView?: boolean }
   | { action: 'dragTo';    from: string; to: string }
   | { action: 'swipe';     target: string; direction: string }
   | { action: 'scroll';    target: string; direction: string }
@@ -167,7 +167,7 @@ export class Locator {
    */
   async tap(options: ActionOptions = {}): Promise<void> {
     const stack = callerStack()
-    this.onAction?.({ action: 'tap', target: describeQuery(this.query) })
+    this.onAction?.({ action: 'tap', target: describeQuery(this.query), ...(options.scrollIntoView && { scrollIntoView: true }) })
     const timeout = options.timeout ?? 5000
     const ql = toQueryLocator(this.query, this.nthIndex)
     if (ql) {
@@ -185,7 +185,7 @@ export class Locator {
    */
   async type(text: string, options: ActionOptions = {}): Promise<void> {
     const stack = callerStack()
-    this.onAction?.({ action: 'type', target: describeQuery(this.query), text })
+    this.onAction?.({ action: 'type', target: describeQuery(this.query), text, ...(options.scrollIntoView && { scrollIntoView: true }) })
     const timeout = options.timeout ?? 5000
     const ql = toQueryLocator(this.query, this.nthIndex)
     if (ql) {
@@ -205,7 +205,7 @@ export class Locator {
 
   async longPress(options: ActionOptions = {}): Promise<void> {
     const stack = callerStack()
-    this.onAction?.({ action: 'longPress', target: describeQuery(this.query) })
+    this.onAction?.({ action: 'longPress', target: describeQuery(this.query), ...(options.scrollIntoView && { scrollIntoView: true }) })
     const timeout = options.timeout ?? 5000
     const ql = toQueryLocator(this.query, this.nthIndex)
     if (ql) {

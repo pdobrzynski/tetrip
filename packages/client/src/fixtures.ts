@@ -5,8 +5,17 @@ import { Device, NavigationEvent } from './Device'
 import { UIEvent } from './session/EventStream'
 import { PermissionDialog } from './session/PermissionDialog'
 import { ActionEvent } from './Locator'
-import { MoblightConfig } from './config'
+import { MoblightConfig, TraceMode } from './config'
 import { PoolClient } from './pool/PoolClient'
+import AdmZip from 'adm-zip'
+
+type IndexEntry = {
+  name:     string
+  status:   string | undefined
+  duration: number | undefined
+  retries:  number
+  savedAt:  number
+}
 
 // ── Default retry predicate ───────────────────────────────────────────────────
 
@@ -84,12 +93,50 @@ type ActionTraceEntry = { ms: number; kind: 'action' } & ActionEvent
 
 type NavigationTraceEntry = { ms: number; kind: 'navigation' } & NavigationEvent
 
+type ScreenshotTraceEntry = {
+  ms:   number
+  kind: 'screenshot'
+  step: number   // action index this follows; -1 = failure screenshot at test end
+  file: string
+}
+
+type MetaEntry = {
+  ms:       0
+  kind:     'meta'
+  test:     string
+  status:   string | undefined
+  duration: number | undefined
+  retries:  number
+}
+
 type TraceEntry =
+  | MetaEntry
   | UITraceEntry
   | UITraceEntryVerbose
   | PermissionTraceEntry
   | ActionTraceEntry
   | NavigationTraceEntry
+  | ScreenshotTraceEntry
+
+// ── Index helpers ─────────────────────────────────────────────────────────────
+
+/**
+ * Writes one entry to `{traceDir}/.index/{safeName}.json` then regenerates
+ * `{traceDir}/index.html` by scanning every file in that directory.
+ *
+ * Using one file per test avoids concurrent-write conflicts when Vitest runs
+ * multiple workers, each writing their own entry independently.
+ */
+function updateTraceIndex(traceDir: string, entry: IndexEntry): void {
+  try {
+    const indexDir = join(traceDir, '.index')
+    mkdirSync(indexDir, { recursive: true })
+    const safeName = entry.name.replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '').toLowerCase()
+    writeFileSync(join(indexDir, `${safeName}.json`), JSON.stringify(entry))
+  } catch {
+    // Index update is best-effort — never fail a test over it.
+  }
+}
 
 // ── Fixture ───────────────────────────────────────────────────────────────────
 
@@ -135,9 +182,22 @@ export function makeTest(options: {
   config?: MoblightConfig | { timeout?: number }
   /**
    * Directory (relative to cwd) where per-test trace files are written.
-   * Defaults to `'traces'`. Pass `false` to disable tracing.
+   * Defaults to `'traces'`. Pass `false` to disable tracing entirely.
    */
   traceDir?: string | false
+  /**
+   * When to save a trace for a test.
+   *
+   * - `'on'`                — always save (default)
+   * - `'retain-on-failure'` — only save when the test fails; useful in CI to
+   *                           avoid accumulating traces for passing tests
+   * - `'on-first-retry'`    — save when the test was retried at least once
+   *                           (requires `retries > 0`)
+   * - `'off'`               — never save (same as `traceDir: false`)
+   *
+   * @default 'on'
+   */
+  traceMode?: TraceMode
   /**
    * When true, each UI event entry includes all 13 AccessibilityNode fields
    * for every diff (instead of just text + visible), plus the daemon-side
@@ -149,6 +209,17 @@ export function makeTest(options: {
    * @default false
    */
   verbose?: boolean
+  /**
+   * When to capture screenshots.
+   *
+   * - `'off'`        — no screenshots at all
+   * - `'on-failure'` — one screenshot at test end when the test fails; zero
+   *                    overhead on passing tests (default)
+   * - `'on-action'`  — capture after every action + on failure; highest detail
+   *
+   * @default 'on-failure'
+   */
+  screenshots?: 'off' | 'on-failure' | 'on-action'
   /**
    * Called before every test (and before every retry) with the connected device.
    * Use it to reset app state so each test starts from a clean slate.
@@ -202,8 +273,21 @@ export function makeTest(options: {
    */
   retryOn?: (err: unknown) => boolean
 } = {}) {
-  const { serial, scope = 'test', config = {}, traceDir = 'traces', verbose = false,
+  // Env vars set by `moblight run` act as project-wide defaults; explicit
+  // makeTest() options take precedence over them.
+  const envTraceMode    = process.env.MOBLIGHT_TRACE_MODE    as TraceMode | undefined
+  const envScreenshots  = process.env.MOBLIGHT_SCREENSHOTS   as 'off' | 'on-failure' | 'on-action' | undefined
+  const envTraceDir     = process.env.MOBLIGHT_TRACE_DIR
+
+  const { serial, scope = 'test', config = {},
+          traceDir     = envTraceDir     ?? 'traces',
+          traceMode    = envTraceMode    ?? 'on',
+          verbose      = false,
+          screenshots  = envScreenshots  ?? 'on-failure',
           reset, retries = 0, retryOn } = options
+
+  // Shared retry counter — updated by makeRetryBody so _trace can read it.
+  const retryState = { count: 0 }
 
   const t = base.extend<DeviceFixtures>({
     device: [
@@ -234,11 +318,16 @@ export function makeTest(options: {
     // Runs automatically for every test — no need to declare it as a parameter.
     _trace: [
       async ({ device, task }, use) => {
-        if (!traceDir) { await use(); return }
+        if (!traceDir || traceMode === 'off') { await use(); return }
 
         const entries: TraceEntry[] = []
         const t0 = Date.now()
         let seq = 0
+        let actionStep = 0
+
+        // Screenshot capture: { step, ms, promise } collected during test, awaited on save.
+        type PendingShot = { step: number; ms: number; promise: Promise<Buffer | null> }
+        const pendingShots: PendingShot[] = []
 
         const uiListener = verbose
           ? (event: UIEvent) => {
@@ -298,7 +387,15 @@ export function makeTest(options: {
         }
 
         const actionListener = (event: ActionEvent) => {
+          const step = actionStep++
           entries.push({ ms: Date.now() - t0, kind: 'action', ...event })
+          if (screenshots === 'on-action') {
+            pendingShots.push({
+              step,
+              ms: Date.now() - t0,
+              promise: device.screenshot().catch(() => null),
+            })
+          }
         }
 
         const navigationListener = (event: NavigationEvent) => {
@@ -315,10 +412,59 @@ export function makeTest(options: {
         device.off('action', actionListener)
         device.off('navigation', navigationListener)
 
-        // Sanitise the test name for use as a filename.
+        // Decide whether to persist based on traceMode.
+        const testState = task.result?.state
+        const shouldSave =
+          traceMode === 'on'                                         ? true  :
+          traceMode === 'retain-on-failure' && testState === 'fail'  ? true  :
+          traceMode === 'on-first-retry'    && retryState.count >= 1 ? true  :
+          false
+
+        if (!shouldSave) return
+
+        // Capture a failure screenshot when the test failed, unless screenshots
+        // are fully disabled. 'on-failure' and 'on-action' both get this.
+        if (testState === 'fail' && screenshots !== 'off') {
+          const failMs  = Date.now() - t0
+          const failBuf = await device.screenshot().catch(() => null)
+          if (failBuf) {
+            pendingShots.push({ step: -1, ms: failMs, promise: Promise.resolve(failBuf) })
+          }
+        }
+
         const safeName = task.name.replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '').toLowerCase()
+
+        // Prepend meta entry so viewers can display test summary without extra bookkeeping.
+        entries.unshift({
+          ms:       0,
+          kind:     'meta',
+          test:     task.name,
+          status:   testState,
+          duration: Date.now() - t0,
+          retries:  retryState.count,
+        } satisfies MetaEntry)
+
+        // Resolve all pending screenshots, then bundle everything into a single zip.
+        const screenshotBuffers = new Map<string, Buffer>()
+        await Promise.all(
+          pendingShots.map(({ step, ms, promise }) =>
+            promise.then(buf => {
+              if (!buf) return
+              const file = `screenshots/${step === -1 ? 'failure' : step}.jpg`
+              entries.push({ ms, kind: 'screenshot', step, file })
+              screenshotBuffers.set(file, buf)
+            })
+          )
+        )
+        entries.sort((a, b) => a.ms - b.ms)
+
+        const zip = new AdmZip()
+        zip.addFile('trace.json', Buffer.from(JSON.stringify(entries, null, 2)))
+        for (const [file, buf] of screenshotBuffers) zip.addFile(file, buf)
+
         mkdirSync(traceDir, { recursive: true })
-        writeFileSync(join(traceDir, `${safeName}.json`), JSON.stringify(entries, null, 2))
+        zip.writeZip(join(traceDir, `${safeName}.zip`))
+        updateTraceIndex(traceDir, { name: task.name, status: testState, duration: task.result?.duration, retries: retryState.count, savedAt: Date.now() })
       },
       { auto: true },
     ],
@@ -357,6 +503,7 @@ export function makeTest(options: {
     async function (this: unknown, ...args: Parameters<typeof fn>) {
       const { device } = args[0] as { device: Device }
       for (let attempt = 0; ; attempt++) {
+        retryState.count = attempt
         try {
           return await fn.apply(this, args)
         } catch (err) {

@@ -10,7 +10,7 @@ import { Waiter } from './state/Waiter'
 import { Locator, LocatorQuery, BoundsQuery, ActionEvent, callerStack } from './Locator'
 import { BatchBuilder } from './BatchBuilder'
 
-export type NavigationEvent = { from: string; to: string }
+export type NavigationEvent = { from: string; to: string; fromLabel: string; toLabel: string }
 
 type DeviceEventMap = {
   [K in UIEvent['type']]: (event: UIEvent) => void
@@ -56,6 +56,7 @@ export class Device {
   private readonly waiter: Waiter
   private readonly detector = new StateDetector()
   private readonly publicEmitter = new EventEmitter()
+  private readonly stateLabels = new Map<string, string>()
   readonly graph = new StateGraph()
 
   private readonly emitAction = (e: ActionEvent) => this.publicEmitter.emit('action', e)
@@ -81,8 +82,16 @@ export class Device {
       const hash = this.detector.hash(tree)
       const from = this.graph.currentHash
       const isNew = this.graph.record(hash)
+      if (!this.stateLabels.has(hash)) {
+        this.stateLabels.set(hash, this.detector.label(tree))
+      }
       if (isNew && from !== null) {
-        this.publicEmitter.emit('navigation', { from, to: hash })
+        this.publicEmitter.emit('navigation', {
+          from,
+          to: hash,
+          fromLabel: this.stateLabels.get(from) ?? from,
+          toLabel:   this.stateLabels.get(hash) ?? hash,
+        })
       }
     })
   }

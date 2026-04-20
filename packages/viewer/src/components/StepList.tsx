@@ -95,7 +95,11 @@ export default function StepList({ steps, selected, onSelect }: Props) {
 
 function stepTitle(step: Step): string {
   if (step.type === 'action')  return actionLabel(step.entry)
-  if (step.type === 'nav')     return `${step.entry.from} → ${step.entry.to}`
+  if (step.type === 'nav') {
+    const from = String(step.entry.fromLabel ?? step.entry.from)
+    const to   = String(step.entry.toLabel   ?? step.entry.to)
+    return `${from} → ${to}`
+  }
   if (step.type === 'perm')    return String(step.entry.permission)
   return 'Failure screenshot'
 }

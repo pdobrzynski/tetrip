@@ -75,10 +75,12 @@ function StepFields({ step }: { step: Step }) {
     )
   }
   if (step.type === 'nav') {
+    const from = String(e.fromLabel ?? e.from)
+    const to   = String(e.toLabel   ?? e.to)
     return (
       <Section title="Navigation">
-        <Field k="from" v={String(e.from)} />
-        <Field k="to"   v={String(e.to)} />
+        <Field k="from" v={from} />
+        <Field k="to"   v={to} />
         <Field k="at"   v={`${e.ms}ms`} />
       </Section>
     )

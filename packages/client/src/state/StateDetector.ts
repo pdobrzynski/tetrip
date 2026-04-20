@@ -22,6 +22,13 @@ export interface AccessibilityNode {
   content_hash: number
 }
 
+const SCREEN_PATTERNS = /screen|fragment|page|activity|route/i
+
+function stripPackagePrefix(resourceId: string): string {
+  const idx = resourceId.indexOf(':id/')
+  return idx >= 0 ? resourceId.slice(idx + 4) : resourceId
+}
+
 export class StateDetector {
   hash(tree: AccessibilityTree): string {
     const signature = tree.nodes
@@ -30,5 +37,22 @@ export class StateDetector {
       .sort()
       .join('|')
     return createHash('sha1').update(signature).digest('hex').slice(0, 12)
+  }
+
+  label(tree: AccessibilityTree): string {
+    const ids = tree.nodes
+      .map(n => stripPackagePrefix(n.resource_id))
+      .filter(id => id.length > 0)
+
+    const screenId = ids.find(id => SCREEN_PATTERNS.test(id))
+    if (screenId) return screenId
+
+    const focused = tree.nodes.find(n => n.focused)
+    if (focused) {
+      const id = stripPackagePrefix(focused.resource_id)
+      if (id) return id
+    }
+
+    return ids[0] ?? 'unknown'
   }
 }

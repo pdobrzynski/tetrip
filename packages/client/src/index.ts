@@ -19,3 +19,4 @@ export type { LocatorQuery, BoundsQuery, ElementState, WaitForOptions, ActionOpt
 export type { AssertOptions, VisualMatchOptions } from './expect'
 export { AllocationServer, POOL_SERVER_DEFAULT_PORT, DEVICE_BASE_PORT } from './pool'
 export type { PoolDevice, ClaimedDevice } from './pool'
+export { LiveSession } from './LiveSession'

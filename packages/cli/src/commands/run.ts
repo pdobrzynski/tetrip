@@ -101,6 +101,11 @@ export const runCommand = new Command('run')
         MOBLIGHT_WORKERS:   String(workerCount),
         // Pool server port: honoured by vitest.setup.ts and PoolClient in workers.
         MOBLIGHT_POOL_PORT: String(process.env.MOBLIGHT_POOL_PORT ?? POOL_PORT),
+        // Trace config — propagated to every worker so makeTest() picks up
+        // project-wide defaults without requiring per-file options.
+        ...(config.trace?.mode        && { MOBLIGHT_TRACE_MODE:   config.trace.mode }),
+        ...(config.trace?.screenshots && { MOBLIGHT_SCREENSHOTS:  config.trace.screenshots }),
+        ...(config.trace?.outputDir   && { MOBLIGHT_TRACE_DIR:    config.trace.outputDir }),
       },
     })
 

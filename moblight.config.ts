@@ -7,4 +7,8 @@
     // ],
     daemon: { timeout: 20000 },
     runner: 'vitest',
+    trace: {
+      mode: 'on',
+      screenshots: 'on-action'
+    }
   })

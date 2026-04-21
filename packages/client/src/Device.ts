@@ -61,6 +61,8 @@ export class Device {
 
   private readonly emitAction = (e: ActionEvent) => this.publicEmitter.emit('action', e)
 
+  recordAction(e: ActionEvent): void { this.emitAction(e) }
+
   private constructor(
     private readonly grpc: GrpcClient,
     private readonly events: EventStream,
@@ -187,8 +189,8 @@ export class Device {
   }
 
   async goBack(): Promise<void> {
-    this.emitAction({ action: 'goBack' })
-    await this.grpc.goBack()
+    const res = await this.grpc.goBack()
+    this.emitAction({ action: 'goBack', durationMs: res.finished_at && res.started_at ? parseInt(res.finished_at) - parseInt(res.started_at) : undefined })
   }
 
   /**

@@ -83,6 +83,44 @@ export default function DetailPanel({ step, lastSsUrl, nodes, selectedNodeId, on
 function StepFields({ step }: { step: Step }) {
   const e = step.entry
 
+  if (step.type === 'action' && e.action === 'assert') {
+    const pass = e.result === 'pass'
+    return (
+      <Section title="Assertion">
+        <Field k="assertion" v={String(e.assertion)} />
+        <Field k="target"    v={formatTarget(String(e.target))} />
+        <Field k="result"    v={String(e.result)} highlight={!pass} pass={pass} />
+        <Field k="at"        v={`${e.ms}ms`} />
+      </Section>
+    )
+  }
+
+  if (step.type === 'action' && e.action === 'visualAssert') {
+    const pass = e.result === 'pass'
+    return (
+      <Section title="Visual Assertion">
+        <Field k="snapshot" v={String(e.name)} />
+        <Field k="result"   v={String(e.result)} highlight={!pass} pass={pass} />
+        {e.numDiff != null && (
+          <Field k="pixels" v={`${e.numDiff} differ (${e.diffPct}%)`} highlight />
+        )}
+        {typeof e.diffDataUrl === 'string' && (
+          <div style={{ margin: '10px auto 0', width: 'fit-content' }}>
+            <img
+              src={e.diffDataUrl}
+              alt="pixel diff"
+              style={{
+                display: 'block', maxWidth: '100%', maxHeight: 'min(72vh, 760px)',
+                borderRadius: 6, border: '1px solid rgba(244,135,113,.4)',
+                boxShadow: '0 0 16px rgba(244,135,113,.2)',
+              }}
+            />
+          </div>
+        )}
+      </Section>
+    )
+  }
+
   if (step.type === 'action') {
     return (
       <Section title="Action">
@@ -90,9 +128,10 @@ function StepFields({ step }: { step: Step }) {
         {e.scrollIntoView ? <Field k="scrolled" v="scrolled into view" highlight /> : null}
         {e.target    ? <Field k="target"    v={formatTarget(String(e.target))} /> : null}
         {e.text      ? <Field k="text"      v={String(e.text)} />      : null}
-        {e.direction ? <Field k="direction" v={String(e.direction)} /> : null}
-        {e.from      ? <Field k="from"      v={formatTarget(String(e.from))} /> : null}
-        {e.to        ? <Field k="to"        v={formatTarget(String(e.to))} />   : null}
+        {e.direction  ? <Field k="direction" v={String(e.direction)} /> : null}
+        {e.from       ? <Field k="from"      v={formatTarget(String(e.from))} /> : null}
+        {e.to         ? <Field k="to"        v={formatTarget(String(e.to))} />   : null}
+        {e.durationMs != null ? <Field k="duration" v={`${e.durationMs}ms on device`} /> : null}
         <Field k="at" v={`${e.ms}ms`} />
       </Section>
     )
@@ -149,14 +188,12 @@ function formatTarget(raw: string): string {
   return raw
 }
 
-function Field({ k, v, highlight }: { k: string; v: string; highlight?: boolean }) {
+function Field({ k, v, highlight, pass }: { k: string; v: string; highlight?: boolean; pass?: boolean }) {
+  const color = pass ? 'var(--color-pass)' : highlight ? 'var(--color-warn)' : 'var(--color-text)'
   return (
     <div style={{ display: 'flex', gap: 10, padding: '2px 0', alignItems: 'baseline' }}>
       <span style={{ color: 'var(--color-muted)', minWidth: 72, flexShrink: 0, fontSize: 11 }}>{k}</span>
-      <span style={{
-        fontFamily: 'monospace', fontSize: 11, wordBreak: 'break-all',
-        color: highlight ? 'var(--color-warn)' : 'var(--color-text)',
-      }}>{v}</span>
+      <span style={{ fontFamily: 'monospace', fontSize: 11, wordBreak: 'break-all', color }}>{v}</span>
     </div>
   )
 }

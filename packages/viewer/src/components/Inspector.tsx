@@ -516,12 +516,12 @@ function Diff({ d }: { d: TraceEntry }) {
   const key   = String(d.key ?? '')
 
   return (
-    <div style={{ display: 'flex', gap: 6, alignItems: 'baseline', padding: '1px 12px 1px 24px' }}>
+    <div style={{ display: 'flex', gap: 6, alignItems: 'center', padding: '1px 12px 1px 24px', overflowX: 'auto' }}>
       <span style={{ color, fontWeight: 700, width: 10, flexShrink: 0, fontSize: 11 }}>{sym}</span>
-      <span style={{ color: 'var(--color-muted)', fontSize: 10 }}>{key}</span>
-      {txt ? <span style={{ color: 'var(--color-text)', fontSize: 10 }}>"{txt}"</span> : null}
+      <span style={{ color: 'var(--color-muted)', fontSize: 10, flexShrink: 0 }}>{key}</span>
+      {txt ? <span style={{ color: 'var(--color-text)', fontSize: 10, whiteSpace: 'nowrap', flexShrink: 0 }}>"{txt}"</span> : null}
       {node && (
-        <span style={{ display: 'flex', gap: 3, marginLeft: 2 }}>
+        <span style={{ display: 'flex', gap: 3, marginLeft: 2, flexShrink: 0 }}>
           <Pill on={node.visible as boolean}   label="vis" />
           <Pill on={node.enabled as boolean}   label="ena" />
           {node.clickable != null && <Pill on={node.clickable as boolean} label="clk" />}

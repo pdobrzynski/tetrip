@@ -28,61 +28,53 @@ class DeviceServiceImpl(
     // Signals executeWait to re-check immediately instead of sleeping through its poll interval.
     private val eventSignal  = MutableSharedFlow<Unit>(extraBufferCapacity = 64)
 
-    override suspend fun tap(request: TapRequest): ActionResult {
-        val ok = gestures.tap(request.x, request.y)
-        return ActionResult.newBuilder().setSuccess(ok).build()
+    private inline fun timed(block: () -> ActionResult.Builder): ActionResult {
+        val t0 = System.currentTimeMillis()
+        return block().setStartedAt(t0).setFinishedAt(System.currentTimeMillis()).build()
     }
 
-    override suspend fun type(request: TypeRequest): ActionResult {
-        val ok = gestures.type(request.text)
-        return ActionResult.newBuilder().setSuccess(ok).build()
+    override suspend fun tap(request: TapRequest): ActionResult = timed {
+        ActionResult.newBuilder().setSuccess(gestures.tap(request.x, request.y))
     }
 
-    override suspend fun typeIntoNth(request: TypeIntoNthRequest): ActionResult {
-        val ok = gestures.typeIntoNth(request.index, request.text)
-        return ActionResult.newBuilder().setSuccess(ok).build()
+    override suspend fun type(request: TypeRequest): ActionResult = timed {
+        ActionResult.newBuilder().setSuccess(gestures.type(request.text))
     }
 
-    override suspend fun longPress(request: TapRequest): ActionResult {
-        val ok = gestures.longPress(request.x, request.y)
-        return ActionResult.newBuilder().setSuccess(ok).build()
+    override suspend fun typeIntoNth(request: TypeIntoNthRequest): ActionResult = timed {
+        ActionResult.newBuilder().setSuccess(gestures.typeIntoNth(request.index, request.text))
     }
 
-    override suspend fun goBack(request: Empty): ActionResult {
-        val ok = gestures.goBack()
-        return ActionResult.newBuilder().setSuccess(ok).build()
+    override suspend fun longPress(request: TapRequest): ActionResult = timed {
+        ActionResult.newBuilder().setSuccess(gestures.longPress(request.x, request.y))
     }
 
-    override suspend fun hideKeyboard(request: Empty): ActionResult {
-        val ok = gestures.hideKeyboard()
-        return ActionResult.newBuilder().setSuccess(ok).build()
+    override suspend fun goBack(request: Empty): ActionResult = timed {
+        ActionResult.newBuilder().setSuccess(gestures.goBack())
     }
 
-    override suspend fun scroll(request: ScrollRequest): ActionResult {
-        val ok = gestures.scroll(request.nodeKey, request.forward)
-        return ActionResult.newBuilder().setSuccess(ok).build()
+    override suspend fun hideKeyboard(request: Empty): ActionResult = timed {
+        ActionResult.newBuilder().setSuccess(gestures.hideKeyboard())
     }
 
-    override suspend fun pressKey(request: PressKeyRequest): ActionResult {
+    override suspend fun scroll(request: ScrollRequest): ActionResult = timed {
+        ActionResult.newBuilder().setSuccess(gestures.scroll(request.nodeKey, request.forward))
+    }
+
+    override suspend fun pressKey(request: PressKeyRequest): ActionResult = timed {
         val ok = gestures.pressKey(request.key)
-        return ActionResult.newBuilder()
-            .setSuccess(ok)
+        ActionResult.newBuilder().setSuccess(ok)
             .apply { if (!ok) setError("Unknown key name: '${request.key}'") }
-            .build()
     }
 
-    override suspend fun clearText(request: ClearTextRequest): ActionResult {
+    override suspend fun clearText(request: ClearTextRequest): ActionResult = timed {
         val ok = gestures.clearText(request.index)
-        return ActionResult.newBuilder()
-            .setSuccess(ok)
+        ActionResult.newBuilder().setSuccess(ok)
             .apply { if (!ok) setError("No editable field at index ${request.index}") }
-            .build()
     }
 
-
-    override suspend fun swipe(request: SwipeRequest): ActionResult {
-        val ok = gestures.swipe(request.x1, request.y1, request.x2, request.y2, request.ms)
-        return ActionResult.newBuilder().setSuccess(ok).build()
+    override suspend fun swipe(request: SwipeRequest): ActionResult = timed {
+        ActionResult.newBuilder().setSuccess(gestures.swipe(request.x1, request.y1, request.x2, request.y2, request.ms))
     }
 
     override suspend fun screenshot(request: Empty): ScreenshotResult =

@@ -4,6 +4,13 @@ import path from 'path'
 
 const PROTO_PATH = path.resolve(__dirname, '../../../../proto/device.proto')
 
+export interface ActionResult {
+  success: boolean
+  error: string
+  started_at: string  // epoch ms as string (proto3 int64 → string in grpc-js)
+  finished_at: string
+}
+
 export interface QueryLocator {
   resource_id?:  string
   text?:         string
@@ -64,31 +71,31 @@ export class GrpcClient {
     })
   }
 
-  tap(req: { x: number; y: number }): Promise<{ success: boolean; error: string }> {
+  tap(req: { x: number; y: number }): Promise<ActionResult> {
     return this.unary('tap', req)
   }
 
-  type(req: { text: string }): Promise<{ success: boolean; error: string }> {
+  type(req: { text: string }): Promise<ActionResult> {
     return this.unary('type', req)
   }
 
-  typeIntoNth(req: { index: number; text: string }): Promise<{ success: boolean; error: string }> {
+  typeIntoNth(req: { index: number; text: string }): Promise<ActionResult> {
     return this.unary('typeIntoNth', req)
   }
 
-  longPress(req: { x: number; y: number }): Promise<{ success: boolean; error: string }> {
+  longPress(req: { x: number; y: number }): Promise<ActionResult> {
     return this.unary('longPress', req)
   }
 
-  goBack(): Promise<{ success: boolean; error: string }> {
+  goBack(): Promise<ActionResult> {
     return this.unary('goBack', {})
   }
 
-  hideKeyboard(): Promise<{ success: boolean; error: string }> {
+  hideKeyboard(): Promise<ActionResult> {
     return this.unary('hideKeyboard', {})
   }
 
-  swipe(req: { x1: number; y1: number; x2: number; y2: number; ms: number }): Promise<{ success: boolean; error: string }> {
+  swipe(req: { x1: number; y1: number; x2: number; y2: number; ms: number }): Promise<ActionResult> {
     return this.unary('swipe', req)
   }
 
@@ -104,15 +111,15 @@ export class GrpcClient {
     return this.client.streamEvents({})
   }
 
-  scroll(req: { node_key: string; forward: boolean }): Promise<{ success: boolean; error: string }> {
+  scroll(req: { node_key: string; forward: boolean }): Promise<ActionResult> {
     return this.unary('scroll', req)
   }
 
-  pressKey(req: { key: string }): Promise<{ success: boolean; error: string }> {
+  pressKey(req: { key: string }): Promise<ActionResult> {
     return this.unary('pressKey', req)
   }
 
-  clearText(req: { index: number }): Promise<{ success: boolean; error: string }> {
+  clearText(req: { index: number }): Promise<ActionResult> {
     return this.unary('clearText', req)
   }
 
@@ -120,12 +127,12 @@ export class GrpcClient {
     success: boolean
     failed_at: number
     error: string
-    results: Array<{ success: boolean; error: string }>
+    results: Array<ActionResult>
   }> {
     return this.unary('batchActions', req)
   }
 
-  interact(req: InteractRequest): Promise<{ success: boolean; error: string }> {
+  interact(req: InteractRequest): Promise<{ success: boolean; error: string; started_at: string; finished_at: string }> {
     return this.unary('interact', req)
   }
 

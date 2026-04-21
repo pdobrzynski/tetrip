@@ -4,15 +4,16 @@ import { GrpcClient, QueryLocator } from './transport/GrpcClient'
 import { AccessibilityNode } from './state/StateDetector'
 
 export type ActionEvent =
-  | { action: 'tap';       target: string; scrollIntoView?: boolean }
-  | { action: 'type';      target: string; text: string; scrollIntoView?: boolean }
-  | { action: 'longPress'; target: string; scrollIntoView?: boolean }
+  | { action: 'tap';       target: string; scrollIntoView?: boolean; durationMs?: number }
+  | { action: 'type';      target: string; text: string; scrollIntoView?: boolean; durationMs?: number }
+  | { action: 'longPress'; target: string; scrollIntoView?: boolean; durationMs?: number }
   | { action: 'dragTo';    from: string; to: string }
-  | { action: 'swipe';     target: string; direction: string }
-  | { action: 'scroll';    target: string; direction: string }
-  | { action: 'goBack' }
+  | { action: 'swipe';     target: string; direction: string; durationMs?: number }
+  | { action: 'scroll';    target: string; direction: string; durationMs?: number }
+  | { action: 'goBack';    durationMs?: number }
   | { action: 'batch';     steps: string[] }
-  | { action: 'assert';    assertion: string; target: string; result: 'pass' | 'fail' }
+  | { action: 'assert';       assertion: string; target: string; result: 'pass' | 'fail' }
+  | { action: 'visualAssert'; name: string; result: 'pass' | 'fail'; numDiff?: number; diffPct?: string; diffDataUrl?: string }
 
 export type BoundsQuery =
   | { left: number; top: number; right: number; bottom: number; tolerance?: number }
@@ -167,17 +168,18 @@ export class Locator {
    */
   async tap(options: ActionOptions = {}): Promise<void> {
     const stack = callerStack()
-    this.onAction?.({ action: 'tap', target: describeQuery(this.query), ...(options.scrollIntoView && { scrollIntoView: true }) })
     const timeout = options.timeout ?? 5000
     const ql = toQueryLocator(this.query, this.nthIndex)
     if (ql) {
       await this.assertUnique('tap', stack)
       const res = await this.grpc.interact({ query: ql, tap: true, scroll_into_view: options.scrollIntoView, wait: { timeout_ms: timeout } })
       if (!res.success) throw actionError(`tap(): ${describeQuery(this.query)} — ${res.error}`, stack)
+      this.onAction?.({ action: 'tap', target: describeQuery(this.query), ...(options.scrollIntoView && { scrollIntoView: true }), durationMs: deviceDuration(res) })
       return
     }
     const node = await this.waitForActionable(['attached', 'visible', 'enabled'], timeout, options.scrollIntoView ?? false)
-    await this.grpc.tap({ x: (node.bounds.left + node.bounds.right) / 2, y: (node.bounds.top + node.bounds.bottom) / 2 })
+    const res = await this.grpc.tap({ x: (node.bounds.left + node.bounds.right) / 2, y: (node.bounds.top + node.bounds.bottom) / 2 })
+    this.onAction?.({ action: 'tap', target: describeQuery(this.query), ...(options.scrollIntoView && { scrollIntoView: true }), durationMs: deviceDuration(res) })
   }
 
   /**
@@ -185,13 +187,13 @@ export class Locator {
    */
   async type(text: string, options: ActionOptions = {}): Promise<void> {
     const stack = callerStack()
-    this.onAction?.({ action: 'type', target: describeQuery(this.query), text, ...(options.scrollIntoView && { scrollIntoView: true }) })
     const timeout = options.timeout ?? 5000
     const ql = toQueryLocator(this.query, this.nthIndex)
     if (ql) {
       await this.assertUnique('type', stack)
       const res = await this.grpc.interact({ query: ql, type_text: text, scroll_into_view: options.scrollIntoView, wait: { timeout_ms: timeout } })
       if (!res.success) throw actionError(`type(): ${describeQuery(this.query)} — ${res.error}`, stack)
+      this.onAction?.({ action: 'type', target: describeQuery(this.query), text, ...(options.scrollIntoView && { scrollIntoView: true }), durationMs: deviceDuration(res) })
       return
     }
     await this.waitForActionable(['attached', 'visible', 'enabled', 'editable'], timeout, options.scrollIntoView ?? false)
@@ -200,22 +202,24 @@ export class Locator {
     const editables = this.treeCache.editableNodes()
     const index = editables.indexOf(target)
     if (index === -1) throw actionError(`type(): ${describeQuery(this.query)} — not editable`, stack)
-    await this.grpc.typeIntoNth({ index, text })
+    const res = await this.grpc.typeIntoNth({ index, text })
+    this.onAction?.({ action: 'type', target: describeQuery(this.query), text, ...(options.scrollIntoView && { scrollIntoView: true }), durationMs: deviceDuration(res) })
   }
 
   async longPress(options: ActionOptions = {}): Promise<void> {
     const stack = callerStack()
-    this.onAction?.({ action: 'longPress', target: describeQuery(this.query), ...(options.scrollIntoView && { scrollIntoView: true }) })
     const timeout = options.timeout ?? 5000
     const ql = toQueryLocator(this.query, this.nthIndex)
     if (ql) {
       await this.assertUnique('longPress', stack)
       const res = await this.grpc.interact({ query: ql, long_press: true, scroll_into_view: options.scrollIntoView, wait: { timeout_ms: timeout } })
       if (!res.success) throw actionError(`longPress(): ${describeQuery(this.query)} — ${res.error}`, stack)
+      this.onAction?.({ action: 'longPress', target: describeQuery(this.query), ...(options.scrollIntoView && { scrollIntoView: true }), durationMs: deviceDuration(res) })
       return
     }
     const node = await this.waitForActionable(['attached', 'visible', 'enabled'], timeout, options.scrollIntoView ?? false)
-    await this.grpc.longPress({ x: (node.bounds.left + node.bounds.right) / 2, y: (node.bounds.top + node.bounds.bottom) / 2 })
+    const res = await this.grpc.longPress({ x: (node.bounds.left + node.bounds.right) / 2, y: (node.bounds.top + node.bounds.bottom) / 2 })
+    this.onAction?.({ action: 'longPress', target: describeQuery(this.query), ...(options.scrollIntoView && { scrollIntoView: true }), durationMs: deviceDuration(res) })
   }
 
   /**
@@ -274,10 +278,12 @@ export class Locator {
         wait: { timeout_ms: timeout },
       })
       if (!res.success) throw actionError(`scroll(): ${describeQuery(this.query)} — ${res.error}`, stack)
+      this.onAction?.({ action: 'scroll', target: describeQuery(this.query), direction: options.direction, durationMs: deviceDuration(res) })
       return
     }
     const node = await this.waitForActionable(['attached', 'visible'], timeout)
     await this.scrollNode(node, options.direction, options.distance)
+    this.onAction?.({ action: 'scroll', target: describeQuery(this.query), direction: options.direction })
   }
 
   /**
@@ -304,6 +310,7 @@ export class Locator {
         wait: { timeout_ms: timeout },
       })
       if (!res.success) throw actionError(`swipe(): ${describeQuery(this.query)} — ${res.error}`, stack)
+      this.onAction?.({ action: 'swipe', target: describeQuery(this.query), direction, durationMs: deviceDuration(res) })
       return
     }
     const node = await this.waitForActionable(['attached', 'visible'], timeout)
@@ -317,7 +324,8 @@ export class Locator {
       case 'left':  x2 = cx - dist; break
       case 'right': x2 = cx + dist; break
     }
-    await this.grpc.swipe({ x1: cx, y1: cy, x2, y2, ms: 300 })
+    const res = await this.grpc.swipe({ x1: cx, y1: cy, x2, y2, ms: 300 })
+    this.onAction?.({ action: 'swipe', target: describeQuery(this.query), direction, durationMs: deviceDuration(res) })
   }
 
   /** Returns the node's text or content_desc, or undefined if not found. */
@@ -480,6 +488,12 @@ export class Locator {
 
 export function callerStack(): string {
   return new Error().stack!.split('\n').slice(3).join('\n')
+}
+
+function deviceDuration(res: { started_at?: string; finished_at?: string }): number | undefined {
+  const s = parseInt(res.started_at ?? '')
+  const f = parseInt(res.finished_at ?? '')
+  return isNaN(s) || isNaN(f) || s === 0 || f === 0 ? undefined : f - s
 }
 
 function actionError(message: string, stack: string): Error {

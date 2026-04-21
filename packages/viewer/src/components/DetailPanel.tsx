@@ -33,23 +33,46 @@ export default function DetailPanel({ step, lastSsUrl, nodes, selectedNodeId, on
   const ssUrl      = step.ssUrl ?? lastSsUrl
   const isFailShot = step.type === 'failure' || (!step.ssUrl && !!lastSsUrl)
 
+  function saveScreenshot() {
+    if (!ssUrl) return
+    const a = document.createElement('a')
+    a.href = ssUrl
+    a.download = `step-${step!.index + 1}.jpg`
+    a.click()
+  }
+
   return (
     <div style={{ flex: 1, overflowY: 'auto', padding: '20px 32px' }}>
       {ssUrl && (
-        <ScreenshotView
-          image={ssUrl}
-          isFailShot={isFailShot}
-          onLoad={(w, h) => setNaturalSize({ w, h })}
-        >
-          <OverlayLayer
-            nodes={nodes}
-            naturalSize={naturalSize}
-            selectedNodeId={selectedNodeId}
-            hoveredNodeId={hoveredNodeId}
-            onSelect={onSelectNode}
-            onHover={onHoverNode}
-          />
-        </ScreenshotView>
+        <div style={{ position: 'relative' }}>
+          <ScreenshotView
+            image={ssUrl}
+            isFailShot={isFailShot}
+            onLoad={(w, h) => setNaturalSize({ w, h })}
+          >
+            <OverlayLayer
+              nodes={nodes}
+              naturalSize={naturalSize}
+              selectedNodeId={selectedNodeId}
+              hoveredNodeId={hoveredNodeId}
+              onSelect={onSelectNode}
+              onHover={onHoverNode}
+            />
+          </ScreenshotView>
+          <button
+            onClick={saveScreenshot}
+            title="Save screenshot"
+            style={{
+              position: 'absolute', top: 8, right: 8,
+              padding: '3px 8px', fontSize: 12,
+              background: 'rgba(30,30,30,0.75)', color: 'var(--color-text)',
+              border: '1px solid var(--color-border)', borderRadius: 3,
+              cursor: 'pointer', backdropFilter: 'blur(4px)',
+            }}
+          >
+            Save JPG
+          </button>
+        </div>
       )}
 
       <StepFields step={step} />

@@ -77,7 +77,10 @@ export default function StepList({ steps, selected, onSelect }: Props) {
                 {title}
               </div>
               {meta && (
-                <div style={{ fontSize: 10, color: 'var(--color-muted)', marginTop: 1 }}>
+                <div style={{
+                  fontSize: 10, marginTop: 1,
+                  color: meta === 'pass' ? 'var(--color-pass)' : meta === 'fail' ? 'var(--color-fail)' : 'var(--color-muted)',
+                }}>
                   {meta}
                 </div>
               )}
@@ -105,6 +108,8 @@ function stepTitle(step: Step): string {
 }
 
 function stepMeta(step: Step): string {
+  if (step.type === 'action' && (step.entry.action === 'assert' || step.entry.action === 'visualAssert'))
+    return String(step.entry.result ?? '')
   if (step.type === 'action' && step.events.length)
     return `${step.events.length} event${step.events.length > 1 ? 's' : ''}`
   if (step.type === 'nav')  return 'navigation'

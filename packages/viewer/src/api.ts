@@ -59,7 +59,8 @@ export function actionLabel(entry: TraceEntry): string {
   if (a === 'scroll')    return `scroll ${entry.direction}  ${entry.target}`
   if (a === 'dragTo')    return `drag  ${entry.from} → ${entry.to}`
   if (a === 'goBack')    return 'goBack'
-  if (a === 'assert')    return `assert ${entry.assertion}  ${entry.target}`
-  if (a === 'batch')     return `batch (${(entry.steps as string[])?.length ?? 0} steps)`
+  if (a === 'assert')       return `assert ${entry.assertion}  ${entry.target}`
+  if (a === 'visualAssert') return `toHaveView("${entry.name}")`
+  if (a === 'batch')        return `batch (${(entry.steps as string[])?.length ?? 0} steps)`
   return a
 }

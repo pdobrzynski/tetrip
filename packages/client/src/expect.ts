@@ -220,41 +220,54 @@ class DeviceAssert {
     const diffDir     = path.resolve(snapshotDir, 'diff')
     const diffPath    = path.join(diffDir, `${name}.png`)
 
+    let jpegBuf: Buffer
+    let width: number
+    let height: number
+    let actualRgba: Uint8Array
+
     try {
-      const jpegBuf = await this.device.screenshot()
-      const { data: actualRgba, width, height } = jpeg.decode(jpegBuf, { useTArray: true })
-
-      if (!fs.existsSync(refPath) || process.env.MOBLIGHT_UPDATE_SNAPSHOTS) {
-        const ref  = new PNG({ width, height })
-        ref.data   = Buffer.from(actualRgba)
-        fs.mkdirSync(path.dirname(refPath), { recursive: true })
-        fs.writeFileSync(refPath, PNG.sync.write(ref))
-        return
-      }
-
-      const refPng = PNG.sync.read(fs.readFileSync(refPath))
-
-      if (refPng.width !== width || refPng.height !== height) {
-        throw new Error(
-          `toHaveView("${name}"): size mismatch — ` +
-          `reference ${refPng.width}×${refPng.height}, actual ${width}×${height}`
-        )
-      }
-
-      const diff    = new PNG({ width, height })
-      const numDiff = pixelmatch(refPng.data, Buffer.from(actualRgba), diff.data, width, height, { threshold })
-
-      if (numDiff > 0) {
-        fs.mkdirSync(diffDir, { recursive: true })
-        fs.writeFileSync(diffPath, PNG.sync.write(diff))
-        const pct = ((numDiff / (width * height)) * 100).toFixed(2)
-        throw new Error(
-          `toHaveView("${name}"): ${numDiff} pixels differ (${pct}%). Diff → ${diffPath}`
-        )
-      }
+      jpegBuf = await this.device.screenshot()
+      ;({ data: actualRgba, width, height } = jpeg.decode(jpegBuf, { useTArray: true }))
     } catch (err) {
       if (err instanceof Error) err.stack = `${err.message}\n${stack}`
       throw err
     }
+
+    if (!fs.existsSync(refPath) || process.env.MOBLIGHT_UPDATE_SNAPSHOTS) {
+      const ref  = new PNG({ width, height })
+      ref.data   = Buffer.from(actualRgba)
+      fs.mkdirSync(path.dirname(refPath), { recursive: true })
+      fs.writeFileSync(refPath, PNG.sync.write(ref))
+      this.device.recordAction({ action: 'visualAssert', name, result: 'pass' })
+      return
+    }
+
+    const refPng = PNG.sync.read(fs.readFileSync(refPath))
+
+    if (refPng.width !== width || refPng.height !== height) {
+      const msg = `toHaveView("${name}"): size mismatch — reference ${refPng.width}×${refPng.height}, actual ${width}×${height}`
+      this.device.recordAction({ action: 'visualAssert', name, result: 'fail' })
+      const err = new Error(msg)
+      err.stack = `${msg}\n${stack}`
+      throw err
+    }
+
+    const diff    = new PNG({ width, height })
+    const numDiff = pixelmatch(refPng.data, Buffer.from(actualRgba), diff.data, width, height, { threshold })
+
+    if (numDiff > 0) {
+      const diffBuf    = PNG.sync.write(diff)
+      const diffPct    = ((numDiff / (width * height)) * 100).toFixed(2)
+      const diffDataUrl = `data:image/png;base64,${diffBuf.toString('base64')}`
+      fs.mkdirSync(diffDir, { recursive: true })
+      fs.writeFileSync(diffPath, diffBuf)
+      this.device.recordAction({ action: 'visualAssert', name, result: 'fail', numDiff, diffPct, diffDataUrl })
+      const msg = `toHaveView("${name}"): ${numDiff} pixels differ (${diffPct}%). Diff → ${diffPath}`
+      const err = new Error(msg)
+      err.stack = `${msg}\n${stack}`
+      throw err
+    }
+
+    this.device.recordAction({ action: 'visualAssert', name, result: 'pass' })
   }
 }

@@ -3,6 +3,10 @@ import type { UINode, ActionRequest } from '../core/adapter'
 import type { TraceEntry } from '../types'
 import { suggestLocators } from '../core/locator-suggest'
 
+type Tab = 'nodes' | 'events'
+
+// ── Default export — combined panel used by TraceViewer ───────────────────────
+
 type Props = {
   nodes:          UINode[]
   selectedNodeId: string | null
@@ -12,8 +16,6 @@ type Props = {
   hoveredNodeId?: string | null
   onHoverNode?:   (id: string | null) => void
 }
-
-type Tab = 'nodes' | 'events'
 
 export default function Inspector({ nodes, selectedNodeId, onSelectNode, events, onAction, hoveredNodeId, onHoverNode }: Props) {
   const [tab, setTab] = useState<Tab>('nodes')
@@ -47,7 +49,7 @@ export default function Inspector({ nodes, selectedNodeId, onSelectNode, events,
         })}
       </div>
 
-      {/* Top — scrollable list (nodes or events) */}
+      {/* Top — scrollable list */}
       <div style={{ flex: 1, overflowY: 'auto', minHeight: 60, borderBottom: '1px solid var(--color-border)' }}>
         {tab === 'nodes'
           ? nodes.length === 0
@@ -67,7 +69,7 @@ export default function Inspector({ nodes, selectedNodeId, onSelectNode, events,
         }
       </div>
 
-      {/* Bottom — Properties + Locators + Actions, shared across both tabs */}
+      {/* Bottom — Properties + Locators + Actions */}
       <div style={{ flexShrink: 0, overflowY: 'auto', maxHeight: '55%' }}>
         {selectedNode
           ? (
@@ -87,6 +89,227 @@ export default function Inspector({ nodes, selectedNodeId, onSelectNode, events,
         {onAction && (
           <div style={{ borderBottom: '1px solid var(--color-border)' }}>
             <SectionLabel>Actions</SectionLabel>
+            <ActionPanel selectedNodeId={selectedNodeId} onAction={onAction} includeGoBack />
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// ── AppSourcePanel — left panel used by LiveViewer ────────────────────────────
+
+type AppSourceProps = {
+  nodes:          UINode[]
+  rootNodes?:     UINode[]
+  events:         TraceEntry[]
+  selectedNodeId: string | null
+  onSelectNode:   (id: string) => void
+  hoveredNodeId?: string | null
+  onHoverNode?:   (id: string | null) => void
+}
+
+export function AppSourcePanel({ nodes, rootNodes, events, selectedNodeId, onSelectNode, hoveredNodeId, onHoverNode }: AppSourceProps) {
+  const [tab, setTab] = useState<Tab>('nodes')
+
+  return (
+    <div style={{
+      width: 310, flexShrink: 0, display: 'flex', flexDirection: 'column',
+      borderRight: '1px solid var(--color-border)', overflow: 'hidden',
+      background: 'var(--color-surface)',
+    }}>
+      <PanelHeader>App Source</PanelHeader>
+
+      <div style={{ display: 'flex', flexShrink: 0, borderBottom: '1px solid var(--color-border)' }}>
+        {(['nodes', 'events'] as Tab[]).map(t => {
+          const active = t === tab
+          const label  = t === 'nodes'
+            ? `Nodes${nodes.length > 0 ? ` (${nodes.length})` : ''}`
+            : `Events${events.length > 0 ? ` (${events.length})` : ''}`
+          return (
+            <button key={t} onClick={() => setTab(t)} style={{
+              padding: '6px 14px', fontSize: 12, cursor: 'pointer',
+              color: active ? 'var(--color-text)' : 'var(--color-muted)',
+              background: 'transparent', border: 'none',
+              borderRight: '1px solid var(--color-border)',
+              borderBottom: active ? '2px solid var(--color-accent)' : '2px solid transparent',
+              marginBottom: -1,
+            }}>
+              {label}
+            </button>
+          )
+        })}
+      </div>
+
+      <div style={{ flex: 1, overflowY: 'auto' }}>
+        {tab === 'nodes'
+          ? nodes.length === 0
+            ? <EmptyState>No nodes — available in live mode</EmptyState>
+            : rootNodes
+              ? <NodeTree
+                  rootNodes={rootNodes}
+                  selectedNodeId={selectedNodeId}
+                  hoveredNodeId={hoveredNodeId}
+                  onSelect={onSelectNode}
+                  onHover={onHoverNode}
+                />
+              : nodes.map(n => (
+                  <NodeRow
+                    key={n.id} node={n}
+                    active={n.id === selectedNodeId}
+                    hovered={n.id === hoveredNodeId}
+                    onClick={() => onSelectNode(n.id)}
+                    onMouseEnter={() => onHoverNode?.(n.id)}
+                    onMouseLeave={() => onHoverNode?.(null)}
+                  />
+                ))
+          : <EventList events={events} />
+        }
+      </div>
+    </div>
+  )
+}
+
+// ── Tree view ─────────────────────────────────────────────────────────────────
+
+function NodeTree({ rootNodes, selectedNodeId, hoveredNodeId, onSelect, onHover }: {
+  rootNodes:      UINode[]
+  selectedNodeId: string | null
+  hoveredNodeId?: string | null
+  onSelect:       (id: string) => void
+  onHover?:       (id: string | null) => void
+}) {
+  const [expanded, setExpanded] = useState<Set<string>>(
+    () => new Set(rootNodes.map(n => n.id))
+  )
+
+  function toggle(id: string) {
+    setExpanded(prev => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id); else next.add(id)
+      return next
+    })
+  }
+
+  return (
+    <>
+      {rootNodes.map(n => (
+        <TreeNode
+          key={n.id} node={n} depth={0}
+          selectedNodeId={selectedNodeId} hoveredNodeId={hoveredNodeId}
+          onSelect={onSelect} onHover={onHover}
+          expanded={expanded} onToggle={toggle}
+        />
+      ))}
+    </>
+  )
+}
+
+function TreeNode({ node, depth, selectedNodeId, hoveredNodeId, onSelect, onHover, expanded, onToggle }: {
+  node:           UINode
+  depth:          number
+  selectedNodeId: string | null
+  hoveredNodeId?: string | null
+  onSelect:       (id: string) => void
+  onHover?:       (id: string | null) => void
+  expanded:       Set<string>
+  onToggle:       (id: string) => void
+}) {
+  const hasChildren = (node.children?.length ?? 0) > 0
+  const isExpanded  = expanded.has(node.id)
+  const active      = node.id === selectedNodeId
+  const hovered     = node.id === hoveredNodeId
+  const label       = node.text ?? node.className?.split('.').pop() ?? node.id
+  const shortId     = node.resourceId?.split(':id/').pop()
+
+  return (
+    <>
+      <div
+        onClick={() => onSelect(node.id)}
+        onMouseEnter={() => onHover?.(node.id)}
+        onMouseLeave={() => onHover?.(null)}
+        style={{
+          display: 'flex', alignItems: 'center', height: 26,
+          paddingLeft: 6 + depth * 14, paddingRight: 10,
+          background: active ? 'rgba(55,148,255,0.18)' : hovered ? 'var(--color-hover)' : 'transparent',
+          borderLeft: active ? '2px solid var(--color-accent)' : hovered ? '2px solid rgba(55,148,255,0.4)' : '2px solid transparent',
+          cursor: 'pointer', userSelect: 'none',
+        }}
+      >
+        <span
+          onClick={e => { e.stopPropagation(); if (hasChildren) onToggle(node.id) }}
+          style={{
+            width: 16, fontSize: 8, flexShrink: 0, textAlign: 'center',
+            color: hasChildren ? 'var(--color-muted)' : 'transparent',
+            cursor: hasChildren ? 'pointer' : 'default',
+          }}
+        >
+          {hasChildren ? (isExpanded ? '▼' : '▶') : ''}
+        </span>
+        <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          <span style={{ fontSize: 12, color: active ? 'var(--color-accent)' : 'var(--color-text)' }}>
+            {label}
+          </span>
+          {shortId && (
+            <span style={{ fontSize: 10, color: active ? 'rgba(55,148,255,0.7)' : 'var(--color-muted)', marginLeft: 6, fontFamily: 'monospace' }}>
+              {shortId}
+            </span>
+          )}
+        </span>
+        {node.clickable && (
+          <span style={{ fontSize: 10, color: 'var(--color-pass)', flexShrink: 0, marginLeft: 4 }}>tap</span>
+        )}
+      </div>
+      {hasChildren && isExpanded && node.children!.map(child => (
+        <TreeNode
+          key={child.id} node={child} depth={depth + 1}
+          selectedNodeId={selectedNodeId} hoveredNodeId={hoveredNodeId}
+          onSelect={onSelect} onHover={onHover}
+          expanded={expanded} onToggle={onToggle}
+        />
+      ))}
+    </>
+  )
+}
+
+// ── ElementInspector — right panel used by LiveViewer ────────────────────────
+
+type ElementInspectorProps = {
+  nodes:          UINode[]
+  selectedNodeId: string | null
+  onAction?:      (action: ActionRequest) => void
+}
+
+export function ElementInspector({ nodes, selectedNodeId, onAction }: ElementInspectorProps) {
+  const selectedNode = nodes.find(n => n.id === selectedNodeId) ?? null
+
+  return (
+    <div style={{
+      width: 390, flexShrink: 0, display: 'flex', flexDirection: 'column',
+      borderLeft: '1px solid var(--color-border)', overflow: 'hidden',
+      background: 'var(--color-surface)',
+    }}>
+      <PanelHeader>{selectedNode ? 'Selected Element' : 'Inspector'}</PanelHeader>
+
+      <div style={{ flex: 1, overflowY: 'auto' }}>
+        {selectedNode
+          ? (
+            <>
+              <div style={{ borderBottom: '1px solid var(--color-border)' }}>
+                <SectionLabel>Properties</SectionLabel>
+                <NodeProperties node={selectedNode} />
+              </div>
+              <div style={{ borderBottom: '1px solid var(--color-border)' }}>
+                <SectionLabel>Locators</SectionLabel>
+                <LocatorSuggestions node={selectedNode} allNodes={nodes} />
+              </div>
+            </>
+          )
+          : <EmptyState>{nodes.length === 0 ? 'No nodes to inspect' : 'Select a node'}</EmptyState>
+        }
+        {onAction && (
+          <div>
+            <SectionLabel>Actions</SectionLabel>
             <ActionPanel selectedNodeId={selectedNodeId} onAction={onAction} />
           </div>
         )}
@@ -94,6 +317,8 @@ export default function Inspector({ nodes, selectedNodeId, onSelectNode, events,
     </div>
   )
 }
+
+// ── Node list ─────────────────────────────────────────────────────────────────
 
 function NodeRow({ node, active, hovered, onClick, onMouseEnter, onMouseLeave }: {
   node: UINode; active: boolean; hovered?: boolean
@@ -107,27 +332,29 @@ function NodeRow({ node, active, hovered, onClick, onMouseEnter, onMouseLeave }:
       onMouseLeave={onMouseLeave}
       style={{
         width: '100%', textAlign: 'left',
-        height: 22, padding: '0 8px 0 12px',
+        height: 28, padding: '0 12px 0 16px',
         background: bg,
-        borderLeft: active ? '2px solid var(--color-accent)' : hovered ? '2px solid rgba(55,148,255,0.4)' : '2px solid transparent',
         border: 'none',
+        borderLeft: active ? '2px solid var(--color-accent)' : hovered ? '2px solid rgba(55,148,255,0.4)' : '2px solid transparent',
         cursor: 'pointer', color: 'inherit',
         display: 'flex', alignItems: 'center', gap: 6,
       }}
     >
-      <span style={{ fontFamily: 'monospace', fontSize: 9, color: 'var(--color-muted)', flexShrink: 0 }}>□</span>
+      <span style={{ fontFamily: 'monospace', fontSize: 10, color: 'var(--color-muted)', flexShrink: 0 }}>□</span>
       <span style={{
-        fontSize: 11, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+        fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
         color: active ? 'var(--color-accent)' : 'var(--color-text)', flex: 1,
       }}>
         {node.text ?? node.id}
       </span>
       {node.clickable && (
-        <span style={{ fontSize: 9, color: 'var(--color-pass)', flexShrink: 0 }}>tap</span>
+        <span style={{ fontSize: 10, color: 'var(--color-pass)', flexShrink: 0 }}>tap</span>
       )}
     </button>
   )
 }
+
+// ── Properties ────────────────────────────────────────────────────────────────
 
 function NodeProperties({ node }: { node: UINode }) {
   const { left, top, right, bottom } = node.bounds
@@ -146,18 +373,18 @@ function NodeProperties({ node }: { node: UINode }) {
   ].filter(Boolean) as string[]
 
   return (
-    <div style={{ padding: '4px 12px 8px' }}>
+    <div style={{ padding: '6px 14px 10px' }}>
       {rows.map(([k, v]) => (
-        <div key={k} style={{ display: 'flex', justifyContent: 'space-between', padding: '2px 0', gap: 8 }}>
-          <span style={{ color: 'var(--color-muted)', flexShrink: 0, fontSize: 11 }}>{k}</span>
-          <span style={{ fontFamily: 'monospace', fontSize: 11, wordBreak: 'break-all', color: 'var(--color-text)', textAlign: 'right' }}>{v}</span>
+        <div key={k} style={{ display: 'flex', justifyContent: 'space-between', padding: '3px 0', gap: 8 }}>
+          <span style={{ color: 'var(--color-muted)', flexShrink: 0, fontSize: 12 }}>{k}</span>
+          <span style={{ fontFamily: 'monospace', fontSize: 12, wordBreak: 'break-all', color: 'var(--color-text)', textAlign: 'right' }}>{v}</span>
         </div>
       ))}
       {flags.length > 0 && (
-        <div style={{ display: 'flex', gap: 4, marginTop: 4, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 4, marginTop: 6, flexWrap: 'wrap' }}>
           {flags.map(f => (
             <span key={f} style={{
-              padding: '1px 5px', borderRadius: 3, fontSize: 9, fontWeight: 600,
+              padding: '2px 6px', borderRadius: 3, fontSize: 10, fontWeight: 600,
               background: f === 'disabled' ? 'rgba(244,135,113,.12)' : 'rgba(55,148,255,.12)',
               color:      f === 'disabled' ? 'var(--color-fail)' : 'var(--color-accent)',
             }}>
@@ -170,11 +397,13 @@ function NodeProperties({ node }: { node: UINode }) {
   )
 }
 
+// ── Locators ──────────────────────────────────────────────────────────────────
+
 function LocatorSuggestions({ node, allNodes }: { node: UINode; allNodes: UINode[] }) {
   const [copied, setCopied] = useState<string | null>(null)
   const suggestions = suggestLocators(node, allNodes)
 
-  if (!suggestions.length) return null
+  if (!suggestions.length) return <EmptyState>No unique locator found</EmptyState>
 
   function copy(code: string) {
     navigator.clipboard.writeText(code).then(() => {
@@ -184,13 +413,13 @@ function LocatorSuggestions({ node, allNodes }: { node: UINode; allNodes: UINode
   }
 
   return (
-    <div style={{ padding: '4px 0 8px' }}>
+    <div style={{ padding: '4px 0 10px' }}>
       {suggestions.map(s => (
         <div
           key={s.field}
           style={{
             display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-            padding: '3px 12px', gap: 6,
+            padding: '4px 14px', gap: 6,
             background: 'transparent', cursor: 'pointer',
           }}
           onClick={() => copy(s.code)}
@@ -201,13 +430,13 @@ function LocatorSuggestions({ node, allNodes }: { node: UINode; allNodes: UINode
           <div style={{
             display: 'flex', alignItems: 'center', gap: 6, flex: 1, minWidth: 0,
             background: 'var(--color-bg)', border: '1px solid var(--color-border)',
-            padding: '2px 8px', borderRadius: 3,
+            padding: '3px 8px', borderRadius: 3,
           }}>
             <span style={{ fontSize: 8, flexShrink: 0, color: s.unique ? 'var(--color-pass)' : 'var(--color-warn)' }}>
               {s.unique ? '●' : '○'}
             </span>
             <code style={{
-              fontSize: 10, flex: 1,
+              fontSize: 11, flex: 1,
               overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
               color: 'var(--color-text)',
             }}>
@@ -217,7 +446,7 @@ function LocatorSuggestions({ node, allNodes }: { node: UINode; allNodes: UINode
               <span style={{ fontSize: 9, color: 'var(--color-muted)', flexShrink: 0 }}>×{s.matches}</span>
             )}
           </div>
-          <span style={{ fontSize: 10, color: 'var(--color-accent)', flexShrink: 0, minWidth: 32, textAlign: 'right' }}>
+          <span style={{ fontSize: 11, color: 'var(--color-accent)', flexShrink: 0, minWidth: 36, textAlign: 'right' }}>
             {copied === s.code ? 'copied!' : 'copy'}
           </span>
         </div>
@@ -230,7 +459,7 @@ function shortClass(className: string): string {
   return className.split('.').pop() ?? className
 }
 
-// ── Events tab ────────────────────────────────────────────────────────────────
+// ── Events ────────────────────────────────────────────────────────────────────
 
 function eventColor(type: string): string {
   const t = type.toUpperCase()
@@ -319,9 +548,10 @@ function Pill({ on, label }: { on: boolean; label: string }) {
 
 const SCROLL_ICONS: Record<string, string> = { up: '↑', down: '↓', left: '←', right: '→' }
 
-function ActionPanel({ selectedNodeId, onAction }: {
+function ActionPanel({ selectedNodeId, onAction, includeGoBack }: {
   selectedNodeId: string | null
   onAction: (action: ActionRequest) => void
+  includeGoBack?: boolean
 }) {
   const [typeText, setTypeText]   = useState('')
   const [lastError, setLastError] = useState<string | null>(null)
@@ -340,21 +570,23 @@ function ActionPanel({ selectedNodeId, onAction }: {
   }
 
   return (
-    <div style={{ paddingBottom: 4 }}>
-      <div style={{ display: 'flex', gap: 4, padding: '6px 12px 4px' }}>
+    <div style={{ paddingBottom: 6 }}>
+      <div style={{ display: 'flex', gap: 6, padding: '8px 14px 4px' }}>
         <Btn accent disabled={!hasNode} onClick={() => exec({ kind: 'tap', nodeId: selectedNodeId! })}>
           Tap
         </Btn>
         <Btn disabled={!hasNode} onClick={() => exec({ kind: 'longPress', nodeId: selectedNodeId! })}>
           Long press
         </Btn>
-        <Btn disabled={false} onClick={() => exec({ kind: 'goBack' })}>
-          ← Back
-        </Btn>
+        {includeGoBack && (
+          <Btn disabled={false} onClick={() => exec({ kind: 'goBack' })}>
+            ← Back
+          </Btn>
+        )}
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '2px 12px' }}>
-        <span style={{ fontSize: 10, color: 'var(--color-muted)', marginRight: 2, minWidth: 30 }}>scroll</span>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '4px 14px' }}>
+        <span style={{ fontSize: 11, color: 'var(--color-muted)', minWidth: 36 }}>scroll</span>
         {(['up', 'down', 'left', 'right'] as const).map(dir => (
           <Btn key={dir} disabled={!hasNode} square
             onClick={() => exec({ kind: 'scroll', nodeId: selectedNodeId!, direction: dir })}
@@ -364,14 +596,14 @@ function ActionPanel({ selectedNodeId, onAction }: {
         ))}
       </div>
 
-      <div style={{ display: 'flex', gap: 4, padding: '4px 12px 6px' }}>
+      <div style={{ display: 'flex', gap: 6, padding: '4px 14px 6px' }}>
         <input
           value={typeText}
           onChange={e => setTypeText(e.target.value)}
           onKeyDown={e => { if (e.key === 'Enter') submitType() }}
           placeholder="type text…"
           style={{
-            flex: 1, fontSize: 11, padding: '3px 7px',
+            flex: 1, fontSize: 12, padding: '4px 8px',
             background: 'var(--color-bg)', color: 'var(--color-text)',
             border: '1px solid var(--color-border)', borderRadius: 3, outline: 'none',
           }}
@@ -382,7 +614,7 @@ function ActionPanel({ selectedNodeId, onAction }: {
       </div>
 
       {lastError && (
-        <div style={{ padding: '2px 12px 6px', fontSize: 10, color: 'var(--color-fail)' }}>
+        <div style={{ padding: '2px 14px 6px', fontSize: 11, color: 'var(--color-fail)' }}>
           {lastError}
         </div>
       )}
@@ -405,8 +637,8 @@ function Btn({ children, disabled, square, accent, onClick }: {
       onClick={onClick}
       disabled={disabled}
       style={{
-        padding:    square ? '3px 7px' : '3px 9px',
-        fontSize:   11,
+        padding:    square ? '4px 8px' : '4px 11px',
+        fontSize:   12,
         background: bg,
         border:     '1px solid var(--color-border)',
         borderRadius: 3, cursor: disabled ? 'default' : 'pointer',
@@ -424,11 +656,24 @@ function Btn({ children, disabled, square, accent, onClick }: {
 
 // ── Shared primitives ─────────────────────────────────────────────────────────
 
+function PanelHeader({ children }: { children: React.ReactNode }) {
+  return (
+    <div style={{
+      padding: '10px 14px 8px',
+      fontSize: 11, fontWeight: 700, textTransform: 'uppercase',
+      letterSpacing: '.08em', color: 'var(--color-muted)',
+      flexShrink: 0, borderBottom: '1px solid var(--color-border)',
+    }}>
+      {children}
+    </div>
+  )
+}
+
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
     <div style={{
-      padding: '5px 12px 3px',
-      fontSize: 10, fontWeight: 700, textTransform: 'uppercase',
+      padding: '8px 14px 4px',
+      fontSize: 11, fontWeight: 700, textTransform: 'uppercase',
       letterSpacing: '.08em', color: 'var(--color-muted)',
     }}>
       {children}
@@ -438,7 +683,7 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
 
 function EmptyState({ children }: { children: React.ReactNode }) {
   return (
-    <div style={{ padding: '10px 12px', fontSize: 11, color: 'var(--color-muted)', fontStyle: 'italic' }}>
+    <div style={{ padding: '12px 14px', fontSize: 12, color: 'var(--color-muted)', fontStyle: 'italic' }}>
       {children}
     </div>
   )

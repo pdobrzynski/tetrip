@@ -11,6 +11,7 @@ export type UINode = {
   focused?:     boolean
   enabled?:     boolean
   scrollable?:  boolean
+  children?:    UINode[]
 }
 
 export type TraceMeta = {

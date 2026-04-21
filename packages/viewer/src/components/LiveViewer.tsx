@@ -3,7 +3,7 @@ import type { WsLiveAdapter } from '../core/ws-live-adapter'
 import type { ActionRequest } from '../core/adapter'
 import ScreenshotView from './ScreenshotView'
 import OverlayLayer from './OverlayLayer'
-import Inspector from './Inspector'
+import { AppSourcePanel, ElementInspector } from './Inspector'
 
 type NaturalSize = { w: number; h: number }
 
@@ -24,6 +24,7 @@ export default function LiveViewer({ adapter }: Props) {
   }, [adapter])
 
   const nodes        = adapter.getNodes(0)
+  const rootNodes    = adapter.getRootNodes()
   const ssUrl        = adapter.getScreenshotUrl(0)
   const recentEvents = adapter.getRecentEvents()
 
@@ -49,46 +50,66 @@ export default function LiveViewer({ adapter }: Props) {
 
   return (
     <div style={{ flex: 1, display: 'flex', overflow: 'hidden' }}>
-      {/* Main area — screenshot + overlay */}
-      <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', padding: '20px 32px', gap: 16 }}>
-        <LiveHeader nodes={nodes} paused={paused} onPause={handlePause} />
-        {ssUrl
-          ? (
-            <ScreenshotView
-              image={ssUrl}
-              onLoad={(w, h) => setNaturalSize({ w, h })}
-            >
-              <OverlayLayer
-                nodes={nodes}
-                naturalSize={naturalSize}
-                selectedNodeId={selectedNodeId}
-                hoveredNodeId={hoveredNodeId}
-                onSelect={setSelectedNodeId}
-                onHover={setHoveredNodeId}
-              />
-            </ScreenshotView>
-          )
-          : <NoScreenshot />
-        }
-      </div>
 
-      {/* Inspector — node tree + live events */}
-      <Inspector
+      {/* Left — App Source (node tree + events) */}
+      <AppSourcePanel
         nodes={nodes}
+        rootNodes={rootNodes}
+        events={recentEvents}
         selectedNodeId={selectedNodeId}
         onSelectNode={setSelectedNodeId}
-        events={recentEvents}
-        onAction={handleAction}
         hoveredNodeId={hoveredNodeId}
         onHoverNode={setHoveredNodeId}
       />
+
+      {/* Middle — device toolbar + screenshot */}
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minWidth: 0 }}>
+        <DeviceToolbar paused={paused} onPause={handlePause} onAction={handleAction} nodes={nodes} />
+        <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', padding: '20px 32px', gap: 16 }}>
+          {ssUrl
+            ? (
+              <ScreenshotView
+                image={ssUrl}
+                onLoad={(w, h) => setNaturalSize({ w, h })}
+              >
+                <OverlayLayer
+                  nodes={nodes}
+                  naturalSize={naturalSize}
+                  selectedNodeId={selectedNodeId}
+                  hoveredNodeId={hoveredNodeId}
+                  onSelect={setSelectedNodeId}
+                  onHover={setHoveredNodeId}
+                />
+              </ScreenshotView>
+            )
+            : <NoScreenshot />
+          }
+        </div>
+      </div>
+
+      {/* Right — Selected element (properties + locators + actions) */}
+      <ElementInspector
+        nodes={nodes}
+        selectedNodeId={selectedNodeId}
+        onAction={handleAction}
+      />
+
     </div>
   )
 }
 
-function LiveHeader({ nodes, paused, onPause }: { nodes: unknown[]; paused: boolean; onPause: () => void }) {
+function DeviceToolbar({ nodes, paused, onPause, onAction }: {
+  nodes: unknown[]
+  paused: boolean
+  onPause: () => void
+  onAction: (action: ActionRequest) => void
+}) {
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+    <div style={{
+      display: 'flex', alignItems: 'center', gap: 10,
+      padding: '8px 16px', flexShrink: 0,
+      borderBottom: '1px solid var(--color-border)',
+    }}>
       <span style={{
         width: 7, height: 7, borderRadius: '50%', flexShrink: 0,
         background: paused ? 'var(--color-warn)' : 'var(--color-pass)',
@@ -98,19 +119,40 @@ function LiveHeader({ nodes, paused, onPause }: { nodes: unknown[]; paused: bool
       <span style={{ color: 'var(--color-muted)', fontSize: 11 }}>
         {nodes.length} node{nodes.length !== 1 ? 's' : ''}
       </span>
-      <button
-        onClick={onPause}
-        style={{
-          marginLeft: 'auto', fontSize: 10, padding: '2px 9px',
-          background: paused ? 'rgba(55,148,255,.15)' : 'transparent',
-          color: paused ? 'var(--color-accent)' : 'var(--color-muted)',
-          border: `1px solid ${paused ? 'var(--color-accent)' : 'var(--color-border)'}`,
-          borderRadius: 3, cursor: 'pointer',
-        }}
-      >
-        {paused ? 'Resume' : 'Pause'}
-      </button>
+
+      <div style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
+        <ToolbarBtn onClick={() => onAction({ kind: 'goBack' })}>
+          ← Back
+        </ToolbarBtn>
+        <ToolbarBtn
+          active={paused}
+          onClick={onPause}
+        >
+          {paused ? 'Resume' : 'Pause'}
+        </ToolbarBtn>
+      </div>
     </div>
+  )
+}
+
+function ToolbarBtn({ children, onClick, active }: {
+  children: React.ReactNode
+  onClick: () => void
+  active?: boolean
+}) {
+  return (
+    <button
+      onClick={onClick}
+      style={{
+        fontSize: 11, padding: '3px 10px',
+        background: active ? 'rgba(55,148,255,.15)' : 'transparent',
+        color: active ? 'var(--color-accent)' : 'var(--color-muted)',
+        border: `1px solid ${active ? 'var(--color-accent)' : 'var(--color-border)'}`,
+        borderRadius: 3, cursor: 'pointer',
+      }}
+    >
+      {children}
+    </button>
   )
 }
 

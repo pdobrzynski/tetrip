@@ -20,6 +20,7 @@ type RawNode = {
   enabled?:     boolean
   scrollable?:  boolean
   bounds?:      { left: number; top: number; right: number; bottom: number }
+  children?:    RawNode[]
 }
 
 type RawEvent = {
@@ -33,6 +34,7 @@ const MAX_EVENTS = 100
 
 export class WsLiveAdapter implements TraceAdapter {
   private ws:            WebSocket | null = null
+  private rootNodes:     UINode[]    = []
   private nodes:         UINode[]    = []
   private ssUrl:         string | null = null
   private recentEvents:  TraceEntry[] = []
@@ -79,6 +81,10 @@ export class WsLiveAdapter implements TraceAdapter {
     return this.nodes
   }
 
+  getRootNodes(): UINode[] {
+    return this.rootNodes
+  }
+
   getRecentEvents(): TraceEntry[] {
     return this.recentEvents
   }
@@ -109,10 +115,12 @@ export class WsLiveAdapter implements TraceAdapter {
 
   private handleMessage(msg: ServerMsg): void {
     if (msg.kind === 'snapshot') {
-      this.nodes = msg.nodes.map(toUINode)
+      this.rootNodes = msg.nodes.map(toUINode)
+      this.nodes     = flattenTree(this.rootNodes)
       this.ssUrl = msg.screenshot ? `data:image/jpeg;base64,${msg.screenshot}` : null
     } else if (msg.kind === 'tree') {
-      this.nodes = msg.nodes.map(toUINode)
+      this.rootNodes = msg.nodes.map(toUINode)
+      this.nodes     = flattenTree(this.rootNodes)
     } else if (msg.kind === 'screenshot') {
       this.ssUrl = `data:image/jpeg;base64,${msg.data}`
     } else if (msg.kind === 'event') {
@@ -144,7 +152,18 @@ function toUINode(n: RawNode): UINode {
     focused:     n.focused,
     enabled:     n.enabled,
     scrollable:  n.scrollable,
+    children:    n.children?.length ? n.children.map(toUINode) : undefined,
   }
+}
+
+function flattenTree(roots: UINode[]): UINode[] {
+  const result: UINode[] = []
+  function walk(node: UINode) {
+    result.push(node)
+    for (const child of node.children ?? []) walk(child)
+  }
+  for (const root of roots) walk(root)
+  return result
 }
 
 function toTraceEntry(e: RawEvent): TraceEntry {

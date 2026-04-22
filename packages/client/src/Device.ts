@@ -211,7 +211,20 @@ export class Device {
     }
     await this.tunnel.shell(`monkey -p ${packageId} -c android.intent.category.LAUNCHER 1`)
     this.treeCache.invalidate()
-    await this.grpc.waitReady(timeout)
+    await this.waiter.waitUntil(tree => tree.nodes.length > 0, timeout)
+  }
+
+  /**
+   * Launches a specific Activity by component name and waits for the UI to appear.
+   *
+   * @example
+   * await device.launchActivity('com.example.app/.LoginActivity')
+   */
+  async launchActivity(component: string, { timeout = 10_000 }: { timeout?: number } = {}): Promise<void> {
+    const out = await this.tunnel.shell(`am start -n ${component}`)
+    if (out.includes('Error')) throw new Error(`launchActivity failed: ${out.trim()}`)
+    this.treeCache.invalidate()
+    await this.waiter.waitUntil(tree => tree.nodes.length > 0, timeout)
   }
 
   /**
@@ -396,5 +409,28 @@ export class Device {
       }
       this.publicEmitter.on('permission', handler)
     })
+  }
+
+  /**
+   * Grants a runtime permission to an app directly, bypassing the system dialog.
+   * Useful for test setup when you don't want to test the permission flow itself.
+   *
+   * @example
+   * await device.grantPermission('com.example.app', 'android.permission.CAMERA')
+   */
+  async grantPermission(packageId: string, permission: string): Promise<void> {
+    const out = await this.tunnel.shell(`pm grant ${packageId} ${permission}`)
+    if (out.trim()) throw new Error(`grantPermission failed: ${out.trim()}`)
+  }
+
+  /**
+   * Revokes a runtime permission from an app.
+   *
+   * @example
+   * await device.revokePermission('com.example.app', 'android.permission.CAMERA')
+   */
+  async revokePermission(packageId: string, permission: string): Promise<void> {
+    const out = await this.tunnel.shell(`pm revoke ${packageId} ${permission}`)
+    if (out.trim()) throw new Error(`revokePermission failed: ${out.trim()}`)
   }
 }

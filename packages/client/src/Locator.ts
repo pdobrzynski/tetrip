@@ -7,7 +7,7 @@ export type ActionEvent =
   | { action: 'tap';       target: string; scrollIntoView?: boolean; durationMs?: number }
   | { action: 'type';      target: string; text: string; scrollIntoView?: boolean; durationMs?: number }
   | { action: 'longPress'; target: string; scrollIntoView?: boolean; durationMs?: number }
-  | { action: 'dragTo';    from: string; to: string }
+  | { action: 'dragTo';    from: string; to: string; durationMs?: number }
   | { action: 'swipe';     target: string; direction: string; durationMs?: number }
   | { action: 'scroll';    target: string; direction: string; durationMs?: number }
   | { action: 'goBack';    durationMs?: number }
@@ -231,11 +231,6 @@ export class Locator {
    */
   async dragTo(target: Locator | BoundsQuery, options: ActionOptions & { duration?: number } = {}): Promise<void> {
     const stack = callerStack()
-    this.onAction?.({
-      action: 'dragTo',
-      from: describeQuery(this.query),
-      to: target instanceof Locator ? describeQuery(target.query) : '(bounds)',
-    })
     const node = await this.waitForActionable(['attached', 'visible'], options.timeout ?? 5000)
     const x1 = (node.bounds.left + node.bounds.right) / 2
     const y1 = (node.bounds.top + node.bounds.bottom) / 2
@@ -252,7 +247,13 @@ export class Locator {
       y2 = (nb.top + nb.bottom) / 2
     }
 
-    await this.grpc.swipe({ x1, y1, x2, y2, ms: options.duration ?? 1000 })
+    const res = await this.grpc.swipe({ x1, y1, x2, y2, ms: options.duration ?? 1000 })
+    this.onAction?.({
+      action: 'dragTo',
+      from: describeQuery(this.query),
+      to: target instanceof Locator ? describeQuery(target.query) : '(bounds)',
+      durationMs: deviceDuration(res),
+    })
   }
 
   /**

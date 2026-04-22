@@ -201,7 +201,6 @@ export function detectPermissionDialog(
     .join(' ')
 
   const permission = detectPermissionType(addedText)
-  console.log('[permission] dialog detected —', permission, '| text:', addedText.slice(0, 120))
   return new PermissionDialog(grpc, treeCache, permission)
 }
 

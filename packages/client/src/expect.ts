@@ -1,5 +1,6 @@
 import * as fs from 'fs'
 import * as path from 'path'
+import { expect as vitestExpect } from 'vitest'
 import { Locator, describeQuery, callerStack } from './Locator'
 import { AccessibilityNode } from './state/StateDetector'
 import { Device } from './Device'
@@ -184,18 +185,25 @@ class LocatorAssert {
 }
 
 /**
- * Creates auto-retrying assertions for a Locator, or visual assertions for a Device.
+ * Creates auto-retrying assertions for a Locator, visual assertions for a Device,
+ * or standard Vitest assertions for any other value.
  *
  * @example
  * await expect(device.getByText('Log in')).toBeVisible()
  * await expect(device).toHaveView('login-screen')
+ * expect(count).toBeGreaterThan(0)
  */
-export function expect(target: Locator): LocatorAssert
-export function expect(target: Device):  DeviceAssert
-export function expect(target: Locator | Device): LocatorAssert | DeviceAssert {
-  if (target instanceof Device) return new DeviceAssert(target)
-  return new LocatorAssert(target as Locator)
+function expectImpl(target: Locator): LocatorAssert
+function expectImpl(target: Device): DeviceAssert
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function expectImpl(target: unknown): any
+function expectImpl(target: unknown): LocatorAssert | DeviceAssert | ReturnType<typeof vitestExpect> {
+  if (target instanceof Device)  return new DeviceAssert(target)
+  if (target instanceof Locator) return new LocatorAssert(target)
+  return vitestExpect(target as any)
 }
+
+export const expect = Object.assign(expectImpl, vitestExpect)
 
 function describePatterns(patterns: Array<string | RegExp>): string {
   const items = patterns.map(p => (typeof p === 'string' ? `"${p}"` : p.toString()))

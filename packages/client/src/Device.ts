@@ -211,7 +211,7 @@ export class Device {
     }
     await this.tunnel.shell(`monkey -p ${packageId} -c android.intent.category.LAUNCHER 1`)
     this.treeCache.invalidate()
-    await this.grpc.waitReady(timeout)
+    await this.waiter.waitUntil(tree => tree.nodes.length > 0, timeout)
   }
 
   /**

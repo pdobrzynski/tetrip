@@ -57,6 +57,7 @@ export class Device {
   private readonly detector = new StateDetector()
   private readonly publicEmitter = new EventEmitter()
   private readonly stateLabels = new Map<string, string>()
+  private _currentLabel: string | null = null
   readonly graph = new StateGraph()
 
   private readonly emitAction = (e: ActionEvent) => this.publicEmitter.emit('action', e)
@@ -80,19 +81,29 @@ export class Device {
       this.publicEmitter.emit('*', event)
       const permDialog = detectPermissionDialog(event.diffs ?? [], this.grpc, this.treeCache, event)
       if (permDialog) this.publicEmitter.emit('permission', permDialog)
+      // Capture pre-yield: concurrent async handlers can interleave after the await,
+      // so snapshot the "current" state before yielding to avoid stale reads.
+      const prevHash  = this.graph.currentHash
+      const prevLabel = this._currentLabel
       const tree = await this.treeCache.get()
-      const hash = this.detector.hash(tree)
-      const from = this.graph.currentHash
-      const isNew = this.graph.record(hash)
+      const hash  = this.detector.hash(tree)
+      // Daemon-confirmed destination (from TYPE_WINDOW_STATE_CHANGED + diff scan) wins over
+      // the client-side heuristic. Falls back to heuristic when not a screen transition.
+      const label = event.destination || this.detector.label(tree)
+      this.graph.record(hash)
       if (!this.stateLabels.has(hash)) {
-        this.stateLabels.set(hash, this.detector.label(tree))
+        this.stateLabels.set(hash, label)
       }
-      if (isNew && from !== null) {
+      this._currentLabel = label
+      // Emit navigation on label change, not on hash novelty:
+      // - scroll state changes (same label, different clickable set) are ignored
+      // - returning to a previously visited screen correctly fires an event
+      if (prevLabel !== null && label !== prevLabel) {
         this.publicEmitter.emit('navigation', {
-          from,
-          to: hash,
-          fromLabel: this.stateLabels.get(from) ?? from,
-          toLabel:   this.stateLabels.get(hash) ?? hash,
+          from:      prevHash ?? hash,
+          to:        hash,
+          fromLabel: prevLabel,
+          toLabel:   label,
         })
       }
     })

@@ -20,6 +20,9 @@ object AccessibilityStream {
     // Maximum time to wait for idle before flushing anyway (caps animation storms).
     private const val MAX_COALESCE_MS = 150L
 
+    // Resource-id patterns that identify a "screen" node (same heuristic as the TS client).
+    private val SCREEN_ID = Regex("screen|fragment|page|activity|route", RegexOption.IGNORE_CASE)
+
     fun attach(
         uiAuto: UiAutomation,
         onInvalidate: () -> List<NodeDiff>,
@@ -62,7 +65,7 @@ object AccessibilityStream {
                 // Screen transitions need immediate notification — don't wait for idle.
                 debounceJob = scope.launch {
                     val diffs = onInvalidate()
-                    dispatchEvent(diffs, emit, pkg)
+                    dispatchEvent(diffs, emit, pkg, isWindowTransition = true)
                 }
             } else {
                 // All other events: coalesce until the UI goes quiet for IDLE_MS,
@@ -87,19 +90,37 @@ object AccessibilityStream {
         diffs: List<NodeDiff>,
         emit: (UIEvent) -> Unit,
         eventPackage: String = "",
+        isWindowTransition: Boolean = false,
     ) {
         try {
-            val type = typeFromDiffs(diffs)
+            val destination = if (isWindowTransition) extractDestination(diffs) else null
+            val type = if (destination != null) UIEvent.Type.NAVIGATION else typeFromDiffs(diffs)
             val builder = UIEvent.newBuilder()
                 .setType(type)
                 .setTimestamp(System.currentTimeMillis())
                 .addAllDiffs(diffs)
             if (eventPackage.isNotEmpty()) builder.setEventPackage(eventPackage)
+            if (destination != null) builder.setDestination(destination)
             emit(builder.build())
         } catch (_: Exception) {
             // Flow channel closed — listener will be GC'd
         }
     }
+
+    /**
+     * Scans ADDED diffs for the last node whose resource_id matches the screen-identifier
+     * pattern, strips the package prefix (e.g. "com.example:id/screen_list" → "screen_list"),
+     * and returns it as the incoming navigation destination. Returns null when no match is found
+     * (non-navigation window events such as dialogs or IME appearances).
+     */
+    private fun extractDestination(diffs: List<NodeDiff>): String? =
+        diffs.filter { it.kind == NodeDiff.Kind.ADDED }
+            .mapNotNull { diff ->
+                val id = diff.node?.resourceId?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                val stripped = id.substringAfterLast(":id/").ifEmpty { id }
+                stripped.takeIf { SCREEN_ID.containsMatchIn(it) }
+            }
+            .lastOrNull()
 
     /**
      * Derives a semantic event type from the diff set rather than from the raw

@@ -191,6 +191,7 @@ message UIEvent {
     TEXT_CHANGED     = 2;
     FOCUS_CHANGED    = 3;
     FRAME_STABLE     = 4;  // no diffs + idle period elapsed — UI has settled
+    NAVIGATION       = 5;  // screen transition: TYPE_WINDOW_STATE_CHANGED + a screen-id node added
   }
   Type              type          = 1;
   string            source_id     = 2;
@@ -198,4 +199,5 @@ message UIEvent {
   int64             timestamp     = 4;
   repeated NodeDiff diffs         = 5;  // what actually changed in the tree
   string            event_package = 6;  // package of the window that changed; set on window transition events
+  string            destination   = 7;  // set on NAVIGATION events: incoming screen's resource_id (package prefix stripped)
 }

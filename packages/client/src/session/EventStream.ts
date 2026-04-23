@@ -11,12 +11,14 @@ export interface NodeDiff {
 }
 
 export interface UIEvent {
-  type: 'NODE_APPEARED' | 'NODE_DISAPPEARED' | 'TEXT_CHANGED' | 'FOCUS_CHANGED' | 'FRAME_STABLE'
+  type: 'NODE_APPEARED' | 'NODE_DISAPPEARED' | 'TEXT_CHANGED' | 'FOCUS_CHANGED' | 'FRAME_STABLE' | 'NAVIGATION'
   source_id: string
   text: string
   timestamp: string
   diffs: NodeDiff[]
   event_package?: string
+  /** Set on NAVIGATION events: the incoming screen's resource_id (package prefix already stripped). */
+  destination?: string
 }
 
 export class EventStream extends EventEmitter {

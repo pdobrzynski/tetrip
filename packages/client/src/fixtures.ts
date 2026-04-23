@@ -1,4 +1,12 @@
-import { test as base } from 'vitest'
+import {
+  test as base,
+  beforeAll,
+  beforeEach,
+  afterAll,
+  afterEach,
+  describe,
+} from 'vitest'
+import type { TestAPI } from 'vitest'
 import { writeFileSync, mkdirSync } from 'fs'
 import { join } from 'path'
 import { Device, NavigationEvent } from './Device'
@@ -148,6 +156,82 @@ type DeviceFixtures = {
   _reset: void
 }
 
+/** Hooks and factory attached to every test object returned by `makeTest()`. */
+type MoblightExtras = {
+  /** Create a new test with per-file options (scope, reset, retries, etc.). */
+  makeTest: (options?: MakeTestOptions) => MoblightTest
+  beforeAll:  typeof beforeAll
+  beforeEach: typeof beforeEach
+  afterAll:   typeof afterAll
+  afterEach:  typeof afterEach
+  describe:   typeof describe
+}
+
+/** The full test API: device fixture + vitest hooks + `makeTest` factory. */
+export type MoblightTest = TestAPI<DeviceFixtures> & MoblightExtras
+
+export type MakeTestOptions = {
+  /** Device serial to connect to. Omit to use the first detected device. */
+  serial?: string
+  /** Vitest fixture scope. 'test' (default) = one device per test. 'file' = shared. */
+  scope?: 'test' | 'file'
+  /** Moblight or legacy timeout config passed to Device.connect(). */
+  config?: MoblightConfig | { timeout?: number }
+  /**
+   * Directory (relative to cwd) where per-test trace files are written.
+   * Defaults to `'traces'`. Pass `false` to disable tracing entirely.
+   */
+  traceDir?: string | false
+  /**
+   * When to save a trace for a test.
+   * @default 'on'
+   */
+  traceMode?: TraceMode
+  /**
+   * When true, each UI event entry includes all 13 AccessibilityNode fields
+   * for every diff, plus daemon-side timestamp and sequence number.
+   * @default false
+   */
+  verbose?: boolean
+  /**
+   * When to capture screenshots.
+   * @default 'on-failure'
+   */
+  screenshots?: 'off' | 'on-failure' | 'on-action'
+  /** Called before every test (and every retry) with the connected device. */
+  reset?: (device: Device) => Promise<void>
+  /** Number of retry attempts on transient errors. @default 0 */
+  retries?: number
+  /** Override which errors trigger a retry. */
+  retryOn?: (err: unknown) => boolean
+}
+
+/**
+ * Options that can be set globally. `scope` and `reset` are intentionally
+ * excluded — they are per-file concerns that don't have a meaningful global
+ * default.
+ */
+export type GlobalTestOptions = Omit<MakeTestOptions, 'scope' | 'reset'>
+
+/** Module-level defaults merged with every `makeTest()` call. */
+let _globalDefaults: GlobalTestOptions = {}
+
+/**
+ * Set project-wide defaults for all `makeTest()` and `test.makeTest()` calls.
+ *
+ * Call this in a Vitest `setupFiles` entry before any test files are run.
+ * `scope` and `reset` are intentionally not configurable here — use
+ * `test.makeTest()` in the individual test file instead.
+ *
+ * @example
+ * // vitest.setup.ts
+ * import { configureTest } from '@moblight/client'
+ * configureTest({ retries: 2, traceMode: 'retain-on-failure' })
+ */
+export function configureTest(opts: GlobalTestOptions): void {
+  _globalDefaults = { ..._globalDefaults, ...opts }
+}
+
 /**
  * Drop-in replacement for Vitest's `test` that automatically connects a
  * `Device` before each test and disconnects it after.
@@ -173,118 +257,19 @@ type DeviceFixtures = {
  * // Full detail for debugging — every node field, server timestamp, sequence:
  * export const test = makeTest({ verbose: true })
  */
-export function makeTest(options: {
-  /** Device serial to connect to. Omit to use the first detected device. */
-  serial?: string
-  /** Vitest fixture scope. 'test' (default) = one device per test. 'file' = shared. */
-  scope?: 'test' | 'file'
-  /** Moblight or legacy timeout config passed to Device.connect(). */
-  config?: MoblightConfig | { timeout?: number }
-  /**
-   * Directory (relative to cwd) where per-test trace files are written.
-   * Defaults to `'traces'`. Pass `false` to disable tracing entirely.
-   */
-  traceDir?: string | false
-  /**
-   * When to save a trace for a test.
-   *
-   * - `'on'`                — always save (default)
-   * - `'retain-on-failure'` — only save when the test fails; useful in CI to
-   *                           avoid accumulating traces for passing tests
-   * - `'on-first-retry'`    — save when the test was retried at least once
-   *                           (requires `retries > 0`)
-   * - `'off'`               — never save (same as `traceDir: false`)
-   *
-   * @default 'on'
-   */
-  traceMode?: TraceMode
-  /**
-   * When true, each UI event entry includes all 13 AccessibilityNode fields
-   * for every diff (instead of just text + visible), plus the daemon-side
-   * timestamp and a sequence number.
-   *
-   * Useful for understanding which events fire during a flow and what the
-   * node state looks like at each step — without any extra test code.
-   *
-   * @default false
-   */
-  verbose?: boolean
-  /**
-   * When to capture screenshots.
-   *
-   * - `'off'`        — no screenshots at all
-   * - `'on-failure'` — one screenshot at test end when the test fails; zero
-   *                    overhead on passing tests (default)
-   * - `'on-action'`  — capture after every action + on failure; highest detail
-   *
-   * @default 'on-failure'
-   */
-  screenshots?: 'off' | 'on-failure' | 'on-action'
-  /**
-   * Called before every test (and before every retry) with the connected device.
-   * Use it to reset app state so each test starts from a clean slate.
-   *
-   * Runs inside the trace window, so any accessibility events fired during
-   * reset (navigation, node changes) are captured in the trace file.
-   *
-   * If reset throws, the test is marked as failed immediately with a clear
-   * "reset() failed" message — the test body is not run.
-   *
-   * @example
-   * export const test = makeTest({
-   *   scope: 'file',
-   *   reset: async (device) => {
-   *     await device.goBack()
-   *     await device.getById('screen_home').waitFor({ state: 'visible' })
-   *   },
-   * })
-   *
-   * @example
-   * // Hard reset via ADB — clears all app data between tests
-   * import { execFile } from 'child_process'
-   * export const test = makeTest({
-   *   reset: async () => {
-   *     await execFileAsync('adb', ['shell', 'pm', 'clear', 'com.example.app'])
-   *   },
-   * })
-   */
-  reset?: (device: Device) => Promise<void>
-  /**
-   * Number of retry attempts when a retryable error is thrown (default: 0).
-   * Each retry calls `reset` (if provided) before re-running the test body.
-   *
-   * Distinct from Vitest's `test.retry` — only retries on transient errors
-   * (timeouts, gRPC transport failures) and never on assertion failures.
-   *
-   * @example
-   * export const test = makeTest({ retries: 2 })
-   */
-  retries?: number
-  /**
-   * Override which errors trigger a retry. Receives the thrown value and
-   * returns true if the test should be retried.
-   * Defaults to retrying on timeouts and gRPC transport errors only.
-   *
-   * @example
-   * export const test = makeTest({
-   *   retries: 2,
-   *   retryOn: (err) => err instanceof Error && err.message.includes('flaky'),
-   * })
-   */
-  retryOn?: (err: unknown) => boolean
-} = {}) {
-  // Env vars set by `moblight run` act as project-wide defaults; explicit
-  // makeTest() options take precedence over them.
+export function makeTest(options: MakeTestOptions = {}): MoblightTest {
+  // Priority: explicit options > _globalDefaults > env vars > built-in defaults.
   const envTraceMode    = process.env.MOBLIGHT_TRACE_MODE    as TraceMode | undefined
   const envScreenshots  = process.env.MOBLIGHT_SCREENSHOTS   as 'off' | 'on-failure' | 'on-action' | undefined
   const envTraceDir     = process.env.MOBLIGHT_TRACE_DIR
 
+  const merged = { ..._globalDefaults, ...options }
   const { serial, scope = 'test', config = {},
           traceDir     = envTraceDir     ?? 'traces',
           traceMode    = envTraceMode    ?? 'on',
           verbose      = false,
           screenshots  = envScreenshots  ?? 'on-failure',
-          reset, retries = 0, retryOn } = options
+          reset, retries = 0, retryOn } = merged
 
   // Shared retry counter — updated by makeRetryBody so _trace can read it.
   const retryState = { count: 0 }
@@ -488,9 +473,28 @@ export function makeTest(options: {
     ],
   })
 
+  // ── Helpers attached to every test object ──────────────────────────────────
+  // These are exposed on the proxy so that `import { test } from '...'` is the
+  // only import users need.
+  const helpers = {
+    makeTest,
+    beforeAll,
+    beforeEach,
+    afterAll,
+    afterEach,
+    describe,
+  } as const
+
   // ── Retry wrapper ───────────────────────────────────────────────────────────
-  // No retries configured → return the extended test as-is.
-  if (!retries) return t
+  // No retries → simple proxy that only adds helpers on property access.
+  if (!retries) {
+    return new Proxy(t, {
+      get(target, prop: string) {
+        if (prop in helpers) return helpers[prop as keyof typeof helpers]
+        return Reflect.get(target, prop)
+      },
+    }) as MoblightTest
+  }
 
   const shouldRetry = retryOn ?? defaultShouldRetry
 
@@ -530,6 +534,7 @@ export function makeTest(options: {
       return Reflect.apply(target as any, thisArg, [name, makeRetryBody(fn), opts])
     },
     get(target, prop: string) {
+      if (prop in helpers) return helpers[prop as keyof typeof helpers]
       const val = Reflect.get(target, prop)
       if (typeof val !== 'function' || prop === 'extend' || prop === 'each') return val
       return new Proxy(val, {
@@ -539,7 +544,7 @@ export function makeTest(options: {
         },
       })
     },
-  }) as typeof t
+  }) as MoblightTest
 }
 
 /** Pre-built test with default settings (per-test device, first available serial). */

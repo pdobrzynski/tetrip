@@ -1,5 +1,7 @@
 export { defineConfig } from './config'
 export type { MoblightConfig } from './config'
+export { test, makeTest, configureTest } from './fixtures'
+export type { MakeTestOptions, GlobalTestOptions } from './fixtures'
 export { Device } from './Device'
 export type { Role, KeyCode, DeviceEventType } from './Device'
 export { PermissionDialog } from './session/PermissionDialog'

@@ -4,6 +4,7 @@ export type IndexEntry = {
   duration: number | undefined
   retries:  number
   savedAt:  number
+  file?:    string
 }
 
 export type TraceEntry = {

@@ -24,8 +24,7 @@ local.properties
 Thumbs.db
 
 # Test output
-test-results/
 coverage/
 screenshots/
-traces/
-visual-snapshots
+results/
+*-visual/

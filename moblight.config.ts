@@ -6,9 +6,8 @@
     //   { serial: 'emulator-5556', name: 'Pixel 6 API 33' },
     // ],
     daemon: { timeout: 20000 },
-    runner: 'vitest',
     trace: {
       mode: 'on',
       screenshots: 'on-action'
-    }
+    },
   })

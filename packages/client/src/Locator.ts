@@ -192,9 +192,11 @@ export class Locator {
     if (ql) {
       await this.assertUnique('type', stack)
       const res = await this.grpc.interact({ query: ql, type_text: text, scroll_into_view: options.scrollIntoView, wait: { timeout_ms: timeout } })
-      if (!res.success) throw actionError(`type(): ${describeQuery(this.query)} — ${res.error}`, stack)
-      this.onAction?.({ action: 'type', target: describeQuery(this.query), text, ...(options.scrollIntoView && { scrollIntoView: true }), durationMs: deviceDuration(res) })
-      return
+      if (res.success) {
+        this.onAction?.({ action: 'type', target: describeQuery(this.query), text, ...(options.scrollIntoView && { scrollIntoView: true }), durationMs: deviceDuration(res) })
+        return
+      }
+      // Daemon failed — fall through to local retry path
     }
     await this.waitForActionable(['attached', 'visible', 'enabled', 'editable'], timeout, options.scrollIntoView ?? false)
     const target = this.resolveNode()
@@ -530,7 +532,10 @@ export function findNode(
 function matches(node: AccessibilityNode, query: LocatorQuery): boolean {
   if (query.text        !== undefined && node.text !== query.text) return false
   if (query.contentDesc !== undefined && node.content_desc !== query.contentDesc) return false
-  if (query.resourceId  !== undefined && !node.resource_id.endsWith(query.resourceId)) return false
+  if (query.resourceId  !== undefined) {
+    const id = node.resource_id
+    if (id !== query.resourceId && !id.endsWith('/' + query.resourceId)) return false
+  }
   if (query.className   !== undefined && !node.class_name.toLowerCase().includes(query.className.toLowerCase())) return false
   if (query.name        !== undefined && node.text !== query.name && node.content_desc !== query.name) return false
   if (query.bounds      !== undefined) {

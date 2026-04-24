@@ -3,7 +3,6 @@ import { Command } from 'commander'
 import { connectCommand } from './commands/connect'
 import { disconnectCommand } from './commands/disconnect'
 import { runCommand } from './commands/run'
-import { exploreCommand } from './commands/explore'
 import { installDaemonCommand } from './commands/install-daemon'
 import { showTraceCommand } from './commands/show-trace'
 import { serveCommand } from './commands/serve'
@@ -19,7 +18,6 @@ program.addCommand(installDaemonCommand)
 program.addCommand(connectCommand)
 program.addCommand(disconnectCommand)
 program.addCommand(runCommand)
-program.addCommand(exploreCommand)
 program.addCommand(showTraceCommand)
 program.addCommand(serveCommand)
 

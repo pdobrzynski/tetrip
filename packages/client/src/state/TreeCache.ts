@@ -158,7 +158,7 @@ export class TreeCache {
     if (q.resourceId !== undefined) {
       const byId: AccessibilityNode[] = []
       for (const [id, nodes] of idx.byResourceId) {
-        if (id.endsWith(q.resourceId)) byId.push(...nodes)
+        if (id === q.resourceId || id.endsWith('/' + q.resourceId)) byId.push(...nodes)
       }
       pool = intersect(pool, byId)
     }

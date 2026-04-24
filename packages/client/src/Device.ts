@@ -59,6 +59,8 @@ export class Device {
   private readonly stateLabels = new Map<string, string>()
   private _currentLabel: string | null = null
   readonly graph = new StateGraph()
+  /** Absolute path of the test file that owns this device instance. Set by the fixture. */
+  testFilepath?: string
 
   private readonly emitAction = (e: ActionEvent) => this.publicEmitter.emit('action', e)
 
@@ -273,7 +275,10 @@ export class Device {
 
   /** Takes a JPEG screenshot, hiding the soft keyboard first if visible. */
   async screenshot(): Promise<Buffer> {
-    if (await this.isKeyboardVisible()) await this.grpc.hideKeyboard()
+    if (await this.isKeyboardVisible()) {
+      await this.grpc.hideKeyboard()
+      await this.idle(100, 1000)
+    }
     const result = await this.grpc.screenshot()
     return Buffer.from(result.jpeg)
   }

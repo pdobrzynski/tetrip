@@ -28,9 +28,12 @@ class LocatorAssert {
   toBeVisible(opts: AssertOptions = {}): Promise<void> {
     const stack = callerStack()
     const name  = this.negated ? 'not.toBeVisible' : 'toBeVisible'
-    const state = this.negated ? 'hidden' : 'visible'
     return this.assert(name, stack, () =>
-      this.locator.waitFor({ state, timeout: opts.timeout ?? DEFAULT_TIMEOUT })
+      this.retryNode(
+        node => this.negated ? node === undefined || !node.visible : node !== undefined && node.visible,
+        opts.timeout ?? DEFAULT_TIMEOUT,
+        name, stack,
+      )
     )
   }
 
@@ -38,9 +41,12 @@ class LocatorAssert {
   toBeHidden(opts: AssertOptions = {}): Promise<void> {
     const stack = callerStack()
     const name  = this.negated ? 'not.toBeHidden' : 'toBeHidden'
-    const state = this.negated ? 'visible' : 'hidden'
     return this.assert(name, stack, () =>
-      this.locator.waitFor({ state, timeout: opts.timeout ?? DEFAULT_TIMEOUT })
+      this.retryNode(
+        node => this.negated ? node !== undefined && node.visible : node === undefined || !node.visible,
+        opts.timeout ?? DEFAULT_TIMEOUT,
+        name, stack,
+      )
     )
   }
 
@@ -221,12 +227,19 @@ class DeviceAssert {
   constructor(private readonly device: Device) {}
 
   async toHaveView(name: string, opts: VisualMatchOptions = {}): Promise<void> {
-    const stack       = callerStack()
-    const threshold   = opts.threshold   ?? 0.1
-    const snapshotDir = opts.snapshotDir ?? process.env.MOBLIGHT_SNAPSHOT_DIR ?? 'visual-snapshots'
+    const stack     = callerStack()
+    const threshold = opts.threshold ?? 0.1
+
+    const testFile = this.device.testFilepath
+    const autoDir  = testFile
+      ? path.join(path.dirname(testFile), path.basename(testFile).replace(/\.tsx?$/, '').replace(/\./g, '-') + '-visual')
+      : 'visual-snapshots'
+    const snapshotDir = opts.snapshotDir ?? process.env.MOBLIGHT_SNAPSHOT_DIR ?? autoDir
     const refPath     = path.resolve(snapshotDir, `${name}.png`)
-    const diffDir     = path.resolve(snapshotDir, 'diff')
-    const diffPath    = path.join(diffDir, `${name}.png`)
+
+    const traceDir = process.env.MOBLIGHT_TRACE_DIR
+    const diffDir  = path.resolve(traceDir ? path.join(path.dirname(traceDir), 'visual-diffs') : 'visual-diffs')
+    const diffPath = path.join(diffDir, `${name}.png`)
 
     let jpegBuf: Buffer
     let width: number

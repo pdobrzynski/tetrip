@@ -1,17 +1,16 @@
 import { Command } from 'commander'
-import { execFile, spawn } from 'child_process'
+import { execFile } from 'child_process'
 import { promisify } from 'util'
+import * as path from 'path'
 import * as grpc from '@grpc/grpc-js'
+import { AllocationServer, POOL_SERVER_DEFAULT_PORT, DEVICE_BASE_PORT } from '@moblight/client'
+import type { MoblightConfig } from '@moblight/client'
 import { loadConfig } from '../config'
 
 const execFileAsync = promisify(execFile)
 
-/** Device-side port the daemon always listens on. */
-const DAEMON_PORT      = 7777
-/** First host-side port assigned to device[0]. device[n] gets DEVICE_BASE_PORT + n. */
-const DEVICE_BASE_PORT = 7777
-/** Default port for the AllocationServer. */
-const POOL_PORT        = 7700
+const DAEMON_PORT = 7777
+const POOL_PORT   = POOL_SERVER_DEFAULT_PORT
 
 export const runCommand = new Command('run')
   .description('Discover devices, verify daemons, and run the test suite in parallel')
@@ -47,8 +46,6 @@ export const runCommand = new Command('run')
       process.exit(1)
     }
 
-    // Assign a stable host-side port to each device:
-    //   device[0] → localhost:7777, device[1] → localhost:7778, …
     const pool = devices.map((d, i) => ({ ...d, localPort: DEVICE_BASE_PORT + i }))
 
     console.log(`\nDevices (${pool.length}):`)
@@ -61,8 +58,6 @@ export const runCommand = new Command('run')
 
     if (!opts.skipCheck) {
       console.log('\nChecking daemons...')
-      // Cap individual check timeout to 5 s even if daemon.timeout is higher —
-      // we want a quick fail, not a 15-second hang per device.
       const checkTimeout = Math.min(config.daemon?.timeout ?? 15_000, 5_000)
 
       const results = await Promise.all(
@@ -80,41 +75,78 @@ export const runCommand = new Command('run')
       console.log('All daemons ready.')
     }
 
-    // ── 3. Spawn test runner ───────────────────────────────────────────────
+    // ── 3. Start pool server ───────────────────────────────────────────────
 
-    const workerCount  = opts.workers ? parseInt(opts.workers, 10) : pool.length
+    const workerCount = opts.workers ? parseInt(opts.workers, 10) : pool.length
+    const poolPort    = parseInt(process.env.MOBLIGHT_POOL_PORT ?? String(POOL_PORT), 10)
+    const poolDevices = pool.map(d => ({ serial: d.serial, port: d.localPort, name: d.name }))
+
+    const server = new AllocationServer()
+    await server.start(poolDevices, poolPort)
+    process.env.MOBLIGHT_POOL_PORT = String(poolPort)
+
+    const names = poolDevices.map(d => `${d.serial}:${d.port}${d.name ? ` (${d.name})` : ''}`).join(', ')
+    console.log(`[moblight] pool ready — ${poolDevices.length} device(s): ${names}`)
+
+    // Propagate trace config to workers
+    const outDir = config.outputDir ?? './results'
+    if (config.trace?.mode)        process.env.MOBLIGHT_TRACE_MODE  = config.trace.mode
+    if (config.trace?.screenshots) process.env.MOBLIGHT_SCREENSHOTS = config.trace.screenshots
+    process.env.MOBLIGHT_TRACE_DIR = config.trace?.outputDir ?? path.join(outDir, 'traces')
+
+    // ── 4. Run tests ───────────────────────────────────────────────────────
+
     const testPatterns = patterns.length > 0 ? patterns : (config.testMatch ?? [])
-    const runner       = config.runner ?? 'vitest'
-    const args         = ['run', ...testPatterns]
 
-    console.log(`\nStarting ${runner} — ${workerCount} worker(s)\n`)
+    console.log(`\nStarting moblight — ${workerCount} worker(s)\n`)
 
-    const child = spawn('npx', [runner, ...args], {
-      stdio: 'inherit',
-      // shell is required on Windows for npx to resolve correctly.
-      shell: process.platform === 'win32',
-      env: {
-        ...process.env,
-        // MOBLIGHT_WORKERS is read by vitest.config.ts to set maxWorkers before
-        // any worker spawns. It must be set here, not in globalSetup, because
-        // globalSetup runs after Vitest has already determined the worker count.
-        MOBLIGHT_WORKERS:   String(workerCount),
-        // Pool server port: honoured by vitest.setup.ts and PoolClient in workers.
-        MOBLIGHT_POOL_PORT: String(process.env.MOBLIGHT_POOL_PORT ?? POOL_PORT),
-        // Trace config — propagated to every worker so makeTest() picks up
-        // project-wide defaults without requiring per-file options.
-        ...(config.trace?.mode        && { MOBLIGHT_TRACE_MODE:   config.trace.mode }),
-        ...(config.trace?.screenshots && { MOBLIGHT_SCREENSHOTS:  config.trace.screenshots }),
-        ...(config.trace?.outputDir   && { MOBLIGHT_TRACE_DIR:    config.trace.outputDir }),
-      },
-    })
+    try {
+      const { startVitest } = await import('vitest/node')
+      const vitest = await startVitest(
+        'test',
+        testPatterns,
+        {
+          globals:    true,
+          maxWorkers: workerCount,
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          reporters:  buildReporters(config) as any,
+          outputFile: buildOutputFile(config),
+        },
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        { configFile: false } as any
+      )
 
-    child.on('error', err => {
-      console.error(`Failed to start test runner: ${err.message}`)
+      const failed = vitest.state.getFailedFilepaths().length > 0
+      await vitest.close()
+      await server.stop()
+      process.exit(failed ? 1 : 0)
+    } catch (err) {
+      await server.stop()
+      console.error('Test runner error:', (err as Error).message)
       process.exit(1)
-    })
-    child.on('exit', code => process.exit(code ?? 0))
+    }
   })
+
+// ── MoblightConfig → Vitest options ───────────────────────────────────────────
+
+function buildReporters(config: MoblightConfig): string[] {
+  const extras = Array.isArray(config.reporter)
+    ? config.reporter
+    : config.reporter ? [config.reporter] : []
+  return ['default', ...extras]
+}
+
+function buildOutputFile(config: MoblightConfig): Record<string, string> | undefined {
+  const reporters = Array.isArray(config.reporter)
+    ? config.reporter
+    : config.reporter ? [config.reporter] : []
+  const outDir = config.outputDir ?? './results'
+  const files: Record<string, string> = {}
+  if (reporters.includes('json'))  files.json  = path.join(outDir, 'results.json')
+  if (reporters.includes('junit')) files.junit = path.join(outDir, 'results.xml')
+  if (reporters.includes('html'))  files.html  = path.join(outDir, 'index.html')
+  return Object.keys(files).length > 0 ? files : undefined
+}
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -131,13 +163,8 @@ async function detectDevices(): Promise<Array<{ serial: string }>> {
   }
 }
 
-/**
- * Opens an ADB port forward for this device, probes the gRPC channel, and
- * leaves the forward in place — vitest.setup.ts will reuse it immediately.
- */
 async function checkDaemon(serial: string, localPort: number, timeoutMs: number): Promise<boolean> {
   try {
-    // Always forward to 7777 device-side — that is where the daemon listens.
     await execFileAsync('adb', ['-s', serial, 'forward', `tcp:${localPort}`, `tcp:${DAEMON_PORT}`])
     return await probeGrpc(`localhost:${localPort}`, timeoutMs)
   } catch {
@@ -145,12 +172,6 @@ async function checkDaemon(serial: string, localPort: number, timeoutMs: number)
   }
 }
 
-/**
- * Non-throwing gRPC channel probe. Returns true once the channel reaches READY
- * or false if the deadline passes first.
- * Mirrors the retry loop in connect.ts so transient state changes (e.g.
- * CONNECTING → TRANSIENT_FAILURE) don't cause a premature false.
- */
 function probeGrpc(address: string, timeoutMs: number): Promise<boolean> {
   return new Promise(resolve => {
     const channel  = new grpc.Channel(address, grpc.credentials.createInsecure(), {})
@@ -166,9 +187,9 @@ function probeGrpc(address: string, timeoutMs: number): Promise<boolean> {
       channel.watchConnectivityState(state, deadline, err => {
         if (err) {
           channel.close()
-          resolve(false)  // deadline expired
+          resolve(false)
         } else {
-          check()  // state changed but not yet READY — try again
+          check()
         }
       })
     }

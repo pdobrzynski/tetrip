@@ -23,6 +23,7 @@ type IndexEntry = {
   duration: number | undefined
   retries:  number
   savedAt:  number
+  file?:    string
 }
 
 // ── Default retry predicate ───────────────────────────────────────────────────
@@ -265,7 +266,7 @@ export function makeTest(options: MakeTestOptions = {}): MoblightTest {
 
   const merged = { ..._globalDefaults, ...options }
   const { serial, scope = 'test', config = {},
-          traceDir     = envTraceDir     ?? 'traces',
+          traceDir     = envTraceDir     ?? 'results/traces',
           traceMode    = envTraceMode    ?? 'on',
           verbose      = false,
           screenshots  = envScreenshots  ?? 'on-failure',
@@ -303,6 +304,7 @@ export function makeTest(options: MakeTestOptions = {}): MoblightTest {
     // Runs automatically for every test — no need to declare it as a parameter.
     _trace: [
       async ({ device, task }, use) => {
+        device.testFilepath = task.file?.filepath
         if (!traceDir || traceMode === 'off') { await use(); return }
 
         const entries: TraceEntry[] = []
@@ -449,7 +451,7 @@ export function makeTest(options: MakeTestOptions = {}): MoblightTest {
 
         mkdirSync(traceDir, { recursive: true })
         zip.writeZip(join(traceDir, `${safeName}.zip`))
-        updateTraceIndex(traceDir, { name: task.name, status: testState, duration: task.result?.duration, retries: retryState.count, savedAt: Date.now() })
+        updateTraceIndex(traceDir, { name: task.name, file: task.file?.filepath, status: testState, duration: task.result?.duration, retries: retryState.count, savedAt: Date.now() })
       },
       { auto: true },
     ],
@@ -462,9 +464,9 @@ export function makeTest(options: MakeTestOptions = {}): MoblightTest {
           try {
             await reset(device)
           } catch (err) {
-            throw new Error(
-              `reset() failed before test — ${(err as Error).message ?? err}`
-            )
+            const msg = `reset() failed before test — ${(err as Error).message ?? err}`
+            if (err instanceof Error) { err.message = msg; throw err }
+            throw new Error(msg)
           }
         }
         await use()
@@ -549,3 +551,4 @@ export function makeTest(options: MakeTestOptions = {}): MoblightTest {
 
 /** Pre-built test with default settings (per-test device, first available serial). */
 export const test = makeTest()
+export { expect } from './expect'

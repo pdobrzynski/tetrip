@@ -8,15 +8,45 @@ type Props = {
   error:    string | null
 }
 
+function fileLabel(file: string): string {
+  const base = file.split(/[/\\]/).pop() ?? file
+  return base.replace(/\.tsx?$/, '')
+}
+
 export default function TraceSidebar({ traces, selected, onSelect, error }: Props) {
-  const [query, setQuery] = useState('')
+  const [query,     setQuery]     = useState('')
+  const [showPass,  setShowPass]  = useState(true)
+  const [showFail,  setShowFail]  = useState(true)
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
 
-  const failed  = traces.filter(t => t.status === 'fail').length
-  const passed  = traces.filter(t => t.status === 'pass').length
+  const failed = traces.filter(t => t.status === 'fail').length
+  const passed = traces.filter(t => t.status === 'pass').length
 
-  const visible = query.trim()
-    ? traces.filter(t => t.name.toLowerCase().includes(query.toLowerCase()))
-    : traces
+  const visible = traces.filter(t => {
+    if (!showPass && t.status !== 'fail') return false
+    if (!showFail && t.status === 'fail') return false
+    if (query.trim() && !t.name.toLowerCase().includes(query.toLowerCase())) return false
+    return true
+  })
+
+  const hasFileInfo = visible.some(t => t.file)
+
+  const groups = new Map<string, IndexEntry[]>()
+  if (hasFileInfo) {
+    for (const t of visible) {
+      const key = t.file ?? '__unknown__'
+      if (!groups.has(key)) groups.set(key, [])
+      groups.get(key)!.push(t)
+    }
+  }
+
+  const toggleCollapse = (key: string) =>
+    setCollapsed(prev => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
 
   return (
     <aside style={{
@@ -53,6 +83,11 @@ export default function TraceSidebar({ traces, selected, onSelect, error }: Prop
           onFocus={e => (e.currentTarget.style.borderColor = 'var(--color-accent)')}
           onBlur={e  => (e.currentTarget.style.borderColor = 'var(--color-border)')}
         />
+        {/* Pass/Fail filters */}
+        <div style={{ display: 'flex', gap: 14, marginTop: 8 }}>
+          <FilterCheck label="Pass" color="var(--color-pass)" checked={showPass} onChange={setShowPass} />
+          <FilterCheck label="Fail" color="var(--color-fail)" checked={showFail} onChange={setShowFail} />
+        </div>
       </div>
 
       {/* Trace list */}
@@ -67,21 +102,78 @@ export default function TraceSidebar({ traces, selected, onSelect, error }: Prop
             No traces found
           </div>
         )}
-        {visible.length === 0 && query && (
+        {visible.length === 0 && (query.trim() || !showPass || !showFail) && (
           <div style={{ padding: '16px', color: 'var(--color-muted)', fontSize: 12 }}>
             No matches
           </div>
         )}
-        {visible.map(t => (
-          <TraceItem
-            key={t.name}
-            entry={t}
-            active={t.name === selected}
-            onClick={() => onSelect(t.name)}
-          />
-        ))}
+        {hasFileInfo
+          ? [...groups.entries()].map(([file, items]) => {
+              const label     = file === '__unknown__' ? 'Unknown' : fileLabel(file)
+              const isCollapsed = collapsed.has(file)
+              return (
+                <div key={file}>
+                  <button
+                    onClick={() => toggleCollapse(file)}
+                    style={{
+                      width: '100%', textAlign: 'left', padding: '5px 10px 5px 12px',
+                      background: 'transparent', border: 'none', borderTop: '1px solid var(--color-border)',
+                      cursor: 'pointer', color: 'var(--color-muted)',
+                      display: 'flex', alignItems: 'center', gap: 5,
+                      fontSize: 10, fontWeight: 600, letterSpacing: '.04em', textTransform: 'uppercase',
+                    }}
+                    onMouseEnter={e => ((e.currentTarget as HTMLElement).style.color = 'var(--color-text)')}
+                    onMouseLeave={e => ((e.currentTarget as HTMLElement).style.color = 'var(--color-muted)')}
+                  >
+                    <svg
+                      width="8" height="8" viewBox="0 0 8 8" fill="currentColor"
+                      style={{ flexShrink: 0, transform: isCollapsed ? 'rotate(-90deg)' : 'none', transition: 'transform .15s' }}
+                    >
+                      <path d="M0 2l4 4 4-4z"/>
+                    </svg>
+                    <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {label}
+                    </span>
+                    <span style={{ flexShrink: 0, opacity: 0.5 }}>{items.length}</span>
+                  </button>
+                  {!isCollapsed && items.map(t => (
+                    <TraceItem
+                      key={t.name}
+                      entry={t}
+                      active={t.name === selected}
+                      onClick={() => onSelect(t.name)}
+                    />
+                  ))}
+                </div>
+              )
+            })
+          : visible.map(t => (
+              <TraceItem
+                key={t.name}
+                entry={t}
+                active={t.name === selected}
+                onClick={() => onSelect(t.name)}
+              />
+            ))
+        }
       </div>
     </aside>
+  )
+}
+
+function FilterCheck({ label, color, checked, onChange }: {
+  label: string; color: string; checked: boolean; onChange: (v: boolean) => void
+}) {
+  return (
+    <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, cursor: 'pointer', userSelect: 'none' }}>
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={e => onChange(e.target.checked)}
+        style={{ accentColor: color, cursor: 'pointer', margin: 0 }}
+      />
+      <span style={{ color }}>{label}</span>
+    </label>
   )
 }
 

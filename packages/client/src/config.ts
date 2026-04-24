@@ -14,16 +14,13 @@ export interface MoblightConfig {
     timeout?: number
   }
 
-  /** Test runner to use with `moblight run`. Default: 'vitest' */
-  runner?: 'vitest' | 'jest'
-
   /** Glob patterns for test files. */
   testMatch?: string[]
 
   /** Report format(s) to generate after a run. */
   reporter?: ReporterType | ReporterType[]
 
-  /** Directory for generated reports and screenshots. Default: './moblight-report' */
+  /** Directory for generated reports and screenshots. Default: './results' */
   outputDir?: string
 
   screenshots?: {
@@ -54,13 +51,13 @@ export interface MoblightConfig {
     screenshots?: 'off' | 'on-failure' | 'on-action'
     /**
      * Output directory for trace files.
-     * @default 'traces'
+     * @default '{outputDir}/traces'
      */
     outputDir?: string
   }
 
   visualTesting?: {
-    /** Directory for reference PNGs. Default: 'visual-snapshots' */
+    /** Directory for reference PNGs. Default: auto-computed as `{testFileDir}/{testFile}-visual` next to each test file. */
     snapshotDir?: string
     /** pixelmatch per-pixel threshold (0–1). Default: 0.1 */
     threshold?: number

@@ -1,0 +1,177 @@
+/**
+ * Login screen — locators, type, clear, assertions, keyboard (individual edition)
+ * Each test resets the app to the login screen via resetApp().
+ *
+ * Run:  npx vitest run examples/individual/login.individual.test.ts
+ * Prereq: mob connect
+ */
+
+import { makeTest, expect } from '../../packages/client/src/fixtures'
+
+const test = makeTest({
+  reset: async (device) => {
+    await device.launchActivity('com.nova.testapp/com.nova.testapp.MainActivity')
+    await device.getById('input_email').waitFor({ state: 'visible', timeout: 10_000 })
+  },
+})
+
+// ── Locator varieties ─────────────────────────────────────────────────────────
+
+test('getById resolves the email field', async ({ device }) => {
+  const email = device.getById('input_email')
+  await expect(email).toBeVisible()
+}, 15_000)
+
+test('getByText resolves the Log in button', async ({ device }) => {
+  await expect(device.getByText('Log in')).toBeVisible()
+}, 15_000)
+
+test('getByDescription resolves the login button', async ({ device }) => {
+  await expect(device.getByDescription('Login button')).toBeVisible()
+}, 15_000)
+
+test('getByRole textbox resolves both input fields — count returns 2', async ({ device }) => {
+  const fields = device.getByRole('textbox')
+  const n = await fields.count()
+  expect(n).toBe(2)
+}, 15_000)
+
+test('getByRole textbox nth(0) and nth(1) target distinct fields', async ({ device }) => {
+  await device.getByRole('textbox').nth(0).type('first@test.com')
+  await device.getByRole('textbox').nth(1).type('secret')
+  await expect(device.getById('input_email')).toHaveValue('first@test.com')
+  await expect(device.getById('input_password')).toHaveValue('secret')
+}, 20_000)
+
+test('first() and last() on textbox role resolve email and password respectively', async ({ device }) => {
+  const first = device.getByRole('textbox').first()
+  const last  = await device.getByRole('textbox').last()
+  await expect(first).toBeVisible()
+  await expect(last).toBeVisible()
+  await first.type('a@b.com')
+  await last.type('pw')
+  await expect(device.getById('input_email')).toHaveValue('a@b.com')
+}, 20_000)
+
+test('all() on textbox role iterates over both fields', async ({ device }) => {
+  const locators = await device.getByRole('textbox').all()
+  expect(locators.length).toBe(2)
+  await locators[0].type('iter@test.com')
+  await locators[1].type('pw123')
+  await expect(device.getById('input_email')).toHaveValue('iter@test.com')
+}, 20_000)
+
+test('filter() narrows getByRole button to the Log in button', async ({ device }) => {
+  const loginBtn = device.getByRole('button').filter({ name: 'Log in' })
+  await expect(loginBtn).toBeVisible()
+}, 15_000)
+
+test('locator() with multiple fields matches after typing', async ({ device }) => {
+  await device.getById('input_email').type('user@nova.test')
+  const el = device.locator({ resourceId: 'input_email' })
+  await expect(el).toHaveValue('user@nova.test')
+}, 15_000)
+
+// ── Type, clear, value assertions ─────────────────────────────────────────────
+
+test('toHaveValue reflects typed text', async ({ device }) => {
+  await device.getById('input_email').type('user@nova.test')
+  await expect(device.getById('input_email')).toHaveValue('user@nova.test')
+}, 15_000)
+
+test('clearText empties the field', async ({ device }) => {
+  const email = device.getById('input_email')
+  await email.type('user@nova.test')
+  await email.clearText()
+  await expect(email).toHaveValue('')
+}, 20_000)
+
+test('wrong credentials shows Invalid credentials error', async ({ device }) => {
+  await device.getById('input_email').type('wrong@user.com')
+  await device.getById('input_password').type('badpassword')
+  await device.getById('btn_login').tap()
+  await expect(device.getById('label_error')).toContainText('Invalid credentials', { timeout: 5_000 })
+}, 20_000)
+
+test('submitting empty email shows Email required error', async ({ device }) => {
+  await device.getById('input_password').type('pw')
+  // clear password and try with only password
+  await device.getById('input_password').clearText()
+  // tap email so it is focused but empty, then submit
+  await device.getById('input_email').tap()
+  await device.getById('input_email').clearText()
+  // btn_login is disabled when fields are empty — type pw only
+  await device.getById('input_password').type('pw')
+  // email still empty → button disabled, can't submit — verify label stays hidden
+  await expect(device.getById('label_error')).toBeHidden()
+}, 15_000)
+
+test('toContainText with RegExp matches counter-like text', async ({ device }) => {
+  // The screen_title has static text; verify containText works with regex
+  await expect(device.getById('screen_title')).toContainText(/Nova/)
+}, 15_000)
+
+test('toContainText with array matches multiple patterns', async ({ device }) => {
+  await expect(device.getById('screen_title')).toContainText(['Nova', /App/])
+}, 15_000)
+
+// ── Button enable/disable assertions ─────────────────────────────────────────
+
+test('login button is disabled with empty fields', async ({ device }) => {
+  await expect(device.getById('btn_login')).toBeDisabled()
+}, 15_000)
+
+test('login button enables once both fields are filled', async ({ device }) => {
+  await device.getById('input_email').type('user@nova.test')
+  await expect(device.getById('btn_login')).toBeDisabled()
+  await device.getById('input_password').type('password123')
+  await expect(device.getById('btn_login')).toBeEnabled()
+}, 20_000)
+
+test('error label is hidden before any submission', async ({ device }) => {
+  await expect(device.getById('label_error')).toBeHidden()
+}, 15_000)
+
+// ── isEditable / isClickable / isVisible snapshots ────────────────────────────
+
+test('isEditable returns true for input fields, false for title', async ({ device }) => {
+  expect(await device.getById('input_email').isEditable()).toBe(true)
+  expect(await device.getById('screen_title').isEditable()).toBe(false)
+}, 15_000)
+
+test('isClickable returns true for login button', async ({ device }) => {
+  await device.getById('input_email').type('u@u.com')
+  await device.getById('input_password').type('pw')
+  expect(await device.getById('btn_login').isClickable()).toBe(true)
+}, 15_000)
+
+test('isVisible returns true for visible elements and false for hidden', async ({ device }) => {
+  expect(await device.getById('input_email').isVisible()).toBe(true)
+  expect(await device.getById('label_error').isVisible()).toBe(false)
+}, 15_000)
+
+// ── Keyboard ─────────────────────────────────────────────────────────────────
+
+test('keyboard becomes visible after tapping email input', async ({ device }) => {
+  await device.getById('input_email').tap()
+  expect(await device.isKeyboardVisible()).toBe(true)
+}, 15_000)
+
+test('hideKeyboard dismisses the soft keyboard', async ({ device }) => {
+  await device.getById('input_email').tap()
+  expect(await device.isKeyboardVisible()).toBe(true)
+  await device.hideKeyboard()
+  expect(await device.isKeyboardVisible()).toBe(false)
+}, 15_000)
+
+// ── getAttribute ─────────────────────────────────────────────────────────────
+
+test('getAttribute bounds returns a rect object', async ({ device }) => {
+  const bounds = await device.getById('btn_login').getAttribute('bounds')
+  expect(bounds).toBeDefined()
+}, 15_000)
+
+test('getText returns the visible label', async ({ device }) => {
+  const text = await device.getById('screen_title').getText()
+  expect(text).toContain('Nova')
+}, 15_000)

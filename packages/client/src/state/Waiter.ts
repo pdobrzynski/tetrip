@@ -3,7 +3,10 @@ import { AccessibilityTree } from './StateDetector'
 import { TreeCache } from './TreeCache'
 
 export class Waiter {
-  constructor(private stream: EventStream, private treeCache: TreeCache) {}
+  constructor(
+    private stream: EventStream,
+    private treeCache: TreeCache
+  ) {}
 
   async waitUntil(
     predicate: (tree: AccessibilityTree) => boolean,
@@ -20,13 +23,12 @@ export class Waiter {
         clearTimeout(timer)
         clearInterval(poll)
         this.stream.off('event', onEvent)
-        err ? reject(err) : resolve()
+        if (err) reject(err)
+        else resolve()
       }
 
       const timer = setTimeout(() => {
-        const message = label
-          ? `Timed out after ${timeout}ms\n\n  ${label}`
-          : `Timed out after ${timeout}ms`
+        const message = label ? `Timed out after ${timeout}ms\n\n  ${label}` : `Timed out after ${timeout}ms`
         const err = new Error(message)
         if (stack) err.stack = `${message}\n${stack}`
         finish(err)
@@ -67,8 +69,12 @@ export class Waiter {
    * Used by waitForActionable to avoid sleeping a fixed interval.
    */
   nextChange(fallbackMs: number): Promise<void> {
-    return new Promise(resolve => {
-      const done = () => { clearTimeout(t); this.stream.off('event', done); resolve() }
+    return new Promise((resolve) => {
+      const done = () => {
+        clearTimeout(t)
+        this.stream.off('event', done)
+        resolve()
+      }
       const t = setTimeout(done, fallbackMs)
       this.stream.once('event', done)
     })

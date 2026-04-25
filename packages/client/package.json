@@ -24,7 +24,8 @@
   ],
   "scripts": {
     "build": "tsc",
-    "dev": "tsc --watch"
+    "dev": "tsc --watch",
+    "test:unit": "vitest run"
   },
   "dependencies": {
     "@grpc/grpc-js": "^1.10.0",

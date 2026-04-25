@@ -7,20 +7,20 @@ import { loadConfig } from '../config'
 const execFileAsync = promisify(execFile)
 
 /** Device-side port the daemon always listens on. */
-const DAEMON_PORT      = 7777
+const DAEMON_PORT = 7777
 /** First host-side port used for the readiness check. device[n] → BASE + n. */
 const DEVICE_BASE_PORT = 7777
 
 export const connectCommand = new Command('connect')
   .description(
     'Start the moblight daemon on connected devices.\n' +
-    'With no --serial flag, connects ALL devices (from config or adb auto-detect) in parallel.'
+      'With no --serial flag, connects ALL devices (from config or adb auto-detect) in parallel.'
   )
   .option('-s, --serial <serial>', 'Target a specific device by serial')
   .option('--timeout <ms>', 'How long to wait per daemon to be ready (ms)', '15000')
   .action(async (opts: { serial?: string; timeout: string }) => {
     const timeout = parseInt(opts.timeout, 10)
-    const config  = await loadConfig()
+    const config = await loadConfig()
 
     // ── Resolve device list ────────────────────────────────────────────────
 
@@ -51,12 +51,13 @@ export const connectCommand = new Command('connect')
 
     let anyFailed = false
     for (let i = 0; i < devices.length; i++) {
-      const r   = results[i]
-      const tag = devices[i].name ? ` (${devices[i].name})` : ''
+      const r = results[i]!
+      const dev = devices[i]!
+      const tag = dev.name ? ` (${dev.name})` : ''
       if (r.status === 'fulfilled') {
-        console.log(`  ✓  ${devices[i].serial}${tag}`)
+        console.log(`  ✓  ${dev.serial}${tag}`)
       } else {
-        console.error(`  ✗  ${devices[i].serial}${tag} — ${(r as PromiseRejectedResult).reason.message}`)
+        console.error(`  ✗  ${dev.serial}${tag} — ${(r as PromiseRejectedResult).reason.message}`)
         anyFailed = true
       }
     }
@@ -73,8 +74,8 @@ async function detectDevices(): Promise<Array<{ serial: string }>> {
     return stdout
       .split('\n')
       .slice(1)
-      .filter(l => l.includes('\tdevice'))
-      .map(l => ({ serial: l.split('\t')[0].trim() }))
+      .filter((l) => l.includes('\tdevice'))
+      .map((l) => ({ serial: l.split('\t')[0]!.trim() }))
   } catch {
     return []
   }
@@ -95,11 +96,11 @@ async function connectDevice(serial: string, localPort: number, timeoutMs: numbe
 
   // Start daemon detached — -w keeps the adb connection alive, which is
   // required for the instrumentation to keep running on the device.
-  const child = spawn('adb', [
-    ...serialArgs,
-    'shell', 'am', 'instrument', '-w',
-    'com.moblight.daemon/.DaemonInstrumentation',
-  ], { detached: true, stdio: 'ignore' })
+  const child = spawn(
+    'adb',
+    [...serialArgs, 'shell', 'am', 'instrument', '-w', 'com.moblight.daemon/.DaemonInstrumentation'],
+    { detached: true, stdio: 'ignore' }
+  )
   child.unref()
 
   // Block until the daemon accepts gRPC or the timeout elapses.
@@ -108,7 +109,7 @@ async function connectDevice(serial: string, localPort: number, timeoutMs: numbe
 
 function waitForGrpc(address: string, timeoutMs: number): Promise<void> {
   return new Promise((resolve, reject) => {
-    const channel  = new grpc.Channel(address, grpc.credentials.createInsecure(), {})
+    const channel = new grpc.Channel(address, grpc.credentials.createInsecure(), {})
     const deadline = new Date(Date.now() + timeoutMs)
 
     function check() {
@@ -118,7 +119,7 @@ function waitForGrpc(address: string, timeoutMs: number): Promise<void> {
         resolve()
         return
       }
-      channel.watchConnectivityState(state, deadline, err => {
+      channel.watchConnectivityState(state, deadline, (err) => {
         if (err) {
           channel.close()
           reject(new Error(`Daemon on ${address} did not start within ${timeoutMs}ms — is the APK installed?`))

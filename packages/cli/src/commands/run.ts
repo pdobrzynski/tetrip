@@ -10,7 +10,7 @@ import { loadConfig } from '../config'
 const execFileAsync = promisify(execFile)
 
 const DAEMON_PORT = 7777
-const POOL_PORT   = POOL_SERVER_DEFAULT_PORT
+const POOL_PORT = POOL_SERVER_DEFAULT_PORT
 
 export const runCommand = new Command('run')
   .description('Discover devices, verify daemons, and run the test suite in parallel')
@@ -18,133 +18,132 @@ export const runCommand = new Command('run')
   .option('-s, --serial <serials>', 'Comma-separated device serials (overrides config and auto-detect)')
   .option('-w, --workers <n>', 'Parallel workers (default: one per device)')
   .option('--skip-check', 'Skip daemon reachability check')
-  .action(async (patterns: string[], opts: {
-    serial?: string
-    workers?: string
-    skipCheck?: boolean
-  }) => {
-    const config = await loadConfig()
+  .action(
+    async (
+      patterns: string[],
+      opts: {
+        serial?: string
+        workers?: string
+        skipCheck?: boolean
+      }
+    ) => {
+      const config = await loadConfig()
 
-    // ── 1. Resolve device list ─────────────────────────────────────────────
+      // ── 1. Resolve device list ─────────────────────────────────────────────
 
-    let devices: Array<{ serial: string; name?: string }>
+      let devices: Array<{ serial: string; name?: string }>
 
-    if (opts.serial) {
-      devices = opts.serial.split(',').map(s => ({ serial: s.trim() })).filter(d => d.serial)
-    } else if (config.devices?.length) {
-      devices = config.devices
-    } else {
-      process.stdout.write('No devices configured — detecting via adb...\n')
-      devices = await detectDevices()
-    }
+      if (opts.serial) {
+        devices = opts.serial
+          .split(',')
+          .map((s) => ({ serial: s.trim() }))
+          .filter((d) => d.serial)
+      } else if (config.devices?.length) {
+        devices = config.devices
+      } else {
+        process.stdout.write('No devices configured — detecting via adb...\n')
+        devices = await detectDevices()
+      }
 
-    if (devices.length === 0) {
-      console.error(
-        'No devices found.\n' +
-        'Connect a device via USB or list devices in moblight.config.ts'
-      )
-      process.exit(1)
-    }
-
-    const pool = devices.map((d, i) => ({ ...d, localPort: DEVICE_BASE_PORT + i }))
-
-    console.log(`\nDevices (${pool.length}):`)
-    for (const d of pool) {
-      const tag = d.name ? ` (${d.name})` : ''
-      console.log(`  ${d.serial}${tag}  →  localhost:${d.localPort}`)
-    }
-
-    // ── 2. Verify daemons ──────────────────────────────────────────────────
-
-    if (!opts.skipCheck) {
-      console.log('\nChecking daemons...')
-      const checkTimeout = Math.min(config.daemon?.timeout ?? 15_000, 5_000)
-
-      const results = await Promise.all(
-        pool.map(d => checkDaemon(d.serial, d.localPort, checkTimeout))
-      )
-
-      const failed = pool.filter((_, i) => !results[i])
-      if (failed.length > 0) {
-        console.error('\nDaemon not reachable on:')
-        for (const d of failed) {
-          console.error(`  ${d.serial}  —  run: moblight connect -s ${d.serial}`)
-        }
+      if (devices.length === 0) {
+        console.error('No devices found.\n' + 'Connect a device via USB or list devices in moblight.config.ts')
         process.exit(1)
       }
-      console.log('All daemons ready.')
-    }
 
-    // ── 3. Start pool server ───────────────────────────────────────────────
+      const pool = devices.map((d, i) => ({ ...d, localPort: DEVICE_BASE_PORT + i }))
 
-    const workerCount = opts.workers ? parseInt(opts.workers, 10) : pool.length
-    const poolPort    = parseInt(process.env.MOBLIGHT_POOL_PORT ?? String(POOL_PORT), 10)
-    const poolDevices = pool.map(d => ({ serial: d.serial, port: d.localPort, name: d.name }))
+      console.log(`\nDevices (${pool.length}):`)
+      for (const d of pool) {
+        const tag = d.name ? ` (${d.name})` : ''
+        console.log(`  ${d.serial}${tag}  →  localhost:${d.localPort}`)
+      }
 
-    const server = new AllocationServer()
-    await server.start(poolDevices, poolPort)
-    process.env.MOBLIGHT_POOL_PORT = String(poolPort)
+      // ── 2. Verify daemons ──────────────────────────────────────────────────
 
-    const names = poolDevices.map(d => `${d.serial}:${d.port}${d.name ? ` (${d.name})` : ''}`).join(', ')
-    console.log(`[moblight] pool ready — ${poolDevices.length} device(s): ${names}`)
+      if (!opts.skipCheck) {
+        console.log('\nChecking daemons...')
+        const checkTimeout = Math.min(config.daemon?.timeout ?? 15_000, 5_000)
 
-    // Propagate trace config to workers
-    const outDir = config.outputDir ?? './results'
-    if (config.trace?.mode)        process.env.MOBLIGHT_TRACE_MODE  = config.trace.mode
-    if (config.trace?.screenshots) process.env.MOBLIGHT_SCREENSHOTS = config.trace.screenshots
-    process.env.MOBLIGHT_TRACE_DIR = config.trace?.outputDir ?? path.join(outDir, 'traces')
+        const results = await Promise.all(pool.map((d) => checkDaemon(d.serial, d.localPort, checkTimeout)))
 
-    // ── 4. Run tests ───────────────────────────────────────────────────────
+        const failed = pool.filter((_, i) => !results[i])
+        if (failed.length > 0) {
+          console.error('\nDaemon not reachable on:')
+          for (const d of failed) {
+            console.error(`  ${d.serial}  —  run: moblight connect -s ${d.serial}`)
+          }
+          process.exit(1)
+        }
+        console.log('All daemons ready.')
+      }
 
-    const testPatterns = patterns.length > 0 ? patterns : (config.testMatch ?? [])
+      // ── 3. Start pool server ───────────────────────────────────────────────
 
-    console.log(`\nStarting moblight — ${workerCount} worker(s)\n`)
+      const workerCount = opts.workers ? parseInt(opts.workers, 10) : pool.length
+      const poolPort = parseInt(process.env.MOBLIGHT_POOL_PORT ?? String(POOL_PORT), 10)
+      const poolDevices = pool.map((d) => ({ serial: d.serial, port: d.localPort, name: d.name }))
 
-    try {
-      const { startVitest } = await import('vitest/node')
-      const vitest = await startVitest(
-        'test',
-        testPatterns,
-        {
-          globals:    true,
-          maxWorkers: workerCount,
+      const server = new AllocationServer()
+      await server.start(poolDevices, poolPort)
+      process.env.MOBLIGHT_POOL_PORT = String(poolPort)
+
+      const names = poolDevices.map((d) => `${d.serial}:${d.port}${d.name ? ` (${d.name})` : ''}`).join(', ')
+      console.log(`[moblight] pool ready — ${poolDevices.length} device(s): ${names}`)
+
+      // Propagate trace config to workers
+      const outDir = config.outputDir ?? './results'
+      if (config.trace?.mode) process.env.MOBLIGHT_TRACE_MODE = config.trace.mode
+      if (config.trace?.screenshots) process.env.MOBLIGHT_SCREENSHOTS = config.trace.screenshots
+      process.env.MOBLIGHT_TRACE_DIR = config.trace?.outputDir ?? path.join(outDir, 'traces')
+
+      // ── 4. Run tests ───────────────────────────────────────────────────────
+
+      const testPatterns = patterns.length > 0 ? patterns : (config.testMatch ?? [])
+
+      console.log(`\nStarting moblight — ${workerCount} worker(s)\n`)
+
+      try {
+        const { startVitest } = await import('vitest/node')
+        const vitest = await startVitest(
+          'test',
+          testPatterns,
+          {
+            globals: true,
+            maxWorkers: workerCount,
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            reporters: buildReporters(config) as any,
+            outputFile: buildOutputFile(config),
+          },
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          reporters:  buildReporters(config) as any,
-          outputFile: buildOutputFile(config),
-        },
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        { configFile: false } as any
-      )
+          { configFile: false } as any
+        )
 
-      const failed = vitest.state.getFailedFilepaths().length > 0
-      await vitest.close()
-      await server.stop()
-      process.exit(failed ? 1 : 0)
-    } catch (err) {
-      await server.stop()
-      console.error('Test runner error:', (err as Error).message)
-      process.exit(1)
+        const failed = vitest.state.getFailedFilepaths().length > 0
+        await vitest.close()
+        await server.stop()
+        process.exit(failed ? 1 : 0)
+      } catch (err) {
+        await server.stop()
+        console.error('Test runner error:', (err as Error).message)
+        process.exit(1)
+      }
     }
-  })
+  )
 
 // ── MoblightConfig → Vitest options ───────────────────────────────────────────
 
 function buildReporters(config: MoblightConfig): string[] {
-  const extras = Array.isArray(config.reporter)
-    ? config.reporter
-    : config.reporter ? [config.reporter] : []
+  const extras = Array.isArray(config.reporter) ? config.reporter : config.reporter ? [config.reporter] : []
   return ['default', ...extras]
 }
 
 function buildOutputFile(config: MoblightConfig): Record<string, string> | undefined {
-  const reporters = Array.isArray(config.reporter)
-    ? config.reporter
-    : config.reporter ? [config.reporter] : []
+  const reporters = Array.isArray(config.reporter) ? config.reporter : config.reporter ? [config.reporter] : []
   const outDir = config.outputDir ?? './results'
   const files: Record<string, string> = {}
-  if (reporters.includes('json'))  files.json  = path.join(outDir, 'results.json')
+  if (reporters.includes('json')) files.json = path.join(outDir, 'results.json')
   if (reporters.includes('junit')) files.junit = path.join(outDir, 'results.xml')
-  if (reporters.includes('html'))  files.html  = path.join(outDir, 'index.html')
+  if (reporters.includes('html')) files.html = path.join(outDir, 'index.html')
   return Object.keys(files).length > 0 ? files : undefined
 }
 
@@ -156,8 +155,8 @@ async function detectDevices(): Promise<Array<{ serial: string }>> {
     return stdout
       .split('\n')
       .slice(1)
-      .filter(l => l.includes('\tdevice'))
-      .map(l => ({ serial: l.split('\t')[0].trim() }))
+      .filter((l) => l.includes('\tdevice'))
+      .map((l) => ({ serial: l.split('\t')[0]!.trim() }))
   } catch {
     return []
   }
@@ -173,8 +172,8 @@ async function checkDaemon(serial: string, localPort: number, timeoutMs: number)
 }
 
 function probeGrpc(address: string, timeoutMs: number): Promise<boolean> {
-  return new Promise(resolve => {
-    const channel  = new grpc.Channel(address, grpc.credentials.createInsecure(), {})
+  return new Promise((resolve) => {
+    const channel = new grpc.Channel(address, grpc.credentials.createInsecure(), {})
     const deadline = new Date(Date.now() + timeoutMs)
 
     function check() {
@@ -184,7 +183,7 @@ function probeGrpc(address: string, timeoutMs: number): Promise<boolean> {
         resolve(true)
         return
       }
-      channel.watchConnectivityState(state, deadline, err => {
+      channel.watchConnectivityState(state, deadline, (err) => {
         if (err) {
           channel.close()
           resolve(false)

@@ -27,12 +27,13 @@ class LocatorAssert {
   /** Retries until the element is visible. */
   toBeVisible(opts: AssertOptions = {}): Promise<void> {
     const stack = callerStack()
-    const name  = this.negated ? 'not.toBeVisible' : 'toBeVisible'
+    const name = this.negated ? 'not.toBeVisible' : 'toBeVisible'
     return this.assert(name, stack, () =>
       this.retryNode(
-        node => this.negated ? node === undefined || !node.visible : node !== undefined && node.visible,
+        (node) => (this.negated ? node === undefined || !node.visible : node !== undefined && node.visible),
         opts.timeout ?? DEFAULT_TIMEOUT,
-        name, stack,
+        name,
+        stack
       )
     )
   }
@@ -40,12 +41,13 @@ class LocatorAssert {
   /** Retries until the element is hidden. */
   toBeHidden(opts: AssertOptions = {}): Promise<void> {
     const stack = callerStack()
-    const name  = this.negated ? 'not.toBeHidden' : 'toBeHidden'
+    const name = this.negated ? 'not.toBeHidden' : 'toBeHidden'
     return this.assert(name, stack, () =>
       this.retryNode(
-        node => this.negated ? node !== undefined && node.visible : node === undefined || !node.visible,
+        (node) => (this.negated ? node !== undefined && node.visible : node === undefined || !node.visible),
         opts.timeout ?? DEFAULT_TIMEOUT,
-        name, stack,
+        name,
+        stack
       )
     )
   }
@@ -56,9 +58,10 @@ class LocatorAssert {
     const name = this.negated ? 'not.toBeEnabled' : 'toBeEnabled'
     return this.assert(name, stack, () =>
       this.retryNode(
-        node => node !== undefined && (this.negated ? !node.enabled : node.enabled),
+        (node) => node !== undefined && (this.negated ? !node.enabled : node.enabled),
         opts.timeout ?? DEFAULT_TIMEOUT,
-        name, stack,
+        name,
+        stack
       )
     )
   }
@@ -69,9 +72,10 @@ class LocatorAssert {
     const name = this.negated ? 'not.toBeDisabled' : 'toBeDisabled'
     return this.assert(name, stack, () =>
       this.retryNode(
-        node => node !== undefined && (this.negated ? node.enabled : !node.enabled),
+        (node) => node !== undefined && (this.negated ? node.enabled : !node.enabled),
         opts.timeout ?? DEFAULT_TIMEOUT,
-        name, stack,
+        name,
+        stack
       )
     )
   }
@@ -89,9 +93,10 @@ class LocatorAssert {
     const name = this.negated ? 'not.toBeChecked' : want ? 'toBeChecked' : 'toBeChecked({ checked: false })'
     return this.assert(name, stack, () =>
       this.retryNode(
-        node => node !== undefined && (this.negated ? node.checked !== want : node.checked === want),
+        (node) => node !== undefined && (this.negated ? node.checked !== want : node.checked === want),
         opts.timeout ?? DEFAULT_TIMEOUT,
-        name, stack,
+        name,
+        stack
       )
     )
   }
@@ -104,17 +109,18 @@ class LocatorAssert {
    */
   toHaveValue(expected: string | number, opts: AssertOptions = {}): Promise<void> {
     const stack = callerStack()
-    const str  = String(expected)
+    const str = String(expected)
     const name = this.negated ? `not.toHaveValue(${JSON.stringify(str)})` : `toHaveValue(${JSON.stringify(str)})`
     return this.assert(name, stack, () =>
       this.retryNode(
-        node => {
+        (node) => {
           if (node === undefined) return false
           const matches = node.text === str
           return this.negated ? !matches : matches
         },
         opts.timeout ?? DEFAULT_TIMEOUT,
-        name, stack,
+        name,
+        stack
       )
     )
   }
@@ -128,40 +134,60 @@ class LocatorAssert {
    * await expect(label).toContainText(/tick: \d+/i)
    */
   toContainText(expected: string | RegExp | Array<string | RegExp>, opts: AssertOptions = {}): Promise<void> {
-    const stack    = callerStack()
+    const stack = callerStack()
     const patterns = Array.isArray(expected) ? expected : [expected]
-    const name     = this.negated
+    const name = this.negated
       ? `not.toContainText(${describePatterns(patterns)})`
       : `toContainText(${describePatterns(patterns)})`
     return this.assert(name, stack, () =>
       this.retryNode(
-        node => {
+        (node) => {
           if (node === undefined) return false
           const haystack = [node.text, node.content_desc].filter(Boolean)
-          const allMatch = patterns.every(p =>
-            haystack.some(s => typeof p === 'string' ? s.includes(p) : p.test(s))
+          const allMatch = patterns.every((p) =>
+            haystack.some((s) => (typeof p === 'string' ? s.includes(p) : p.test(s)))
           )
           return this.negated ? !allMatch : allMatch
         },
         opts.timeout ?? DEFAULT_TIMEOUT,
-        name, stack,
+        name,
+        stack
       )
     )
   }
 
-  /** Retries until the element's text or content_desc equals the expected string. */
+  /** Retries until the element's visible text equals the expected string. */
   toHaveText(expected: string, opts: AssertOptions = {}): Promise<void> {
     const stack = callerStack()
     const name = this.negated ? `not.toHaveText("${expected}")` : `toHaveText("${expected}")`
     return this.assert(name, stack, () =>
       this.retryNode(
-        node => {
+        (node) => {
           if (node === undefined) return false
-          const matches = node.text === expected || node.content_desc === expected
+          const matches = node.text === expected
           return this.negated ? !matches : matches
         },
         opts.timeout ?? DEFAULT_TIMEOUT,
-        name, stack,
+        name,
+        stack
+      )
+    )
+  }
+
+  /** Retries until the element's contentDescription equals the expected string. */
+  toHaveDescription(expected: string, opts: AssertOptions = {}): Promise<void> {
+    const stack = callerStack()
+    const name = this.negated ? `not.toHaveDescription("${expected}")` : `toHaveDescription("${expected}")`
+    return this.assert(name, stack, () =>
+      this.retryNode(
+        (node) => {
+          if (node === undefined) return false
+          const matches = node.content_desc === expected
+          return this.negated ? !matches : matches
+        },
+        opts.timeout ?? DEFAULT_TIMEOUT,
+        name,
+        stack
       )
     )
   }
@@ -182,7 +208,7 @@ class LocatorAssert {
     predicate: (node: AccessibilityNode | undefined) => boolean,
     timeout: number,
     assertionName: string,
-    stack: string,
+    stack: string
   ): Promise<void> {
     const qualifier = this.negated ? '.not' : ''
     const label = `expect(${describeQuery(this.locator.query)})${qualifier}.${assertionName}`
@@ -204,16 +230,17 @@ function expectImpl(target: Device): DeviceAssert
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function expectImpl(target: unknown): any
 function expectImpl(target: unknown): LocatorAssert | DeviceAssert | ReturnType<typeof vitestExpect> {
-  if (target instanceof Device)  return new DeviceAssert(target)
+  if (target instanceof Device) return new DeviceAssert(target)
   if (target instanceof Locator) return new LocatorAssert(target)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return vitestExpect(target as any)
 }
 
 export const expect = Object.assign(expectImpl, vitestExpect)
 
 function describePatterns(patterns: Array<string | RegExp>): string {
-  const items = patterns.map(p => (typeof p === 'string' ? `"${p}"` : p.toString()))
-  return patterns.length === 1 ? items[0] : `[${items.join(', ')}]`
+  const items = patterns.map((p) => (typeof p === 'string' ? `"${p}"` : p.toString()))
+  return patterns.length === 1 ? items[0]! : `[${items.join(', ')}]`
 }
 
 export interface VisualMatchOptions {
@@ -227,18 +254,24 @@ class DeviceAssert {
   constructor(private readonly device: Device) {}
 
   async toHaveView(name: string, opts: VisualMatchOptions = {}): Promise<void> {
-    const stack     = callerStack()
+    const stack = callerStack()
     const threshold = opts.threshold ?? 0.1
 
     const testFile = this.device.testFilepath
-    const autoDir  = testFile
-      ? path.join(path.dirname(testFile), path.basename(testFile).replace(/\.tsx?$/, '').replace(/\./g, '-') + '-visual')
+    const autoDir = testFile
+      ? path.join(
+          path.dirname(testFile),
+          path
+            .basename(testFile)
+            .replace(/\.tsx?$/, '')
+            .replace(/\./g, '-') + '-visual'
+        )
       : 'visual-snapshots'
     const snapshotDir = opts.snapshotDir ?? process.env.MOBLIGHT_SNAPSHOT_DIR ?? autoDir
-    const refPath     = path.resolve(snapshotDir, `${name}.png`)
+    const refPath = path.resolve(snapshotDir, `${name}.png`)
 
     const traceDir = process.env.MOBLIGHT_TRACE_DIR
-    const diffDir  = path.resolve(traceDir ? path.join(path.dirname(traceDir), 'visual-diffs') : 'visual-diffs')
+    const diffDir = path.resolve(traceDir ? path.join(path.dirname(traceDir), 'visual-diffs') : 'visual-diffs')
     const diffPath = path.join(diffDir, `${name}.png`)
 
     let jpegBuf: Buffer
@@ -255,8 +288,8 @@ class DeviceAssert {
     }
 
     if (!fs.existsSync(refPath) || process.env.MOBLIGHT_UPDATE_SNAPSHOTS) {
-      const ref  = new PNG({ width, height })
-      ref.data   = Buffer.from(actualRgba)
+      const ref = new PNG({ width, height })
+      ref.data = Buffer.from(actualRgba)
       fs.mkdirSync(path.dirname(refPath), { recursive: true })
       fs.writeFileSync(refPath, PNG.sync.write(ref))
       this.device.recordAction({ action: 'visualAssert', name, result: 'pass' })
@@ -273,12 +306,12 @@ class DeviceAssert {
       throw err
     }
 
-    const diff    = new PNG({ width, height })
+    const diff = new PNG({ width, height })
     const numDiff = pixelmatch(refPng.data, Buffer.from(actualRgba), diff.data, width, height, { threshold })
 
     if (numDiff > 0) {
-      const diffBuf    = PNG.sync.write(diff)
-      const diffPct    = ((numDiff / (width * height)) * 100).toFixed(2)
+      const diffBuf = PNG.sync.write(diff)
+      const diffPct = ((numDiff / (width * height)) * 100).toFixed(2)
       const diffDataUrl = `data:image/png;base64,${diffBuf.toString('base64')}`
       fs.mkdirSync(diffDir, { recursive: true })
       fs.writeFileSync(diffPath, diffBuf)

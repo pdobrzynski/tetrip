@@ -1,0 +1,7 @@
+node_modules
+dist
+packages/daemon
+packages/cli/apks
+**/package-lock.json
+**/.pnpm-lock.yaml
+pnpm-lock.yaml

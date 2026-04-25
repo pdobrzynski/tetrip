@@ -36,7 +36,7 @@ export function buildSteps(entries: TraceEntry[], traceName: string): Step[] {
       steps.push({ type: 'perm', index: idx++, entry: e, events: [], ssUrl: null })
     } else if (e.kind === 'screenshot') {
       const file = e.file as string
-      const url  = screenshotUrl(traceName, file)
+      const url = screenshotUrl(traceName, file)
       if ((e.step as number) === -1) {
         steps.push({ type: 'failure', index: idx++, entry: e, events: [], ssUrl: url })
       } else if (cur) {
@@ -52,15 +52,15 @@ export function buildSteps(entries: TraceEntry[], traceName: string): Step[] {
 
 export function actionLabel(entry: TraceEntry): string {
   const a = entry.action as string
-  if (a === 'tap')       return `tap  ${entry.target}`
-  if (a === 'type')      return `type  "${entry.text}"`
+  if (a === 'tap') return `tap  ${entry.target}`
+  if (a === 'type') return `type  "${entry.text}"`
   if (a === 'longPress') return `longPress  ${entry.target}`
-  if (a === 'swipe')     return `swipe ${entry.direction}  ${entry.target}`
-  if (a === 'scroll')    return `scroll ${entry.direction}  ${entry.target}`
-  if (a === 'dragTo')    return `drag  ${entry.from} → ${entry.to}`
-  if (a === 'goBack')    return 'goBack'
-  if (a === 'assert')       return `assert ${entry.assertion}  ${entry.target}`
+  if (a === 'swipe') return `swipe ${entry.direction}  ${entry.target}`
+  if (a === 'scroll') return `scroll ${entry.direction}  ${entry.target}`
+  if (a === 'dragTo') return `drag  ${entry.from} → ${entry.to}`
+  if (a === 'goBack') return 'goBack'
+  if (a === 'assert') return `assert ${entry.assertion}  ${entry.target}`
   if (a === 'visualAssert') return `toHaveView("${entry.name}")`
-  if (a === 'batch')        return `batch (${(entry.steps as string[])?.length ?? 0} steps)`
+  if (a === 'batch') return `batch (${(entry.steps as string[])?.length ?? 0} steps)`
   return a
 }

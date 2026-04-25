@@ -1,8 +1,8 @@
 type Props = {
-  image:       string
+  image: string
   isFailShot?: boolean
-  onLoad?:     (naturalWidth: number, naturalHeight: number) => void
-  children?:   React.ReactNode
+  onLoad?: (naturalWidth: number, naturalHeight: number) => void
+  children?: React.ReactNode
 }
 
 export default function ScreenshotView({ image, isFailShot, onLoad, children }: Props) {
@@ -12,7 +12,7 @@ export default function ScreenshotView({ image, isFailShot, onLoad, children }: 
         key={image}
         src={image}
         alt="screenshot"
-        onLoad={e => {
+        onLoad={(e) => {
           const img = e.currentTarget
           onLoad?.(img.naturalWidth, img.naturalHeight)
         }}
@@ -26,9 +26,7 @@ export default function ScreenshotView({ image, isFailShot, onLoad, children }: 
         }}
       />
       {children && (
-        <div style={{ position: 'absolute', inset: 0, borderRadius: 6, overflow: 'hidden' }}>
-          {children}
-        </div>
+        <div style={{ position: 'absolute', inset: 0, borderRadius: 6, overflow: 'hidden' }}>{children}</div>
       )}
     </div>
   )

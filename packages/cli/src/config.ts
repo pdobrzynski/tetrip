@@ -2,11 +2,7 @@ import type { MoblightConfig } from '@moblight/client'
 import path from 'path'
 import fs from 'fs'
 
-const CONFIG_FILENAMES = [
-  'moblight.config.ts',
-  'moblight.config.js',
-  'moblight.config.mjs',
-]
+const CONFIG_FILENAMES = ['moblight.config.ts', 'moblight.config.js', 'moblight.config.mjs']
 
 /**
  * Load `moblight.config.ts` (or .js/.mjs) from the current working directory.
@@ -22,13 +18,13 @@ export async function loadConfig(): Promise<MoblightConfig> {
     try {
       if (filename.endsWith('.ts')) {
         // jiti executes TypeScript directly without a separate compile step
-        // eslint-disable-next-line @typescript-eslint/no-var-requires
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
         const jiti = require('jiti')(__filename, { interopDefault: true })
         const mod = jiti(filepath)
         return (mod?.default ?? mod) as MoblightConfig
       } else {
         // Plain JS / MJS — require works fine
-        // eslint-disable-next-line @typescript-eslint/no-var-requires
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
         const mod = require(filepath)
         return (mod?.default ?? mod) as MoblightConfig
       }

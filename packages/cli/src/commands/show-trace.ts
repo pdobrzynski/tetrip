@@ -7,15 +7,15 @@ import AdmZip from 'adm-zip'
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
-  '.js':   'application/javascript',
-  '.css':  'text/css',
+  '.js': 'application/javascript',
+  '.css': 'text/css',
   '.json': 'application/json',
-  '.png':  'image/png',
-  '.jpg':  'image/jpeg',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
-  '.svg':  'image/svg+xml',
-  '.ico':  'image/x-icon',
-  '.woff2':'font/woff2',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
 }
 
 export const showTraceCommand = new Command('show-trace')
@@ -24,24 +24,19 @@ export const showTraceCommand = new Command('show-trace')
   .option('-d, --dir <dir>', 'Trace output directory', 'results/traces')
   .option('-p, --port <port>', 'Viewer server port', '4444')
   .action((target: string | undefined, opts: { dir: string; port: string }) => {
-    const port     = parseInt(opts.port, 10)
+    const port = parseInt(opts.port, 10)
     const traceDir = resolve(process.cwd(), opts.dir)
-    const dist     = findViewerDist()
+    const dist = findViewerDist()
 
     if (!dist) {
-      console.error(
-        'Viewer not built. Run:\n' +
-        '  pnpm build:viewer'
-      )
+      console.error('Viewer not built. Run:\n' + '  pnpm build:viewer')
       process.exit(1)
     }
 
     const server = createServer((req, res) => handleRequest(req, res, traceDir, dist))
 
     server.listen(port, 'localhost', () => {
-      const url = target
-        ? `http://localhost:${port}/?trace=${encodeURIComponent(target)}`
-        : `http://localhost:${port}/`
+      const url = target ? `http://localhost:${port}/?trace=${encodeURIComponent(target)}` : `http://localhost:${port}/`
       console.log(`\nMoblight trace viewer  →  ${url}\n`)
       openInBrowser(url)
       console.log('Press Ctrl+C to stop.\n')
@@ -56,14 +51,20 @@ export const showTraceCommand = new Command('show-trace')
       process.exit(1)
     })
 
-    process.on('SIGINT',  () => { server.close(); process.exit(0) })
-    process.on('SIGTERM', () => { server.close(); process.exit(0) })
+    process.on('SIGINT', () => {
+      server.close()
+      process.exit(0)
+    })
+    process.on('SIGTERM', () => {
+      server.close()
+      process.exit(0)
+    })
   })
 
 // ── Request handler ───────────────────────────────────────────────────────────
 
 function handleRequest(req: IncomingMessage, res: ServerResponse, traceDir: string, dist: string) {
-  const url      = new URL(req.url ?? '/', `http://localhost`)
+  const url = new URL(req.url ?? '/', `http://localhost`)
   const pathname = url.pathname
 
   try {
@@ -88,18 +89,24 @@ function handleRequest(req: IncomingMessage, res: ServerResponse, traceDir: stri
 
 function serveTraceIndex(res: ServerResponse, traceDir: string) {
   const indexDir = join(traceDir, '.index')
-  if (!existsSync(indexDir)) { json(res, []); return }
+  if (!existsSync(indexDir)) {
+    json(res, [])
+    return
+  }
 
   const entries = readdirSync(indexDir)
-    .filter(f => f.endsWith('.json'))
-    .flatMap(f => {
-      try { return [JSON.parse(readFileSync(join(indexDir, f), 'utf-8'))] }
-      catch { return [] }
+    .filter((f) => f.endsWith('.json'))
+    .flatMap((f) => {
+      try {
+        return [JSON.parse(readFileSync(join(indexDir, f), 'utf-8'))]
+      } catch {
+        return []
+      }
     })
 
   entries.sort((a: { status: string; savedAt: number }, b: { status: string; savedAt: number }) => {
     if (a.status === 'fail' && b.status !== 'fail') return -1
-    if (b.status === 'fail' && a.status !== 'fail') return  1
+    if (b.status === 'fail' && a.status !== 'fail') return 1
     return b.savedAt - a.savedAt
   })
 
@@ -107,13 +114,22 @@ function serveTraceIndex(res: ServerResponse, traceDir: string) {
 }
 
 function serveTrace(res: ServerResponse, traceDir: string, name: string) {
-  const safe    = name.replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '').toLowerCase()
+  const safe = name
+    .replace(/[^a-z0-9]+/gi, '_')
+    .replace(/^_|_$/g, '')
+    .toLowerCase()
   const zipPath = join(traceDir, `${safe}.zip`)
 
-  if (!existsSync(zipPath)) { res.writeHead(404).end('Trace not found'); return }
+  if (!existsSync(zipPath)) {
+    res.writeHead(404).end('Trace not found')
+    return
+  }
 
   const entry = new AdmZip(zipPath).getEntry('trace.json')
-  if (!entry) { res.writeHead(404).end('trace.json missing in zip'); return }
+  if (!entry) {
+    res.writeHead(404).end('trace.json missing in zip')
+    return
+  }
 
   res.writeHead(200, { 'Content-Type': 'application/json' })
   res.end(entry.getData())
@@ -122,16 +138,29 @@ function serveTrace(res: ServerResponse, traceDir: string, name: string) {
 function serveScreenshot(res: ServerResponse, traceDir: string, rest: string) {
   // rest = "<traceName>/<file>" e.g. "my_test/screenshots/0.jpg"
   const slash = rest.indexOf('/')
-  if (slash === -1) { res.writeHead(400).end('Bad screenshot path'); return }
+  if (slash === -1) {
+    res.writeHead(400).end('Bad screenshot path')
+    return
+  }
 
-  const safeName = rest.slice(0, slash).replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '').toLowerCase()
-  const file     = rest.slice(slash + 1)
-  const zipPath  = join(traceDir, `${safeName}.zip`)
+  const safeName = rest
+    .slice(0, slash)
+    .replace(/[^a-z0-9]+/gi, '_')
+    .replace(/^_|_$/g, '')
+    .toLowerCase()
+  const file = rest.slice(slash + 1)
+  const zipPath = join(traceDir, `${safeName}.zip`)
 
-  if (!existsSync(zipPath)) { res.writeHead(404).end('Trace not found'); return }
+  if (!existsSync(zipPath)) {
+    res.writeHead(404).end('Trace not found')
+    return
+  }
 
   const entry = new AdmZip(zipPath).getEntry(file)
-  if (!entry) { res.writeHead(404).end('Screenshot not found'); return }
+  if (!entry) {
+    res.writeHead(404).end('Screenshot not found')
+    return
+  }
 
   res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'max-age=3600' })
   res.end(entry.getData())
@@ -162,10 +191,10 @@ function json(res: ServerResponse, data: unknown) {
 
 function findViewerDist(): string | null {
   const candidates = [
-    join(__dirname, '../../../viewer/dist'),  // monorepo: cli/dist/commands → packages/viewer/dist
-    join(__dirname, '../../viewer-dist'),     // bundled in published CLI
+    join(__dirname, '../../../viewer/dist'), // monorepo: cli/dist/commands → packages/viewer/dist
+    join(__dirname, '../../viewer-dist'), // bundled in published CLI
   ]
-  return candidates.find(p => existsSync(p) && existsSync(join(p, 'index.html'))) ?? null
+  return candidates.find((p) => existsSync(p) && existsSync(join(p, 'index.html'))) ?? null
 }
 
 function openInBrowser(url: string): void {

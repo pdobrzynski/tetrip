@@ -7,30 +7,44 @@ import OverlayLayer from './OverlayLayer'
 type NaturalSize = { w: number; h: number }
 
 type Props = {
-  step:           Step | null
-  lastSsUrl:      string | null
-  nodes:          UINode[]
+  step: Step | null
+  lastSsUrl: string | null
+  nodes: UINode[]
   selectedNodeId: string | null
-  onSelectNode:   (id: string) => void
+  onSelectNode: (id: string) => void
   hoveredNodeId?: string | null
-  onHoverNode?:   (id: string | null) => void
+  onHoverNode?: (id: string | null) => void
 }
 
-export default function DetailPanel({ step, lastSsUrl, nodes, selectedNodeId, onSelectNode, hoveredNodeId, onHoverNode }: Props) {
+export default function DetailPanel({
+  step,
+  lastSsUrl,
+  nodes,
+  selectedNodeId,
+  onSelectNode,
+  hoveredNodeId,
+  onHoverNode,
+}: Props) {
   const [naturalSize, setNaturalSize] = useState<NaturalSize | null>(null)
 
   if (!step) {
     return (
-      <div style={{
-        flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center',
-        color: 'var(--color-muted)', fontSize: 13,
-      }}>
+      <div
+        style={{
+          flex: 1,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          color: 'var(--color-muted)',
+          fontSize: 13,
+        }}
+      >
         Select a step
       </div>
     )
   }
 
-  const ssUrl      = step.ssUrl ?? lastSsUrl
+  const ssUrl = step.ssUrl ?? lastSsUrl
   const isFailShot = step.type === 'failure' || (!step.ssUrl && !!lastSsUrl)
 
   function saveScreenshot() {
@@ -45,11 +59,7 @@ export default function DetailPanel({ step, lastSsUrl, nodes, selectedNodeId, on
     <div style={{ flex: 1, overflowY: 'auto', padding: '20px 32px' }}>
       {ssUrl && (
         <div style={{ position: 'relative' }}>
-          <ScreenshotView
-            image={ssUrl}
-            isFailShot={isFailShot}
-            onLoad={(w, h) => setNaturalSize({ w, h })}
-          >
+          <ScreenshotView image={ssUrl} isFailShot={isFailShot} onLoad={(w, h) => setNaturalSize({ w, h })}>
             <OverlayLayer
               nodes={nodes}
               naturalSize={naturalSize}
@@ -63,11 +73,17 @@ export default function DetailPanel({ step, lastSsUrl, nodes, selectedNodeId, on
             onClick={saveScreenshot}
             title="Save screenshot"
             style={{
-              position: 'absolute', top: 8, right: 8,
-              padding: '3px 8px', fontSize: 12,
-              background: 'rgba(30,30,30,0.75)', color: 'var(--color-text)',
-              border: '1px solid var(--color-border)', borderRadius: 3,
-              cursor: 'pointer', backdropFilter: 'blur(4px)',
+              position: 'absolute',
+              top: 8,
+              right: 8,
+              padding: '3px 8px',
+              fontSize: 12,
+              background: 'rgba(30,30,30,0.75)',
+              color: 'var(--color-text)',
+              border: '1px solid var(--color-border)',
+              borderRadius: 3,
+              cursor: 'pointer',
+              backdropFilter: 'blur(4px)',
             }}
           >
             Save JPG
@@ -88,9 +104,9 @@ function StepFields({ step }: { step: Step }) {
     return (
       <Section title="Assertion">
         <Field k="assertion" v={String(e.assertion)} />
-        <Field k="target"    v={formatTarget(String(e.target))} />
-        <Field k="result"    v={String(e.result)} highlight={!pass} pass={pass} />
-        <Field k="at"        v={`${e.ms}ms`} />
+        <Field k="target" v={formatTarget(String(e.target))} />
+        <Field k="result" v={String(e.result)} highlight={!pass} pass={pass} />
+        <Field k="at" v={`${e.ms}ms`} />
       </Section>
     )
   }
@@ -100,18 +116,19 @@ function StepFields({ step }: { step: Step }) {
     return (
       <Section title="Visual Assertion">
         <Field k="snapshot" v={String(e.name)} />
-        <Field k="result"   v={String(e.result)} highlight={!pass} pass={pass} />
-        {e.numDiff != null && (
-          <Field k="pixels" v={`${e.numDiff} differ (${e.diffPct}%)`} highlight />
-        )}
+        <Field k="result" v={String(e.result)} highlight={!pass} pass={pass} />
+        {e.numDiff != null && <Field k="pixels" v={`${e.numDiff} differ (${e.diffPct}%)`} highlight />}
         {typeof e.diffDataUrl === 'string' && (
           <div style={{ margin: '10px auto 0', width: 'fit-content' }}>
             <img
               src={e.diffDataUrl}
               alt="pixel diff"
               style={{
-                display: 'block', maxWidth: '100%', maxHeight: 'min(72vh, 760px)',
-                borderRadius: 6, border: '1px solid rgba(244,135,113,.4)',
+                display: 'block',
+                maxWidth: '100%',
+                maxHeight: 'min(72vh, 760px)',
+                borderRadius: 6,
+                border: '1px solid rgba(244,135,113,.4)',
                 boxShadow: '0 0 16px rgba(244,135,113,.2)',
               }}
             />
@@ -124,13 +141,13 @@ function StepFields({ step }: { step: Step }) {
   if (step.type === 'action') {
     return (
       <Section title="Action">
-        <Field k="action"    v={String(e.action)} />
+        <Field k="action" v={String(e.action)} />
         {e.scrollIntoView ? <Field k="scrolled" v="scrolled into view" highlight /> : null}
-        {e.target    ? <Field k="target"    v={formatTarget(String(e.target))} /> : null}
-        {e.text      ? <Field k="text"      v={String(e.text)} />      : null}
-        {e.direction  ? <Field k="direction" v={String(e.direction)} /> : null}
-        {e.from       ? <Field k="from"      v={formatTarget(String(e.from))} /> : null}
-        {e.to         ? <Field k="to"        v={formatTarget(String(e.to))} />   : null}
+        {e.target ? <Field k="target" v={formatTarget(String(e.target))} /> : null}
+        {e.text ? <Field k="text" v={String(e.text)} /> : null}
+        {e.direction ? <Field k="direction" v={String(e.direction)} /> : null}
+        {e.from ? <Field k="from" v={formatTarget(String(e.from))} /> : null}
+        {e.to ? <Field k="to" v={formatTarget(String(e.to))} /> : null}
         {e.durationMs != null ? <Field k="duration" v={`${e.durationMs}ms on device`} /> : null}
         <Field k="at" v={`${e.ms}ms`} />
       </Section>
@@ -138,12 +155,12 @@ function StepFields({ step }: { step: Step }) {
   }
   if (step.type === 'nav') {
     const from = String(e.fromLabel ?? e.from)
-    const to   = String(e.toLabel   ?? e.to)
+    const to = String(e.toLabel ?? e.to)
     return (
       <Section title="Navigation">
         <Field k="from" v={from} />
-        <Field k="to"   v={to} />
-        <Field k="at"   v={`${e.ms}ms`} />
+        <Field k="to" v={to} />
+        <Field k="at" v={`${e.ms}ms`} />
       </Section>
     )
   }
@@ -151,7 +168,7 @@ function StepFields({ step }: { step: Step }) {
     return (
       <Section title="Permission Dialog">
         <Field k="permission" v={String(e.permission)} />
-        <Field k="at"         v={`${e.ms}ms`} />
+        <Field k="at" v={`${e.ms}ms`} />
       </Section>
     )
   }
@@ -161,16 +178,26 @@ function StepFields({ step }: { step: Step }) {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div style={{ marginBottom: 14 }}>
-      <div style={{
-        fontSize: 10, fontWeight: 700, textTransform: 'uppercase',
-        letterSpacing: '.07em', color: 'var(--color-muted)', marginBottom: 6,
-      }}>
+      <div
+        style={{
+          fontSize: 10,
+          fontWeight: 700,
+          textTransform: 'uppercase',
+          letterSpacing: '.07em',
+          color: 'var(--color-muted)',
+          marginBottom: 6,
+        }}
+      >
         {title}
       </div>
-      <div style={{
-        background: 'var(--color-surface)', border: '1px solid var(--color-border)',
-        borderRadius: 6, padding: '8px 12px',
-      }}>
+      <div
+        style={{
+          background: 'var(--color-surface)',
+          border: '1px solid var(--color-border)',
+          borderRadius: 6,
+          padding: '8px 12px',
+        }}
+      >
         {children}
       </div>
     </div>
@@ -182,8 +209,8 @@ function formatTarget(raw: string): string {
   if (m) {
     const [, field, value] = m
     if (field === 'text' || field === 'name') return `getByText('${value}')`
-    if (field === 'resourceId')               return `getById('${value}')`
-    if (field === 'contentDesc')              return `getByDescription('${value}')`
+    if (field === 'resourceId') return `getById('${value}')`
+    if (field === 'contentDesc') return `getByDescription('${value}')`
   }
   return raw
 }
@@ -197,4 +224,3 @@ function Field({ k, v, highlight, pass }: { k: string; v: string; highlight?: bo
     </div>
   )
 }
-

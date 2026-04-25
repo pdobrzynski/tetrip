@@ -6,40 +6,77 @@ export interface ClaimedDevice {
   name?: string
 }
 
+const HEARTBEAT_INTERVAL = 5_000
+
 /**
  * HTTP client used by the `device` fixture to claim and release devices
  * from the AllocationServer running in the Vitest global setup process.
+ *
+ * Heartbeating: claim() automatically starts a background interval that
+ * renews the server-side lease every 5 s. release() cancels it. If the
+ * worker process crashes the interval stops naturally and the server
+ * auto-releases the device once the lease expires.
  */
 export class PoolClient {
+  private heartbeatTimers = new Map<string, ReturnType<typeof setInterval>>()
+
   constructor(private readonly serverPort: number) {}
 
   /**
    * Claim the next available device. Blocks until one is free or `timeout` elapses.
    * Throws if the server returns an error (no devices available, server down, etc.).
+   * Starts a background heartbeat to keep the lease alive until release() is called.
    */
   async claim(timeout = 30_000): Promise<ClaimedDevice> {
-    const body = await poolRequest(this.serverPort, 'POST', '/claim', { timeout })
+    const body = await poolRequest<{ serial?: string; error?: string; port?: number; name?: string }>(
+      this.serverPort,
+      'POST',
+      '/claim',
+      { timeout }
+    )
     if (!body.serial) throw new Error(body.error ?? 'Failed to claim device from pool')
-    return body as ClaimedDevice
+    const device = body as ClaimedDevice
+    this.startHeartbeat(device.serial)
+    return device
   }
 
-  /** Release a previously claimed device back to the pool. */
+  /** Release a previously claimed device back to the pool. Cancels the heartbeat. */
   async release(serial: string): Promise<void> {
-    await poolRequest(this.serverPort, 'POST', '/release', { serial })
+    this.stopHeartbeat(serial)
+    await poolRequest<void>(this.serverPort, 'POST', '/release', { serial })
   }
 
   /** Debug: snapshot of every device's current state. */
-  async status(): Promise<Array<ClaimedDevice & { claimed: boolean }>> {
-    return poolRequest(this.serverPort, 'GET', '/status', null)
+  async status(): Promise<Array<ClaimedDevice & { claimed: boolean; leaseExpiresAt?: number }>> {
+    return poolRequest<Array<ClaimedDevice & { claimed: boolean; leaseExpiresAt?: number }>>(
+      this.serverPort,
+      'GET',
+      '/status',
+      null
+    )
+  }
+
+  private startHeartbeat(serial: string): void {
+    const timer = setInterval(() => {
+      poolRequest<void>(this.serverPort, 'POST', '/heartbeat', { serial }).catch(() => {
+        // Silent — if the server is unreachable the lease will expire on its own.
+      })
+    }, HEARTBEAT_INTERVAL)
+    // unref() lets the Node.js process exit even if this interval is still pending.
+    timer.unref()
+    this.heartbeatTimers.set(serial, timer)
+  }
+
+  private stopHeartbeat(serial: string): void {
+    const timer = this.heartbeatTimers.get(serial)
+    if (timer) {
+      clearInterval(timer)
+      this.heartbeatTimers.delete(serial)
+    }
   }
 }
 
-function poolRequest(
-  port: number,
-  method: string,
-  path: string,
-  body: object | null
-): Promise<any> {
+function poolRequest<T>(port: number, method: string, path: string, body: object | null): Promise<T> {
   return new Promise((resolve, reject) => {
     const payload = body !== null ? JSON.stringify(body) : null
 
@@ -48,19 +85,15 @@ function poolRequest(
       port,
       path,
       method,
-      headers: payload
-        ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) }
-        : {},
+      headers: payload ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) } : {},
     }
 
-    const req = http.request(options, res => {
+    const req = http.request(options, (res) => {
       const chunks: Buffer[] = []
-      res.on('data', c => chunks.push(c))
+      res.on('data', (c) => chunks.push(c))
       res.on('end', () => {
         try {
-          const parsed = chunks.length > 0
-            ? JSON.parse(Buffer.concat(chunks).toString())
-            : {}
+          const parsed = chunks.length > 0 ? JSON.parse(Buffer.concat(chunks).toString()) : {}
           if (res.statusCode && res.statusCode >= 400) {
             reject(new Error(parsed.error ?? `Pool server returned HTTP ${res.statusCode}`))
           } else {
@@ -72,9 +105,7 @@ function poolRequest(
       })
     })
 
-    req.on('error', err =>
-      reject(new Error(`Could not reach pool server on port ${port}: ${err.message}`))
-    )
+    req.on('error', (err) => reject(new Error(`Could not reach pool server on port ${port}: ${err.message}`)))
 
     if (payload) req.write(payload)
     req.end()

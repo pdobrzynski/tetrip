@@ -1,0 +1,307 @@
+import { describe, it, expect, vi } from 'vitest'
+import { Locator, normaliseBounds, describeQuery, findNode } from '../Locator'
+import type { LocatorQuery } from '../Locator'
+import type { AccessibilityNode, AccessibilityTree } from '../state/StateDetector'
+import type { TreeCache } from '../state/TreeCache'
+import type { Waiter } from '../state/Waiter'
+import type { GrpcClient } from '../transport/GrpcClient'
+
+// ── helpers ───────────────────────────────────────────────────────────────────
+
+function node(overrides: Partial<AccessibilityNode> & { node_key: string }): AccessibilityNode {
+  return {
+    resource_id: '',
+    class_name: '',
+    text: '',
+    content_desc: '',
+    clickable: false,
+    focused: false,
+    bounds: { left: 0, top: 0, right: 100, bottom: 50 },
+    children: [],
+    visible: true,
+    enabled: true,
+    checked: false,
+    editable: false,
+    scrollable: false,
+    content_hash: 0,
+    ...overrides,
+  }
+}
+
+function stubCache(nodes: AccessibilityNode[]): TreeCache {
+  const tree: AccessibilityTree = { nodes }
+  return {
+    get: () => Promise.resolve(tree),
+    query: (q: LocatorQuery) => {
+      // replicate the same matching logic as findNode so the stub is consistent
+      return nodes.filter((n) => findNode([n], q) !== undefined)
+    },
+    invalidate: () => {},
+    editableNodes: () => nodes.filter((n) => n.editable),
+  } as unknown as TreeCache
+}
+
+function stubWaiter(): Waiter {
+  return {
+    waitUntil: vi.fn().mockResolvedValue(undefined),
+    nextChange: vi.fn().mockResolvedValue(undefined),
+  } as unknown as Waiter
+}
+
+function stubGrpc(overrides: Partial<GrpcClient> = {}): GrpcClient {
+  return {
+    interact: vi.fn().mockResolvedValue({ success: true, error: '', started_at: 0, finished_at: 0 }),
+    tap: vi.fn().mockResolvedValue({ success: true, error: '', started_at: 0, finished_at: 0 }),
+    ...overrides,
+  } as unknown as GrpcClient
+}
+
+function makeLocator(nodes: AccessibilityNode[], query: LocatorQuery, nth?: number): Locator {
+  return new Locator(query, stubWaiter(), stubCache(nodes), stubGrpc(), nth)
+}
+
+// ── normaliseBounds() ─────────────────────────────────────────────────────────
+
+describe('normaliseBounds()', () => {
+  it('right/bottom form passes through unchanged', () => {
+    expect(normaliseBounds({ left: 10, top: 20, right: 110, bottom: 70 })).toEqual({
+      left: 10,
+      top: 20,
+      right: 110,
+      bottom: 70,
+      tolerance: 0,
+    })
+  })
+
+  it('width/height form is normalised to right/bottom', () => {
+    expect(normaliseBounds({ left: 10, top: 20, width: 100, height: 50 })).toEqual({
+      left: 10,
+      top: 20,
+      right: 110,
+      bottom: 70,
+      tolerance: 0,
+    })
+  })
+
+  it('tolerance defaults to 0', () => {
+    const result = normaliseBounds({ left: 0, top: 0, right: 50, bottom: 50 })
+    expect(result.tolerance).toBe(0)
+  })
+
+  it('explicit tolerance is preserved', () => {
+    const result = normaliseBounds({ left: 0, top: 0, right: 50, bottom: 50, tolerance: 8 })
+    expect(result.tolerance).toBe(8)
+  })
+})
+
+// ── describeQuery() ───────────────────────────────────────────────────────────
+
+describe('describeQuery()', () => {
+  it('empty query produces empty field list', () => {
+    expect(describeQuery({})).toBe('locator({  })')
+  })
+
+  it('text field', () => {
+    expect(describeQuery({ text: 'Login' })).toBe("locator({ text: 'Login' })")
+  })
+
+  it('resourceId field', () => {
+    expect(describeQuery({ resourceId: 'btn_login' })).toBe("locator({ resourceId: 'btn_login' })")
+  })
+
+  it('contentDesc field', () => {
+    expect(describeQuery({ contentDesc: 'Submit' })).toBe("locator({ contentDesc: 'Submit' })")
+  })
+
+  it('className field', () => {
+    expect(describeQuery({ className: 'Button' })).toBe("locator({ className: 'Button' })")
+  })
+
+  it('name field', () => {
+    expect(describeQuery({ name: 'Dashboard' })).toBe("locator({ name: 'Dashboard' })")
+  })
+
+  it('bounds field — right/bottom form', () => {
+    expect(describeQuery({ bounds: { left: 0, top: 0, right: 100, bottom: 50 } })).toBe(
+      'locator({ bounds: (0,0)→(100,50) })'
+    )
+  })
+
+  it('bounds field — with tolerance', () => {
+    expect(describeQuery({ bounds: { left: 0, top: 0, right: 100, bottom: 50, tolerance: 5 } })).toBe(
+      'locator({ bounds: (0,0)→(100,50) ±5px })'
+    )
+  })
+
+  it('multiple fields are joined with commas', () => {
+    const result = describeQuery({ text: 'OK', className: 'Button' })
+    expect(result).toContain("text: 'OK'")
+    expect(result).toContain("className: 'Button'")
+  })
+})
+
+// ── findNode() ────────────────────────────────────────────────────────────────
+
+describe('findNode()', () => {
+  it('returns undefined when tree is empty', () => {
+    expect(findNode([], { text: 'X' })).toBeUndefined()
+  })
+
+  it('returns undefined when no node matches', () => {
+    expect(findNode([node({ node_key: 'a', text: 'A' })], { text: 'Z' })).toBeUndefined()
+  })
+
+  it('text: exact match only', () => {
+    const n = node({ node_key: 'a', text: 'Login' })
+    expect(findNode([n], { text: 'Login' })).toBe(n)
+    expect(findNode([n], { text: 'login' })).toBeUndefined()
+    expect(findNode([n], { text: 'Log' })).toBeUndefined()
+  })
+
+  it('contentDesc: exact match only', () => {
+    const n = node({ node_key: 'a', content_desc: 'Submit button' })
+    expect(findNode([n], { contentDesc: 'Submit button' })).toBe(n)
+    expect(findNode([n], { contentDesc: 'Submit' })).toBeUndefined()
+  })
+
+  it('resourceId: suffix match — short id matches full qualified id', () => {
+    const n = node({ node_key: 'a', resource_id: 'com.example:id/btn_login' })
+    expect(findNode([n], { resourceId: 'btn_login' })).toBe(n)
+    expect(findNode([n], { resourceId: 'com.example:id/btn_login' })).toBe(n)
+    expect(findNode([n], { resourceId: 'btn_other' })).toBeUndefined()
+  })
+
+  it('className: case-insensitive partial match', () => {
+    const n = node({ node_key: 'a', class_name: 'android.widget.Button' })
+    expect(findNode([n], { className: 'Button' })).toBe(n)
+    expect(findNode([n], { className: 'button' })).toBe(n)
+    expect(findNode([n], { className: 'BUTTON' })).toBe(n)
+    expect(findNode([n], { className: 'widget' })).toBe(n)
+    expect(findNode([n], { className: 'TextView' })).toBeUndefined()
+  })
+
+  it('name: matches text OR contentDesc', () => {
+    const byText = node({ node_key: 'a', text: 'Dashboard' })
+    const byDesc = node({ node_key: 'b', content_desc: 'Dashboard' })
+    const neither = node({ node_key: 'c', text: 'Other' })
+    expect(findNode([byText], { name: 'Dashboard' })).toBe(byText)
+    expect(findNode([byDesc], { name: 'Dashboard' })).toBe(byDesc)
+    expect(findNode([neither], { name: 'Dashboard' })).toBeUndefined()
+  })
+
+  it('multiple fields: all must match (AND semantics)', () => {
+    const a = node({ node_key: 'a', text: 'OK', class_name: 'android.widget.Button' })
+    const b = node({ node_key: 'b', text: 'OK', class_name: 'android.widget.TextView' })
+    expect(findNode([a, b], { text: 'OK', className: 'Button' })).toBe(a)
+    expect(findNode([a, b], { text: 'OK', className: 'TextView' })).toBe(b)
+  })
+
+  it('searches children recursively — depth-first', () => {
+    const child = node({ node_key: 'child', text: 'deep' })
+    const parent = node({ node_key: 'parent', children: [child] })
+    expect(findNode([parent], { text: 'deep' })).toBe(child)
+  })
+
+  it('returns the first match at the shallowest level', () => {
+    const a = node({ node_key: 'a', text: 'X' })
+    const b = node({ node_key: 'b', text: 'X' })
+    expect(findNode([a, b], { text: 'X' })).toBe(a)
+  })
+
+  it('bounds: exact match', () => {
+    const a = node({ node_key: 'a', bounds: { left: 10, top: 20, right: 110, bottom: 70 } })
+    const b = node({ node_key: 'b', bounds: { left: 0, top: 0, right: 50, bottom: 50 } })
+    expect(findNode([a, b], { bounds: { left: 10, top: 20, right: 110, bottom: 70 } })).toBe(a)
+  })
+
+  it('bounds: tolerance allows nearby match', () => {
+    const a = node({ node_key: 'a', bounds: { left: 10, top: 20, right: 110, bottom: 70 } })
+    expect(findNode([a], { bounds: { left: 12, top: 22, right: 112, bottom: 72, tolerance: 5 } })).toBe(a)
+    expect(findNode([a], { bounds: { left: 20, top: 30, right: 120, bottom: 80, tolerance: 5 } })).toBeUndefined()
+  })
+})
+
+// ── Locator.resolveNode() via count() ─────────────────────────────────────────
+
+describe('Locator.count()', () => {
+  it('returns 0 when no nodes match', async () => {
+    const locator = makeLocator([], { text: 'X' })
+    expect(await locator.count()).toBe(0)
+  })
+
+  it('returns the number of matching nodes', async () => {
+    const nodes = [node({ node_key: 'a', text: 'A' }), node({ node_key: 'b', text: 'A' })]
+    const locator = makeLocator(nodes, { text: 'A' })
+    expect(await locator.count()).toBe(2)
+  })
+})
+
+// ── Locator.nth() ─────────────────────────────────────────────────────────────
+
+describe('Locator.nth()', () => {
+  it('nth(0) resolves the first match', async () => {
+    const a = node({ node_key: 'a', text: 'Item' })
+    const b = node({ node_key: 'b', text: 'Item' })
+    const locator = makeLocator([a, b], { text: 'Item' }, 0)
+    expect(await locator.getAttribute('node_key')).toBe('a')
+  })
+
+  it('nth(1) resolves the second match', async () => {
+    const a = node({ node_key: 'a', text: 'Item' })
+    const b = node({ node_key: 'b', text: 'Item' })
+    const locator = makeLocator([a, b], { text: 'Item' }, 1)
+    expect(await locator.getAttribute('node_key')).toBe('b')
+  })
+
+  it('nth(n) out of range returns undefined from getAttribute', async () => {
+    const a = node({ node_key: 'a', text: 'Item' })
+    const locator = makeLocator([a], { text: 'Item' }, 5)
+    expect(await locator.getAttribute('node_key')).toBeUndefined()
+  })
+})
+
+// ── Locator.filter() ─────────────────────────────────────────────────────────
+
+describe('Locator.filter()', () => {
+  it('adds criteria to the existing query', async () => {
+    const a = node({ node_key: 'a', text: 'OK', class_name: 'android.widget.Button' })
+    const b = node({ node_key: 'b', text: 'OK', class_name: 'android.widget.TextView' })
+    const base = makeLocator([a, b], { text: 'OK' })
+    const filtered = base.filter({ className: 'Button' })
+    expect(await filtered.count()).toBe(1)
+    expect(await filtered.getAttribute('node_key')).toBe('a')
+  })
+
+  it('filter() does not mutate the original locator', async () => {
+    const a = node({ node_key: 'a', text: 'OK', class_name: 'android.widget.Button' })
+    const b = node({ node_key: 'b', text: 'OK', class_name: 'android.widget.TextView' })
+    const base = makeLocator([a, b], { text: 'OK' })
+    base.filter({ className: 'Button' })
+    expect(await base.count()).toBe(2)
+  })
+})
+
+// ── Locator.assertUnique() via tap() ─────────────────────────────────────────
+
+describe('Locator assertUnique (via tap)', () => {
+  it('throws when query matches more than one element and nthIndex is unset', async () => {
+    const a = node({ node_key: 'a', text: 'OK' })
+    const b = node({ node_key: 'b', text: 'OK' })
+    const locator = makeLocator([a, b], { text: 'OK' })
+    await expect(locator.tap()).rejects.toThrow(/matched 2 elements/)
+    await expect(locator.tap()).rejects.toThrow(/nth\(\).*filter\(\)/)
+  })
+
+  it('does not throw when nthIndex is set', async () => {
+    const a = node({ node_key: 'a', text: 'OK' })
+    const b = node({ node_key: 'b', text: 'OK' })
+    const locator = makeLocator([a, b], { text: 'OK' }, 0)
+    await expect(locator.tap()).resolves.toBeUndefined()
+  })
+
+  it('does not throw when only one element matches', async () => {
+    const a = node({ node_key: 'a', text: 'OK' })
+    const locator = makeLocator([a], { text: 'OK' })
+    await expect(locator.tap()).resolves.toBeUndefined()
+  })
+})

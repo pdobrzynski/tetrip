@@ -2,7 +2,7 @@ import { GrpcClient } from '../transport/GrpcClient'
 import { TreeCache } from '../state/TreeCache'
 import { LocatorQuery } from '../Locator'
 import { AccessibilityNode } from '../state/StateDetector'
-import { NodeDiff } from './EventStream'
+import { NodeDiff, UIEvent } from './EventStream'
 
 /**
  * Friendly names for Android permission groups.
@@ -27,18 +27,18 @@ export type AndroidPermission =
   | 'unknown'
 
 const PERMISSION_KEYWORDS: Record<Exclude<AndroidPermission, 'unknown'>, readonly string[]> = {
-  camera:         ['camera', 'take pictures', 'take photos', 'record video', 'photos and videos'],
-  microphone:     ['microphone', 'record audio'],
-  location:       ['location'],
-  contacts:       ['contacts'],
-  phone:          ['phone', 'call logs', 'calls'],
-  sms:            ['sms', 'text messages', 'mms'],
-  storage:        ['storage', 'files', 'access photos', 'access media', 'access music'],
-  calendar:       ['calendar', 'events'],
-  sensors:        ['body sensors'],
-  activity:       ['physical activity', 'activity recognition'],
-  bluetooth:      ['bluetooth'],
-  notifications:  ['send you notifications', 'notifications'],
+  camera: ['camera', 'take pictures', 'take photos', 'record video', 'photos and videos'],
+  microphone: ['microphone', 'record audio'],
+  location: ['location'],
+  contacts: ['contacts'],
+  phone: ['phone', 'call logs', 'calls'],
+  sms: ['sms', 'text messages', 'mms'],
+  storage: ['storage', 'files', 'access photos', 'access media', 'access music'],
+  calendar: ['calendar', 'events'],
+  sensors: ['body sensors'],
+  activity: ['physical activity', 'activity recognition'],
+  bluetooth: ['bluetooth'],
+  notifications: ['send you notifications', 'notifications'],
   'nearby-devices': ['nearby devices', 'find, connect to, and determine'],
 }
 
@@ -66,7 +66,7 @@ export class PermissionDialog {
   constructor(
     private readonly grpc: GrpcClient,
     private readonly treeCache: TreeCache,
-    permission: AndroidPermission,
+    permission: AndroidPermission
   ) {
     this.permission = permission
   }
@@ -93,12 +93,15 @@ export class PermissionDialog {
    * Falls back to `allow()` if the button isn't present (single-option dialogs).
    */
   async allowWhileUsing(): Promise<void> {
-    const hit = await this.tapFirst([
-      { resourceId: 'permission_allow_foreground_only_button' },
-      { text: 'While using the app' },
-      { text: 'Allow only while using the app' },
-      { text: 'Only while using the app' },
-    ], { throws: false })
+    const hit = await this.tapFirst(
+      [
+        { resourceId: 'permission_allow_foreground_only_button' },
+        { text: 'While using the app' },
+        { text: 'Allow only while using the app' },
+        { text: 'Only while using the app' },
+      ],
+      { throws: false }
+    )
     if (!hit) await this.allow()
   }
 
@@ -107,26 +110,18 @@ export class PermissionDialog {
    * Falls back to `allowWhileUsing()` if the button isn't present.
    */
   async allowOnce(): Promise<void> {
-    const hit = await this.tapFirst([
-      { resourceId: 'permission_allow_one_time_button' },
-      { text: 'Only this time' },
-    ], { throws: false })
+    const hit = await this.tapFirst([{ resourceId: 'permission_allow_one_time_button' }, { text: 'Only this time' }], {
+      throws: false,
+    })
     if (!hit) await this.allowWhileUsing()
   }
 
   /** Taps "Don't allow" / "Deny". */
   async deny(): Promise<void> {
-    await this.tapFirst([
-      { resourceId: 'permission_deny_button' },
-      { text: "Don't allow" },
-      { text: 'Deny' },
-    ])
+    await this.tapFirst([{ resourceId: 'permission_deny_button' }, { text: "Don't allow" }, { text: 'Deny' }])
   }
 
-  private async tapFirst(
-    queries: LocatorQuery[],
-    { throws = true }: { throws?: boolean } = {},
-  ): Promise<boolean> {
+  private async tapFirst(queries: LocatorQuery[], { throws = true }: { throws?: boolean } = {}): Promise<boolean> {
     await this.treeCache.get()
     for (const query of queries) {
       const node = this.treeCache.query(query)[0]
@@ -137,7 +132,7 @@ export class PermissionDialog {
     }
     if (throws) {
       throw new Error(
-        `PermissionDialog: no matching button found.\nTried: ${queries.map(q => JSON.stringify(q)).join(', ')}`
+        `PermissionDialog: no matching button found.\nTried: ${queries.map((q) => JSON.stringify(q)).join(', ')}`
       )
     }
     return false
@@ -158,46 +153,47 @@ const PERMISSION_CONTROLLER_PATTERNS = [
   'packageinstaller',
 ]
 
-const PERMISSION_WINDOW_PACKAGES = [
-  'permissioncontroller',
-  'packageinstaller',
-]
+const PERMISSION_WINDOW_SUBSTRINGS = ['permissioncontroller', 'packageinstaller', 'grantpermissions']
 
 /**
  * Returns a `PermissionDialog` if the event indicates a permission dialog just
  * appeared, or `null` otherwise.
  *
- * Two detection paths, tried in order:
- *  1. Window-layer: `event_package` contains the permission controller package
- *     name (locale-independent, fires on WINDOW_STATE_CHANGED before diffs arrive).
- *  2. Diff-based fallback: ADDED nodes contain permission controller resource IDs
- *     (locale-independent, works when event_package is absent).
+ * Three detection signals, tried in order of confidence:
+ *  1. Window package: `event_package` contains the permission controller package
+ *     name (locale-independent, fires on WINDOW_STATE_CHANGED).
+ *  2. Destination class: `destination` contains a permission controller class name
+ *     (locale-independent, populated on NAVIGATION events).
+ *  3. Diff-based fallback: ADDED nodes contain permission controller resource IDs
+ *     (locale-independent, catches cases where the window signal is absent).
+ *
+ * Only checked on NAVIGATION and NODE_APPEARED events — permission dialogs
+ * cannot arrive via TEXT_CHANGED, FOCUS_CHANGED, or FRAME_STABLE.
  *
  * The permission group is inferred from dialog text keywords (English only -
  * falls back to `'unknown'` on other locales).
  */
-export function detectPermissionDialog(
-  diffs: NodeDiff[],
-  grpc: GrpcClient,
-  treeCache: TreeCache,
-  event?: { event_package?: string },
-): PermissionDialog | null {
-  const added = diffs.filter(d => d.kind === 'ADDED')
+export function detectPermissionDialog(event: UIEvent, grpc: GrpcClient, treeCache: TreeCache): PermissionDialog | null {
+  if (event.type !== 'NAVIGATION' && event.type !== 'NODE_APPEARED') return null
+
+  const added = event.diffs.filter((d) => d.kind === 'ADDED')
 
   const isPermissionWindow =
-    event?.event_package != null &&
-    PERMISSION_WINDOW_PACKAGES.some(p => event.event_package!.includes(p))
+    (event.event_package != null &&
+      PERMISSION_WINDOW_SUBSTRINGS.some((p) => event.event_package!.toLowerCase().includes(p))) ||
+    (event.destination != null &&
+      PERMISSION_WINDOW_SUBSTRINGS.some((p) => event.destination!.toLowerCase().includes(p)))
 
   if (!isPermissionWindow) {
-    const isDialog = added.some(d =>
-      PERMISSION_CONTROLLER_PATTERNS.some(p => (d.node?.resource_id ?? d.key).includes(p))
+    const isDialog = added.some((d) =>
+      PERMISSION_CONTROLLER_PATTERNS.some((p) => (d.node?.resource_id ?? d.key).includes(p))
     )
     if (!isDialog) return null
   }
 
   const addedText = added
-    .filter(d => d.node?.text)
-    .map(d => d.node.text.toLowerCase())
+    .filter((d) => d.node?.text)
+    .map((d) => d.node.text.toLowerCase())
     .join(' ')
 
   const permission = detectPermissionType(addedText)
@@ -205,9 +201,11 @@ export function detectPermissionDialog(
 }
 
 function detectPermissionType(text: string): AndroidPermission {
-  for (const [permission, keywords] of Object.entries(PERMISSION_KEYWORDS) as
-      [Exclude<AndroidPermission, 'unknown'>, readonly string[]][]) {
-    if (keywords.some(kw => text.includes(kw))) return permission
+  for (const [permission, keywords] of Object.entries(PERMISSION_KEYWORDS) as [
+    Exclude<AndroidPermission, 'unknown'>,
+    readonly string[],
+  ][]) {
+    if (keywords.some((kw) => text.includes(kw))) return permission
   }
   return 'unknown'
 }

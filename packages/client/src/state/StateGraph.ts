@@ -28,14 +28,14 @@ export class StateGraph {
     if (isNew) {
       this.graph.addNode(hash, { hash, visitCount: 0, firstSeen: Date.now() })
     }
-    this.graph.updateNodeAttribute(hash, 'visitCount', v => (v ?? 0) + 1)
+    this.graph.updateNodeAttribute(hash, 'visitCount', (v) => (v ?? 0) + 1)
 
     if (this._currentHash && action) {
       const edgeKey = `${this._currentHash}->${hash}`
       if (!this.graph.hasEdge(edgeKey)) {
         this.graph.addEdgeWithKey(edgeKey, this._currentHash, hash, { action, count: 0 })
       }
-      this.graph.updateEdgeAttribute(edgeKey, 'count', c => (c ?? 0) + 1)
+      this.graph.updateEdgeAttribute(edgeKey, 'count', (c) => (c ?? 0) + 1)
     }
 
     this._currentHash = hash

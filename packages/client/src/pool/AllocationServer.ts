@@ -7,10 +7,14 @@ export interface PoolDevice {
 }
 
 export const POOL_SERVER_DEFAULT_PORT = 7700
-export const DEVICE_BASE_PORT        = 7777
+export const DEVICE_BASE_PORT = 7777
+
+const DEFAULT_LEASE_TIMEOUT = 90_000
 
 interface PoolEntry extends PoolDevice {
   claimed: boolean
+  leaseTimer?: ReturnType<typeof setTimeout>
+  leaseExpiresAt?: number
 }
 
 /**
@@ -22,30 +26,46 @@ interface PoolEntry extends PoolDevice {
  * it after disconnecting.
  *
  * Protocol (all bodies are JSON):
- *   POST /claim   { timeout?: number }  → 200 PoolDevice | 503 { error }
- *   POST /release { serial: string }    → 200
- *   GET  /status                        → 200 Array<PoolDevice & { claimed }>
+ *   POST /claim      { timeout?: number }  → 200 PoolDevice | 503 { error }
+ *   POST /release    { serial: string }    → 200
+ *   POST /heartbeat  { serial: string }    → 200 | 404
+ *   GET  /status                           → 200 Array<PoolDevice & { claimed, leaseExpiresAt? }>
+ *
+ * Lease expiry: each claim starts a countdown (default 90 s). Workers must
+ * send periodic POST /heartbeat requests to renew the lease. If the worker
+ * crashes without releasing, the device is automatically freed once the lease
+ * expires so other workers are not blocked indefinitely.
  */
 export class AllocationServer {
   private entries: PoolEntry[] = []
   private waiters: Array<(entry: PoolEntry) => void> = []
   private server!: http.Server
+  private leaseTimeout = DEFAULT_LEASE_TIMEOUT
 
-  async start(devices: PoolDevice[], listenPort = POOL_SERVER_DEFAULT_PORT): Promise<void> {
-    this.entries = devices.map(d => ({ ...d, claimed: false }))
+  async start(
+    devices: PoolDevice[],
+    listenPort = POOL_SERVER_DEFAULT_PORT,
+    leaseTimeout = DEFAULT_LEASE_TIMEOUT
+  ): Promise<void> {
+    this.entries = devices.map((d) => ({ ...d, claimed: false }))
+    this.leaseTimeout = leaseTimeout
 
     this.server = http.createServer((req, res) => {
-      readBody(req).then(body => {
-        if (req.method === 'POST' && req.url === '/claim') {
-          this.handleClaim(body as { timeout?: number }, res)
-        } else if (req.method === 'POST' && req.url === '/release') {
-          this.handleRelease(body as { serial: string }, res)
-        } else if (req.method === 'GET' && req.url === '/status') {
-          this.handleStatus(res)
-        } else {
-          res.writeHead(404).end()
-        }
-      }).catch(() => res.writeHead(400).end())
+      readBody(req)
+        .then((body) => {
+          if (req.method === 'POST' && req.url === '/claim') {
+            this.handleClaim(body as { timeout?: number }, res)
+          } else if (req.method === 'POST' && req.url === '/release') {
+            this.handleRelease(body as { serial: string }, res)
+          } else if (req.method === 'POST' && req.url === '/heartbeat') {
+            this.handleHeartbeat(body as { serial: string }, res)
+          } else if (req.method === 'GET' && req.url === '/status') {
+            this.handleStatus(res)
+          } else {
+            res.writeHead(404).end()
+          }
+        })
+        .catch(() => res.writeHead(400).end())
     })
 
     await new Promise<void>((resolve, reject) => {
@@ -55,9 +75,29 @@ export class AllocationServer {
   }
 
   async stop(): Promise<void> {
+    for (const entry of this.entries) this.clearLease(entry)
     await new Promise<void>((resolve, reject) => {
-      this.server.close(err => (err ? reject(err) : resolve()))
+      this.server.close((err) => (err ? reject(err) : resolve()))
     })
+  }
+
+  private startLease(entry: PoolEntry): void {
+    this.clearLease(entry)
+    entry.leaseExpiresAt = Date.now() + this.leaseTimeout
+    entry.leaseTimer = setTimeout(() => {
+      entry.leaseTimer = undefined
+      entry.leaseExpiresAt = undefined
+      entry.claimed = false
+      this.drainWaiters()
+    }, this.leaseTimeout)
+  }
+
+  private clearLease(entry: PoolEntry): void {
+    if (entry.leaseTimer) {
+      clearTimeout(entry.leaseTimer)
+      entry.leaseTimer = undefined
+    }
+    entry.leaseExpiresAt = undefined
   }
 
   private handleClaim({ timeout = 30_000 }: { timeout?: number }, res: http.ServerResponse): void {
@@ -70,9 +110,10 @@ export class AllocationServer {
     }
 
     const tryNow = () => {
-      const entry = this.entries.find(e => !e.claimed)
+      const entry = this.entries.find((e) => !e.claimed)
       if (entry) {
         entry.claimed = true
+        this.startLease(entry)
         respond(200, { serial: entry.serial, port: entry.port, name: entry.name })
         return
       }
@@ -91,6 +132,7 @@ export class AllocationServer {
 
       const give = (entry: PoolEntry) => {
         clearTimeout(timer)
+        this.startLease(entry)
         respond(200, { serial: entry.serial, port: entry.port, name: entry.name })
       }
 
@@ -101,19 +143,38 @@ export class AllocationServer {
   }
 
   private handleRelease({ serial }: { serial: string }, res: http.ServerResponse): void {
-    const entry = this.entries.find(e => e.serial === serial)
+    const entry = this.entries.find((e) => e.serial === serial)
     if (entry) {
+      this.clearLease(entry)
       entry.claimed = false
       this.drainWaiters()
     }
     res.writeHead(200).end()
   }
 
+  private handleHeartbeat({ serial }: { serial: string }, res: http.ServerResponse): void {
+    const entry = this.entries.find((e) => e.serial === serial && e.claimed)
+    if (!entry) {
+      res.writeHead(404).end()
+      return
+    }
+    this.startLease(entry)
+    res.writeHead(200).end()
+  }
+
   private handleStatus(res: http.ServerResponse): void {
     res.writeHead(200, { 'Content-Type': 'application/json' })
-    res.end(JSON.stringify(
-      this.entries.map(({ serial, port, name, claimed }) => ({ serial, port, name, claimed }))
-    ))
+    res.end(
+      JSON.stringify(
+        this.entries.map(({ serial, port, name, claimed, leaseExpiresAt }) => ({
+          serial,
+          port,
+          name,
+          claimed,
+          leaseExpiresAt,
+        }))
+      )
+    )
   }
 
   /**
@@ -122,7 +183,7 @@ export class AllocationServer {
    */
   private drainWaiters(): void {
     while (this.waiters.length > 0) {
-      const free = this.entries.find(e => !e.claimed)
+      const free = this.entries.find((e) => !e.claimed)
       if (!free) break
       free.claimed = true
       const waiter = this.waiters.shift()!
@@ -134,10 +195,13 @@ export class AllocationServer {
 function readBody(req: http.IncomingMessage): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = []
-    req.on('data', c => chunks.push(c))
+    req.on('data', (c) => chunks.push(c))
     req.on('end', () => {
-      try { resolve(chunks.length > 0 ? JSON.parse(Buffer.concat(chunks).toString()) : {}) }
-      catch { resolve({}) }
+      try {
+        resolve(chunks.length > 0 ? JSON.parse(Buffer.concat(chunks).toString()) : {})
+      } catch {
+        resolve({})
+      }
     })
     req.on('error', reject)
   })

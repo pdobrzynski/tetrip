@@ -46,13 +46,16 @@ export const installDaemonCommand = new Command('install-daemon')
 
     // Detect device
     const { stdout: devicesOut } = await execFileAsync('adb', ['devices'])
-    const deviceLines = devicesOut.split('\n').slice(1).filter(l => l.includes('\tdevice'))
+    const deviceLines = devicesOut
+      .split('\n')
+      .slice(1)
+      .filter((l) => l.includes('\tdevice'))
     if (deviceLines.length === 0) {
       console.error('No device found. Connect a device via USB and enable USB debugging.')
       process.exit(1)
     }
 
-    const target = opts.serial ?? deviceLines[0].split('\t')[0]
+    const target = opts.serial ?? deviceLines[0]!.split('\t')[0]!
     const serialArgs = opts.serial ? ['-s', opts.serial] : []
     console.log(`Installing daemon on ${target}...`)
 
@@ -64,7 +67,9 @@ export const installDaemonCommand = new Command('install-daemon')
     console.log('Granting WRITE_SECURE_SETTINGS permission...')
     await execFileAsync('adb', [
       ...serialArgs,
-      'shell', 'pm', 'grant',
+      'shell',
+      'pm',
+      'grant',
       'com.moblight.daemon',
       'android.permission.WRITE_SECURE_SETTINGS',
     ])

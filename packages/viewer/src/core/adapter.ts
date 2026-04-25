@@ -1,31 +1,31 @@
 import type { Step } from '../types'
 
 export type UINode = {
-  id:           string
-  bounds:       { left: number; top: number; right: number; bottom: number }
-  text?:        string
+  id: string
+  bounds: { left: number; top: number; right: number; bottom: number }
+  text?: string
   contentDesc?: string
-  resourceId?:  string
-  className?:   string
-  clickable?:   boolean
-  focused?:     boolean
-  enabled?:     boolean
-  scrollable?:  boolean
-  children?:    UINode[]
+  resourceId?: string
+  className?: string
+  clickable?: boolean
+  focused?: boolean
+  enabled?: boolean
+  scrollable?: boolean
+  children?: UINode[]
 }
 
 export type TraceMeta = {
-  test:     string
-  status:   string | undefined
+  test: string
+  status: string | undefined
   duration: number | undefined
-  retries:  number
+  retries: number
 }
 
 export type ActionRequest =
-  | { kind: 'tap';       nodeId: string }
+  | { kind: 'tap'; nodeId: string }
   | { kind: 'longPress'; nodeId: string }
-  | { kind: 'scroll';    nodeId: string; direction: 'up' | 'down' | 'left' | 'right' }
-  | { kind: 'type';      text: string }
+  | { kind: 'scroll'; nodeId: string; direction: 'up' | 'down' | 'left' | 'right' }
+  | { kind: 'type'; text: string }
   | { kind: 'goBack' }
 
 export interface TraceAdapter {

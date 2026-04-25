@@ -1,4 +1,5 @@
 import { execFile } from 'child_process'
+import { accessSync } from 'fs'
 import { promisify } from 'util'
 import path from 'path'
 import os from 'os'
@@ -6,7 +7,6 @@ import os from 'os'
 const execFileAsync = promisify(execFile)
 
 function resolveAdb(): string {
-  const { accessSync } = require('fs') as typeof import('fs')
   const isWin = process.platform === 'win32'
   const bin = isWin ? 'adb.exe' : 'adb'
 
@@ -22,15 +22,20 @@ function resolveAdb(): string {
   candidates.push(
     path.join(home, 'AppData', 'Local', 'Android', 'Sdk', 'platform-tools', bin),
     path.join(home, 'Library', 'Android', 'sdk', 'platform-tools', bin),
-    `/usr/local/bin/${bin}`,
+    `/usr/local/bin/${bin}`
   )
 
-  const found = candidates.find(p => { try { accessSync(p); return true } catch { return false } })
+  const found = candidates.find((p) => {
+    try {
+      accessSync(p)
+      return true
+    } catch {
+      return false
+    }
+  })
   if (found) return found
 
-  throw new Error(
-    `adb not found. Set ANDROID_HOME or add platform-tools to PATH.\nSearched:\n${candidates.join('\n')}`
-  )
+  throw new Error(`adb not found. Set ANDROID_HOME or add platform-tools to PATH.\nSearched:\n${candidates.join('\n')}`)
 }
 
 const ADB = resolveAdb()
@@ -57,10 +62,7 @@ export class AdbTunnel {
   }
 
   async shell(command: string): Promise<string> {
-    const args = [
-      ...(this.serial ? ['-s', this.serial] : []),
-      'shell', command,
-    ]
+    const args = [...(this.serial ? ['-s', this.serial] : []), 'shell', command]
     const { stdout } = await execFileAsync(ADB, args)
     return stdout
   }

@@ -3,8 +3,12 @@
   "private": true,
   "scripts": {
     "build": "pnpm -r build",
+    "format": "prettier --write \"packages/**/*.{ts,tsx,json}\" \"examples/**/*.ts\" \"*.json\"",
+    "format:check": "prettier --check \"packages/**/*.{ts,tsx,json}\" \"examples/**/*.ts\" \"*.json\"",
+    "lint": "eslint packages/client/src packages/cli/src",
+    "lint:fix": "eslint --fix packages/client/src packages/cli/src",
     "test": "node packages/cli/dist/index.js run",
-    "proto:gen": "scripts/gen-proto.sh",
+    "proto:gen": "bash scripts/gen-proto.sh",
     "daemon:build": "bash scripts/build-daemon.sh",
     "pulse": "ts-node packages/cli/src/index.ts",
     "mob:install": "node packages/cli/dist/index.js install-daemon",
@@ -36,7 +40,11 @@
     "@types/node": "^20.19.39",
     "@types/ws": "^8.18.1",
     "@vitest/ui": "4.1.4",
+    "eslint": "^10.2.1",
+    "grpc-tools": "^1.13.1",
+    "prettier": "^3.5.3",
     "tsx": "^4.0.0",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.59.0"
   }
 }

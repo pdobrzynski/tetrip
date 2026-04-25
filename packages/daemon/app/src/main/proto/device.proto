@@ -25,7 +25,6 @@ service DeviceService {
   rpc PressKey     (PressKeyRequest)    returns (ActionResult);
   // Clears the text of the nth editable field via ACTION_SET_TEXT (index matches typeIntoNth).
   rpc ClearText    (ClearTextRequest)   returns (ActionResult);
-  // Playwright-style single-round-trip action: resolve → act → wait for idle.
   // The daemon owns the full loop — no client-side polling needed.
   rpc Interact     (InteractRequest)    returns (InteractResult);
 }

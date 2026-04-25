@@ -15,9 +15,9 @@ export type NavigationEvent = { from: string; to: string; fromLabel: string; toL
 type DeviceEventMap = {
   [K in UIEvent['type']]: (event: UIEvent) => void
 } & {
-  '*':        (event: UIEvent) => void
+  '*': (event: UIEvent) => void
   permission: (dialog: PermissionDialog) => void
-  action:     (event: ActionEvent) => void
+  action: (event: ActionEvent) => void
   navigation: (event: NavigationEvent) => void
 }
 
@@ -25,30 +25,41 @@ export type DeviceEventType = keyof DeviceEventMap
 
 /** Named hardware keys accepted by `pressKey()`. */
 export type KeyCode =
-  | 'back'         | 'home'         | 'enter'
-  | 'delete'       | 'tab'          | 'space'
-  | 'escape'       | 'menu'
-  | 'volume_up'    | 'volume_down'  | 'power'
-  | 'dpad_up'      | 'dpad_down'    | 'dpad_left' | 'dpad_right' | 'dpad_center'
+  | 'back'
+  | 'home'
+  | 'enter'
+  | 'delete'
+  | 'tab'
+  | 'space'
+  | 'escape'
+  | 'menu'
+  | 'volume_up'
+  | 'volume_down'
+  | 'power'
+  | 'dpad_up'
+  | 'dpad_down'
+  | 'dpad_left'
+  | 'dpad_right'
+  | 'dpad_center'
 
 /** Android widget class names mapped to role identifiers. */
 export type Role =
-  | 'button'       // android.widget.Button / Compose Button
-  | 'textbox'      // android.widget.EditText / Compose TextField
-  | 'checkbox'     // android.widget.CheckBox / Compose Checkbox
-  | 'radio'        // android.widget.RadioButton / Compose RadioButton
-  | 'switch'       // android.widget.Switch / Compose Switch
-  | 'slider'       // android.widget.SeekBar / Compose Slider
-  | 'img'          // android.widget.ImageView / Compose Image
+  | 'button' // android.widget.Button / Compose Button
+  | 'textbox' // android.widget.EditText / Compose TextField
+  | 'checkbox' // android.widget.CheckBox / Compose Checkbox
+  | 'radio' // android.widget.RadioButton / Compose RadioButton
+  | 'switch' // android.widget.Switch / Compose Switch
+  | 'slider' // android.widget.SeekBar / Compose Slider
+  | 'img' // android.widget.ImageView / Compose Image
 
 const ROLE_CLASS: Record<Role, string> = {
-  button:   'Button',
-  textbox:  'EditText',
+  button: 'Button',
+  textbox: 'EditText',
   checkbox: 'CheckBox',
-  radio:    'RadioButton',
-  switch:   'Switch',
-  slider:   'SeekBar',
-  img:      'ImageView',
+  radio: 'RadioButton',
+  switch: 'Switch',
+  slider: 'SeekBar',
+  img: 'ImageView',
 }
 
 export class Device {
@@ -64,7 +75,9 @@ export class Device {
 
   private readonly emitAction = (e: ActionEvent) => this.publicEmitter.emit('action', e)
 
-  recordAction(e: ActionEvent): void { this.emitAction(e) }
+  recordAction(e: ActionEvent): void {
+    this.emitAction(e)
+  }
 
   private constructor(
     private readonly grpc: GrpcClient,
@@ -81,14 +94,14 @@ export class Device {
       }
       this.publicEmitter.emit(event.type, event)
       this.publicEmitter.emit('*', event)
-      const permDialog = detectPermissionDialog(event.diffs ?? [], this.grpc, this.treeCache, event)
+      const permDialog = detectPermissionDialog(event, this.grpc, this.treeCache)
       if (permDialog) this.publicEmitter.emit('permission', permDialog)
       // Capture pre-yield: concurrent async handlers can interleave after the await,
       // so snapshot the "current" state before yielding to avoid stale reads.
-      const prevHash  = this.graph.currentHash
+      const prevHash = this.graph.currentHash
       const prevLabel = this._currentLabel
       const tree = await this.treeCache.get()
-      const hash  = this.detector.hash(tree)
+      const hash = this.detector.hash(tree)
       // Daemon-confirmed destination (from TYPE_WINDOW_STATE_CHANGED + diff scan) wins over
       // the client-side heuristic. Falls back to heuristic when not a screen transition.
       const label = event.destination || this.detector.label(tree)
@@ -102,10 +115,10 @@ export class Device {
       // - returning to a previously visited screen correctly fires an event
       if (prevLabel !== null && label !== prevLabel) {
         this.publicEmitter.emit('navigation', {
-          from:      prevHash ?? hash,
-          to:        hash,
+          from: prevHash ?? hash,
+          to: hash,
           fromLabel: prevLabel,
-          toLabel:   label,
+          toLabel: label,
         })
       }
     })
@@ -125,13 +138,18 @@ export class Device {
     } catch {
       throw new Error(
         `Could not connect to the moblight daemon on localhost:${grpcPort} within ${connectTimeout}ms.\n` +
-        `Make sure you ran: moblight connect`
+          `Make sure you ran: moblight connect`
       )
     }
     const events = new EventStream(grpc)
     const device = new Device(grpc, events, tunnel)
     events.start()
     return device
+  }
+
+  /** True once the daemon's event stream closes unexpectedly (process crashed or was killed). */
+  get crashed(): boolean {
+    return this.events.crashed
   }
 
   async waitFor(predicate: (tree: AccessibilityTree) => boolean, timeout = 5000): Promise<void> {
@@ -183,7 +201,7 @@ export class Device {
       this.treeCache,
       this.grpc,
       undefined,
-      this.emitAction,
+      this.emitAction
     )
   }
 
@@ -203,7 +221,10 @@ export class Device {
 
   async goBack(): Promise<void> {
     const res = await this.grpc.goBack()
-    this.emitAction({ action: 'goBack', durationMs: res.finished_at && res.started_at ? parseInt(res.finished_at) - parseInt(res.started_at) : undefined })
+    this.emitAction({
+      action: 'goBack',
+      durationMs: res.finished_at && res.started_at ? res.finished_at - res.started_at : undefined,
+    })
   }
 
   /**
@@ -224,7 +245,7 @@ export class Device {
     }
     await this.tunnel.shell(`monkey -p ${packageId} -c android.intent.category.LAUNCHER 1`)
     this.treeCache.invalidate()
-    await this.waiter.waitUntil(tree => tree.nodes.length > 0, timeout)
+    await this.waiter.waitUntil((tree) => tree.nodes.length > 0, timeout)
   }
 
   /**
@@ -237,7 +258,7 @@ export class Device {
     const out = await this.tunnel.shell(`am start -n ${component}`)
     if (out.includes('Error')) throw new Error(`launchActivity failed: ${out.trim()}`)
     this.treeCache.invalidate()
-    await this.waiter.waitUntil(tree => tree.nodes.length > 0, timeout)
+    await this.waiter.waitUntil((tree) => tree.nodes.length > 0, timeout)
   }
 
   /**
@@ -258,8 +279,10 @@ export class Device {
    * await device.waitForNavigation({ to: 'dashboard' })
    */
   async waitForNavigation({ to, timeout = 5000 }: { to: string; timeout?: number }): Promise<void> {
-    return new Locator({ resourceId: `${to}` }, this.waiter, this.treeCache, this.grpc)
-      .waitFor({ state: 'visible', timeout })
+    return new Locator({ resourceId: `${to}` }, this.waiter, this.treeCache, this.grpc).waitFor({
+      state: 'visible',
+      timeout,
+    })
   }
 
   /** Returns true if the soft keyboard is currently shown. */
@@ -347,11 +370,13 @@ export class Device {
    * device.on('permission', dialog => dialog.allow())
    */
   on<K extends keyof DeviceEventMap>(type: K, handler: DeviceEventMap[K]): void {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     this.publicEmitter.on(type, handler as any)
   }
 
   /** Remove a listener registered with `on()`. */
   off<K extends keyof DeviceEventMap>(type: K, handler: DeviceEventMap[K]): void {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     this.publicEmitter.off(type, handler as any)
   }
 
@@ -368,7 +393,7 @@ export class Device {
     event: K,
     optionsOrPredicate?:
       | ((value: Parameters<DeviceEventMap[K]>[0]) => boolean | Promise<boolean>)
-      | { predicate?: (value: Parameters<DeviceEventMap[K]>[0]) => boolean | Promise<boolean>; timeout?: number },
+      | { predicate?: (value: Parameters<DeviceEventMap[K]>[0]) => boolean | Promise<boolean>; timeout?: number }
   ): Promise<Parameters<DeviceEventMap[K]>[0]> {
     const { predicate, timeout = 30_000 } =
       typeof optionsOrPredicate === 'function'
@@ -383,7 +408,7 @@ export class Device {
 
       const handler = async (value: Parameters<DeviceEventMap[K]>[0]) => {
         try {
-          if (!predicate || await predicate(value)) {
+          if (!predicate || (await predicate(value))) {
             clearTimeout(timer)
             this.publicEmitter.off(event as string, handler)
             resolve(value)

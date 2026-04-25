@@ -3,7 +3,7 @@ import { EventStream, UIEvent, NodeDiff } from './session/EventStream'
 import { ScreenshotPoller } from './session/ScreenshotPoller'
 import { AccessibilityNode } from './state/StateDetector'
 
-type EventCallback      = (event: UIEvent) => void
+type EventCallback = (event: UIEvent) => void
 type ScreenshotCallback = (jpegBuf: Buffer) => void
 
 /**
@@ -12,12 +12,12 @@ type ScreenshotCallback = (jpegBuf: Buffer) => void
  * on every event.
  */
 export class LiveSession {
-  private readonly events:      EventStream
+  private readonly events: EventStream
   private readonly screenshots: ScreenshotPoller
   private nodeMap = new Map<string, AccessibilityNode>()
 
   private constructor(private readonly grpc: GrpcClient) {
-    this.events      = new EventStream(grpc)
+    this.events = new EventStream(grpc)
     this.screenshots = new ScreenshotPoller(grpc, 500)
   }
 
@@ -28,17 +28,14 @@ export class LiveSession {
   }
 
   async initialSnapshot(): Promise<{ nodes: AccessibilityNode[]; screenshot: Buffer | null }> {
-    const [tree, frame] = await Promise.allSettled([
-      this.grpc.getTree(),
-      this.grpc.screenshot(),
-    ])
+    const [tree, frame] = await Promise.allSettled([this.grpc.getTree(), this.grpc.screenshot()])
 
     if (tree.status === 'fulfilled') {
       for (const n of tree.value.nodes) this.nodeMap.set(nodeKey(n), n)
     }
 
     return {
-      nodes:      Array.from(this.nodeMap.values()),
+      nodes: Array.from(this.nodeMap.values()),
       screenshot: frame.status === 'fulfilled' ? frame.value.jpeg : null,
     }
   }
@@ -58,12 +55,12 @@ export class LiveSession {
   }
 
   async tap(nodeId: string): Promise<void> {
-    const r = await this.grpc.interact({ node_key: nodeId, tap: true })
+    const r = await this.grpc.interact({ node_key: nodeId, tap: true, scroll_into_view: false, wait: undefined })
     if (!r.success) throw new Error(r.error)
   }
 
   async longPress(nodeId: string): Promise<void> {
-    const r = await this.grpc.interact({ node_key: nodeId, long_press: true })
+    const r = await this.grpc.interact({ node_key: nodeId, long_press: true, scroll_into_view: false, wait: undefined })
     if (!r.success) throw new Error(r.error)
   }
 
@@ -98,6 +95,9 @@ export class LiveSession {
 }
 
 function nodeKey(n: AccessibilityNode): string {
-  return n.node_key || n.resource_id ||
+  return (
+    n.node_key ||
+    n.resource_id ||
     `${n.class_name}@${n.bounds?.left},${n.bounds?.top},${n.bounds?.right},${n.bounds?.bottom}`
+  )
 }

@@ -9,10 +9,7 @@ import { serveCommand } from './commands/serve'
 
 const program = new Command()
 
-program
-  .name('moblight')
-  .description('moblight CLI — event-driven Android test automation')
-  .version('0.1.0')
+program.name('moblight').description('moblight CLI — event-driven Android test automation').version('0.1.0')
 
 program.addCommand(installDaemonCommand)
 program.addCommand(connectCommand)

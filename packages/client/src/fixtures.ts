@@ -1,11 +1,4 @@
-import {
-  test as base,
-  beforeAll,
-  beforeEach,
-  afterAll,
-  afterEach,
-  describe,
-} from 'vitest'
+import { test as base, beforeAll, beforeEach, afterAll, afterEach, describe } from 'vitest'
 import type { TestAPI } from 'vitest'
 import { writeFileSync, mkdirSync } from 'fs'
 import { join } from 'path'
@@ -18,12 +11,12 @@ import { PoolClient } from './pool/PoolClient'
 import AdmZip from 'adm-zip'
 
 type IndexEntry = {
-  name:     string
-  status:   string | undefined
+  name: string
+  status: string | undefined
   duration: number | undefined
-  retries:  number
-  savedAt:  number
-  file?:    string
+  retries: number
+  savedAt: number
+  file?: string
 }
 
 // ── Default retry predicate ───────────────────────────────────────────────────
@@ -35,7 +28,7 @@ type IndexEntry = {
  * Assertion errors (wrong value, wrong state) are intentionally excluded:
  * retrying them masks real failures and wastes time.
  */
-function defaultShouldRetry(err: unknown): boolean {
+export function defaultShouldRetry(err: unknown): boolean {
   if (!(err instanceof Error)) return false
   // Vitest / Chai assertion failures → real bug, don't retry.
   if (err.name === 'AssertionError') return false
@@ -53,48 +46,48 @@ function defaultShouldRetry(err: unknown): boolean {
 // ── Trace entry types ─────────────────────────────────────────────────────────
 
 type DiffNode = {
-  node_key:     string
-  resource_id:  string
-  class_name:   string
-  text:         string
+  node_key: string
+  resource_id: string
+  class_name: string
+  text: string
   content_desc: string
-  bounds:       { left: number; top: number; right: number; bottom: number }
-  clickable:    boolean
-  focused:      boolean
-  visible:      boolean
-  enabled:      boolean
-  checked:      boolean
-  editable:     boolean
-  scrollable:   boolean
+  bounds: { left: number; top: number; right: number; bottom: number }
+  clickable: boolean
+  focused: boolean
+  visible: boolean
+  enabled: boolean
+  checked: boolean
+  editable: boolean
+  scrollable: boolean
   content_hash: number
 }
 
 /** Standard trace — lightweight summary of each event. */
 type UITraceEntry = {
-  ms:       number
-  kind:     'ui'
-  type:     string
+  ms: number
+  kind: 'ui'
+  type: string
   source_id: string
-  text:     string
+  text: string
   diffs: Array<{ kind: string; key: string; text: string; visible: boolean }>
 }
 
 /** Verbose trace — all node fields for every diff, plus server timestamp and sequence. */
 type UITraceEntryVerbose = {
-  ms:        number
-  seq:       number
-  kind:      'ui'
-  type:      string
+  ms: number
+  seq: number
+  kind: 'ui'
+  type: string
   source_id: string
-  text:      string
+  text: string
   server_ts: string | number
   diff_count: number
   diffs: Array<{ kind: string; key: string; node: DiffNode | null }>
 }
 
 type PermissionTraceEntry = {
-  ms:         number
-  kind:       'permission'
+  ms: number
+  kind: 'permission'
   permission: string
 }
 
@@ -103,19 +96,19 @@ type ActionTraceEntry = { ms: number; kind: 'action' } & ActionEvent
 type NavigationTraceEntry = { ms: number; kind: 'navigation' } & NavigationEvent
 
 type ScreenshotTraceEntry = {
-  ms:   number
+  ms: number
   kind: 'screenshot'
-  step: number   // action index this follows; -1 = failure screenshot at test end
+  step: number // action index this follows; -1 = failure screenshot at test end
   file: string
 }
 
 type MetaEntry = {
-  ms:       0
-  kind:     'meta'
-  test:     string
-  status:   string | undefined
+  ms: 0
+  kind: 'meta'
+  test: string
+  status: string | undefined
   duration: number | undefined
-  retries:  number
+  retries: number
 }
 
 type TraceEntry =
@@ -140,7 +133,10 @@ function updateTraceIndex(traceDir: string, entry: IndexEntry): void {
   try {
     const indexDir = join(traceDir, '.index')
     mkdirSync(indexDir, { recursive: true })
-    const safeName = entry.name.replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '').toLowerCase()
+    const safeName = entry.name
+      .replace(/[^a-z0-9]+/gi, '_')
+      .replace(/^_|_$/g, '')
+      .toLowerCase()
     writeFileSync(join(indexDir, `${safeName}.json`), JSON.stringify(entry))
   } catch {
     // Index update is best-effort — never fail a test over it.
@@ -161,11 +157,11 @@ type DeviceFixtures = {
 type MoblightExtras = {
   /** Create a new test with per-file options (scope, reset, retries, etc.). */
   makeTest: (options?: MakeTestOptions) => MoblightTest
-  beforeAll:  typeof beforeAll
+  beforeAll: typeof beforeAll
   beforeEach: typeof beforeEach
-  afterAll:   typeof afterAll
-  afterEach:  typeof afterEach
-  describe:   typeof describe
+  afterAll: typeof afterAll
+  afterEach: typeof afterEach
+  describe: typeof describe
 }
 
 /** The full test API: device fixture + vitest hooks + `makeTest` factory. */
@@ -260,17 +256,23 @@ export function configureTest(opts: GlobalTestOptions): void {
  */
 export function makeTest(options: MakeTestOptions = {}): MoblightTest {
   // Priority: explicit options > _globalDefaults > env vars > built-in defaults.
-  const envTraceMode    = process.env.MOBLIGHT_TRACE_MODE    as TraceMode | undefined
-  const envScreenshots  = process.env.MOBLIGHT_SCREENSHOTS   as 'off' | 'on-failure' | 'on-action' | undefined
-  const envTraceDir     = process.env.MOBLIGHT_TRACE_DIR
+  const envTraceMode = process.env.MOBLIGHT_TRACE_MODE as TraceMode | undefined
+  const envScreenshots = process.env.MOBLIGHT_SCREENSHOTS as 'off' | 'on-failure' | 'on-action' | undefined
+  const envTraceDir = process.env.MOBLIGHT_TRACE_DIR
 
   const merged = { ..._globalDefaults, ...options }
-  const { serial, scope = 'test', config = {},
-          traceDir     = envTraceDir     ?? 'results/traces',
-          traceMode    = envTraceMode    ?? 'on',
-          verbose      = false,
-          screenshots  = envScreenshots  ?? 'on-failure',
-          reset, retries = 0, retryOn } = merged
+  const {
+    serial,
+    scope = 'test',
+    config = {},
+    traceDir = envTraceDir ?? 'results/traces',
+    traceMode = envTraceMode ?? 'on',
+    verbose = false,
+    screenshots = envScreenshots ?? 'on-failure',
+    reset,
+    retries = 0,
+    retryOn,
+  } = merged
 
   // Shared retry counter — updated by makeRetryBody so _trace can read it.
   const retryState = { count: 0 }
@@ -305,7 +307,10 @@ export function makeTest(options: MakeTestOptions = {}): MoblightTest {
     _trace: [
       async ({ device, task }, use) => {
         device.testFilepath = task.file?.filepath
-        if (!traceDir || traceMode === 'off') { await use(); return }
+        if (!traceDir || traceMode === 'off') {
+          await use()
+          return
+        }
 
         const entries: TraceEntry[] = []
         const t0 = Date.now()
@@ -319,56 +324,59 @@ export function makeTest(options: MakeTestOptions = {}): MoblightTest {
         const uiListener = verbose
           ? (event: UIEvent) => {
               entries.push({
-                ms:         Date.now() - t0,
-                seq:        seq++,
-                kind:       'ui',
-                type:       event.type,
-                source_id:  event.source_id ?? '',
-                text:       event.text ?? '',
-                server_ts:  event.timestamp,
+                ms: Date.now() - t0,
+                seq: seq++,
+                kind: 'ui',
+                type: event.type,
+                source_id: event.source_id ?? '',
+                text: event.text ?? '',
+                server_ts: event.timestamp,
                 diff_count: event.diffs?.length ?? 0,
-                diffs: (event.diffs ?? []).map(d => ({
+                diffs: (event.diffs ?? []).map((d) => ({
                   kind: d.kind,
-                  key:  d.key,
-                  node: d.node ? {
-                    node_key:     d.node.node_key,
-                    resource_id:  d.node.resource_id,
-                    class_name:   d.node.class_name,
-                    text:         d.node.text,
-                    content_desc: d.node.content_desc,
-                    bounds:       d.node.bounds,
-                    clickable:    d.node.clickable,
-                    focused:      d.node.focused,
-                    visible:      d.node.visible,
-                    enabled:      d.node.enabled,
-                    checked:      d.node.checked,
-                    editable:     d.node.editable,
-                    scrollable:   d.node.scrollable,
-                    content_hash: d.node.content_hash,
-                  } : null,
+                  key: d.key,
+                  node: d.node
+                    ? {
+                        node_key: d.node.node_key,
+                        resource_id: d.node.resource_id,
+                        class_name: d.node.class_name,
+                        text: d.node.text,
+                        content_desc: d.node.content_desc,
+                        bounds: d.node.bounds,
+                        clickable: d.node.clickable,
+                        focused: d.node.focused,
+                        visible: d.node.visible,
+                        enabled: d.node.enabled,
+                        checked: d.node.checked,
+                        editable: d.node.editable,
+                        scrollable: d.node.scrollable,
+                        content_hash: d.node.content_hash,
+                      }
+                    : null,
                 })),
               })
             }
           : (event: UIEvent) => {
               entries.push({
-                ms:        Date.now() - t0,
-                kind:      'ui',
-                type:      event.type,
+                ms: Date.now() - t0,
+                kind: 'ui',
+                type: event.type,
                 source_id: event.source_id ?? '',
-                text:      event.text ?? '',
-                diffs: event.diffs?.map(d => ({
-                  kind:    d.kind,
-                  key:     d.key,
-                  text:    d.node?.text ?? '',
-                  visible: d.node?.visible ?? false,
-                })) ?? [],
+                text: event.text ?? '',
+                diffs:
+                  event.diffs?.map((d) => ({
+                    kind: d.kind,
+                    key: d.key,
+                    text: d.node?.text ?? '',
+                    visible: d.node?.visible ?? false,
+                  })) ?? [],
               })
             }
 
         const permissionListener = (dialog: PermissionDialog) => {
           entries.push({
-            ms:         Date.now() - t0,
-            kind:       'permission',
+            ms: Date.now() - t0,
+            kind: 'permission',
             permission: dialog.permission,
           })
         }
@@ -402,40 +410,46 @@ export function makeTest(options: MakeTestOptions = {}): MoblightTest {
         // Decide whether to persist based on traceMode.
         const testState = task.result?.state
         const shouldSave =
-          traceMode === 'on'                                         ? true  :
-          traceMode === 'retain-on-failure' && testState === 'fail'  ? true  :
-          traceMode === 'on-first-retry'    && retryState.count >= 1 ? true  :
-          false
+          traceMode === 'on'
+            ? true
+            : traceMode === 'retain-on-failure' && testState === 'fail'
+              ? true
+              : traceMode === 'on-first-retry' && retryState.count >= 1
+                ? true
+                : false
 
         if (!shouldSave) return
 
         // Capture a failure screenshot when the test failed, unless screenshots
         // are fully disabled. 'on-failure' and 'on-action' both get this.
         if (testState === 'fail' && screenshots !== 'off') {
-          const failMs  = Date.now() - t0
+          const failMs = Date.now() - t0
           const failBuf = await device.screenshot().catch(() => null)
           if (failBuf) {
             pendingShots.push({ step: -1, ms: failMs, promise: Promise.resolve(failBuf) })
           }
         }
 
-        const safeName = task.name.replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '').toLowerCase()
+        const safeName = task.name
+          .replace(/[^a-z0-9]+/gi, '_')
+          .replace(/^_|_$/g, '')
+          .toLowerCase()
 
         // Prepend meta entry so viewers can display test summary without extra bookkeeping.
         entries.unshift({
-          ms:       0,
-          kind:     'meta',
-          test:     task.name,
-          status:   testState,
+          ms: 0,
+          kind: 'meta',
+          test: task.name,
+          status: testState,
           duration: Date.now() - t0,
-          retries:  retryState.count,
+          retries: retryState.count,
         } satisfies MetaEntry)
 
         // Resolve all pending screenshots, then bundle everything into a single zip.
         const screenshotBuffers = new Map<string, Buffer>()
         await Promise.all(
           pendingShots.map(({ step, ms, promise }) =>
-            promise.then(buf => {
+            promise.then((buf) => {
               if (!buf) return
               const file = `screenshots/${step === -1 ? 'failure' : step}.jpg`
               entries.push({ ms, kind: 'screenshot', step, file })
@@ -451,7 +465,14 @@ export function makeTest(options: MakeTestOptions = {}): MoblightTest {
 
         mkdirSync(traceDir, { recursive: true })
         zip.writeZip(join(traceDir, `${safeName}.zip`))
-        updateTraceIndex(traceDir, { name: task.name, file: task.file?.filepath, status: testState, duration: task.result?.duration, retries: retryState.count, savedAt: Date.now() })
+        updateTraceIndex(traceDir, {
+          name: task.name,
+          file: task.file?.filepath,
+          status: testState,
+          duration: task.result?.duration,
+          retries: retryState.count,
+          savedAt: Date.now(),
+        })
       },
       { auto: true },
     ],
@@ -465,7 +486,10 @@ export function makeTest(options: MakeTestOptions = {}): MoblightTest {
             await reset(device)
           } catch (err) {
             const msg = `reset() failed before test — ${(err as Error).message ?? err}`
-            if (err instanceof Error) { err.message = msg; throw err }
+            if (err instanceof Error) {
+              err.message = msg
+              throw err
+            }
             throw new Error(msg)
           }
         }
@@ -505,23 +529,25 @@ export function makeTest(options: MakeTestOptions = {}): MoblightTest {
    * the body is re-executed (with a reset) up to `retries` more times.
    * Fixture args (including `device`) are forwarded unchanged.
    */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const makeRetryBody = (fn: (...args: any[]) => Promise<void>) =>
     async function (this: unknown, ...args: Parameters<typeof fn>) {
       const { device } = args[0] as { device: Device }
       for (let attempt = 0; ; attempt++) {
+        if (device.crashed) throw new Error('[moblight] daemon crashed — instrumentation process exited unexpectedly')
         retryState.count = attempt
         try {
           return await fn.apply(this, args)
         } catch (err) {
+          // Don't retry if the daemon crashed — it won't recover within the test run.
+          if (device.crashed) throw err
           if (attempt >= retries || !shouldRetry(err)) throw err
-          process.stderr.write(
-            `[moblight] retry ${attempt + 1}/${retries} — ${(err as Error).message}\n`
-          )
+          process.stderr.write(`[moblight] retry ${attempt + 1}/${retries} — ${(err as Error).message}\n`)
           if (reset) {
-            try { await reset(device) } catch (e) {
-              throw new Error(
-                `reset() failed during retry ${attempt + 1}: ${(e as Error).message}`
-              )
+            try {
+              await reset(device)
+            } catch (e) {
+              throw new Error(`reset() failed during retry ${attempt + 1}: ${(e as Error).message}`)
             }
           }
         }
@@ -533,6 +559,7 @@ export function makeTest(options: MakeTestOptions = {}): MoblightTest {
   // .each is left unwrapped (two-call signature; wrap the inner fn there if needed).
   return new Proxy(t, {
     apply(target, thisArg, [name, fn, opts]) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       return Reflect.apply(target as any, thisArg, [name, makeRetryBody(fn), opts])
     },
     get(target, prop: string) {
@@ -540,6 +567,7 @@ export function makeTest(options: MakeTestOptions = {}): MoblightTest {
       const val = Reflect.get(target, prop)
       if (typeof val !== 'function' || prop === 'extend' || prop === 'each') return val
       return new Proxy(val, {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         apply(subTarget, subThis, args: any[]) {
           if (typeof args[1] === 'function') args[1] = makeRetryBody(args[1])
           return Reflect.apply(subTarget, subThis, args)

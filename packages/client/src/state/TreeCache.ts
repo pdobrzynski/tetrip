@@ -1,29 +1,29 @@
 import { GrpcClient } from '../transport/GrpcClient'
 import { AccessibilityNode, AccessibilityTree } from './StateDetector'
-import { LocatorQuery } from '../Locator'
+import { LocatorQuery, BoundsQuery, normaliseBounds } from '../Locator'
 import { NodeDiff } from '../session/EventStream'
 
 interface NodeIndex {
-  byText:        Map<string, AccessibilityNode[]>
+  byText: Map<string, AccessibilityNode[]>
   byContentDesc: Map<string, AccessibilityNode[]>
-  byResourceId:  Map<string, AccessibilityNode[]>
-  byClassName:   Map<string, AccessibilityNode[]>
-  editable:      AccessibilityNode[]
+  byResourceId: Map<string, AccessibilityNode[]>
+  byClassName: Map<string, AccessibilityNode[]>
+  editable: AccessibilityNode[]
 }
 
 function buildIndex(nodes: AccessibilityNode[]): NodeIndex {
-  const byText        = new Map<string, AccessibilityNode[]>()
+  const byText = new Map<string, AccessibilityNode[]>()
   const byContentDesc = new Map<string, AccessibilityNode[]>()
-  const byResourceId  = new Map<string, AccessibilityNode[]>()
-  const byClassName   = new Map<string, AccessibilityNode[]>()
+  const byResourceId = new Map<string, AccessibilityNode[]>()
+  const byClassName = new Map<string, AccessibilityNode[]>()
   const editable: AccessibilityNode[] = []
 
   function index(n: AccessibilityNode) {
-    if (n.text)         push(byText,        n.text, n)
+    if (n.text) push(byText, n.text, n)
     if (n.content_desc) push(byContentDesc, n.content_desc, n)
-    if (n.resource_id)  push(byResourceId,  n.resource_id, n)
-    if (n.class_name)   push(byClassName,   n.class_name.toLowerCase(), n)
-    if (n.editable)     editable.push(n)
+    if (n.resource_id) push(byResourceId, n.resource_id, n)
+    if (n.class_name) push(byClassName, n.class_name.toLowerCase(), n)
+    if (n.editable) editable.push(n)
     for (const child of n.children ?? []) index(child)
   }
 
@@ -37,20 +37,13 @@ function push(map: Map<string, AccessibilityNode[]>, key: string, node: Accessib
   else map.set(key, [node])
 }
 
-function matchesBounds(
-  node: AccessibilityNode,
-  q: LocatorQuery['bounds'] & {}
-): boolean {
-  const tolerance = (q as any).tolerance ?? 0
+function matchesBounds(node: AccessibilityNode, q: BoundsQuery): boolean {
+  const { left, top, right, bottom, tolerance } = normaliseBounds(q)
   const b = node.bounds
-  const left   = (q as any).left
-  const top    = (q as any).top
-  const right  = 'right'  in q ? (q as any).right  : left  + (q as any).width
-  const bottom = 'bottom' in q ? (q as any).bottom : top   + (q as any).height
   return (
-    Math.abs(b.left   - left)   <= tolerance &&
-    Math.abs(b.top    - top)    <= tolerance &&
-    Math.abs(b.right  - right)  <= tolerance &&
+    Math.abs(b.left - left) <= tolerance &&
+    Math.abs(b.top - top) <= tolerance &&
+    Math.abs(b.right - right) <= tolerance &&
     Math.abs(b.bottom - bottom) <= tolerance
   )
 }
@@ -67,7 +60,7 @@ function matchesBounds(
  */
 export class TreeCache {
   private snapshot: AccessibilityTree | null = null
-  private index:    NodeIndex | null = null
+  private index: NodeIndex | null = null
   private dirty = true
   private pending: Promise<AccessibilityTree> | null = null
   private invalidatedDuringFetch = false
@@ -121,11 +114,13 @@ export class TreeCache {
 
     this.invalidatedDuringFetch = false
 
-    this.pending = this.grpc.getTree()
+    this.pending = this.grpc
+      .getTree()
       .then((tree: AccessibilityTree) => {
         this.setSnapshot(tree)
         this.pending = null
-        if (!this.invalidatedDuringFetch) this.dirty = false
+        // setSnapshot sets dirty=false; if invalidate() fired mid-flight, override it back
+        if (this.invalidatedDuringFetch) this.dirty = true
         return this.snapshot!
       })
       .catch((err: unknown) => {
@@ -163,10 +158,7 @@ export class TreeCache {
       pool = intersect(pool, byId)
     }
     if (q.name !== undefined) {
-      const byName = new Set([
-        ...(idx.byText.get(q.name) ?? []),
-        ...(idx.byContentDesc.get(q.name) ?? []),
-      ])
+      const byName = new Set([...(idx.byText.get(q.name) ?? []), ...(idx.byContentDesc.get(q.name) ?? [])])
       pool = intersect(pool, Array.from(byName))
     }
     if (q.className !== undefined) {
@@ -180,7 +172,7 @@ export class TreeCache {
 
     if (q.bounds !== undefined) {
       const src = pool ?? this.snapshot.nodes
-      pool = src.filter(n => matchesBounds(n, q.bounds!))
+      pool = src.filter((n) => matchesBounds(n, q.bounds!))
     }
 
     return pool ?? this.snapshot.nodes
@@ -193,25 +185,25 @@ export class TreeCache {
 
   private setSnapshot(tree: AccessibilityTree): void {
     this.snapshot = tree
-    this.index    = buildIndex(tree.nodes)
-    this.dirty    = false
+    this.index = buildIndex(tree.nodes)
+    this.dirty = false
   }
 }
 
 function nodeKey(n: AccessibilityNode): string {
-  return n.node_key || n.resource_id ||
+  return (
+    n.node_key ||
+    n.resource_id ||
     `${n.class_name}@${n.bounds?.left},${n.bounds?.top},${n.bounds?.right},${n.bounds?.bottom}`
+  )
 }
 
 /**
  * Intersection of a running candidate pool and a new set.
  * If pool is null (no filter applied yet) the new set becomes the pool.
  */
-function intersect(
-  pool: AccessibilityNode[] | null,
-  candidates: AccessibilityNode[]
-): AccessibilityNode[] {
+function intersect(pool: AccessibilityNode[] | null, candidates: AccessibilityNode[]): AccessibilityNode[] {
   if (pool === null) return candidates
   const set = new Set(candidates)
-  return pool.filter(n => set.has(n))
+  return pool.filter((n) => set.has(n))
 }

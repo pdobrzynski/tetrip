@@ -32,25 +32,23 @@ function stripPackagePrefix(resourceId: string): string {
 export class StateDetector {
   hash(tree: AccessibilityTree): string {
     const signature = tree.nodes
-      .filter(n => n.clickable || n.focused)
-      .map(n => `${n.resource_id}:${n.class_name}`)
+      .filter((n) => n.clickable || n.focused)
+      .map((n) => `${n.resource_id}:${n.class_name}`)
       .sort()
       .join('|')
     return createHash('sha1').update(signature).digest('hex').slice(0, 12)
   }
 
   label(tree: AccessibilityTree): string {
-    const ids = tree.nodes
-      .map(n => stripPackagePrefix(n.resource_id))
-      .filter(id => id.length > 0)
+    const ids = tree.nodes.map((n) => stripPackagePrefix(n.resource_id)).filter((id) => id.length > 0)
 
     // Prefer the LAST "screen" match: diff-added nodes for the incoming screen are
     // appended to tree.nodes (Map insertion order), so the last match reliably
     // identifies the destination even when both screens' nodes overlap during animations.
-    const screenIds = ids.filter(id => SCREEN_PATTERNS.test(id))
-    if (screenIds.length > 0) return screenIds[screenIds.length - 1]
+    const screenIds = ids.filter((id) => SCREEN_PATTERNS.test(id))
+    if (screenIds.length > 0) return screenIds[screenIds.length - 1]!
 
-    const focused = tree.nodes.find(n => n.focused)
+    const focused = tree.nodes.find((n) => n.focused)
     if (focused) {
       const id = stripPackagePrefix(focused.resource_id)
       if (id) return id

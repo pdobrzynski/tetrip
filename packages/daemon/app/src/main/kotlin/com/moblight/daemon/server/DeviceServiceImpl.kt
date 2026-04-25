@@ -200,7 +200,6 @@ class DeviceServiceImpl(
     // ── Interact ──────────────────────────────────────────────────────────────────
 
     /**
-     * Playwright-style single-round-trip action.
      *
      * 1. Resolve — retries until the node is visible + enabled (+ editable for type/clear).
      * 2. Act     — performs tap / long-press / type / clear.

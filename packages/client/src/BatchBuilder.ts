@@ -1,27 +1,29 @@
 import { GrpcClient } from './transport/GrpcClient'
+import type { BatchAction } from './generated/device'
+import { WaitCondition_Kind } from './generated/device'
 import { TreeCache } from './state/TreeCache'
 import { Waiter } from './state/Waiter'
 import { Locator, ActionEvent, describeQuery } from './Locator'
 
 type PendingAction =
-  | { kind: 'tap';          x: number; y: number }
-  | { kind: 'tap_loc';      locator: Locator }
-  | { kind: 'long_press';   x: number; y: number }
+  | { kind: 'tap'; x: number; y: number }
+  | { kind: 'tap_loc'; locator: Locator }
+  | { kind: 'long_press'; x: number; y: number }
   | { kind: 'longpress_loc'; locator: Locator }
-  | { kind: 'type_text';    text: string }
-  | { kind: 'type_into';    locator: Locator; text: string }
-  | { kind: 'swipe';        x1: number; y1: number; x2: number; y2: number; ms: number }
+  | { kind: 'type_text'; text: string }
+  | { kind: 'type_into'; locator: Locator; text: string }
+  | { kind: 'swipe'; x1: number; y1: number; x2: number; y2: number; ms: number }
   | { kind: 'go_back' }
   | { kind: 'hide_keyboard' }
   | { kind: 'wait_visible'; locator: Locator; timeout: number }
-  | { kind: 'wait_hidden';  locator: Locator; timeout: number }
-  | { kind: 'delay';        ms: number }
+  | { kind: 'wait_hidden'; locator: Locator; timeout: number }
+  | { kind: 'delay'; ms: number }
 
 export interface BatchResult {
-  success:  boolean
+  success: boolean
   failedAt: number
-  error:    string
-  results:  Array<{ success: boolean; error: string }>
+  error: string
+  results: Array<{ success: boolean; error: string }>
 }
 
 /**
@@ -47,7 +49,7 @@ export class BatchBuilder {
     private readonly treeCache: TreeCache,
     private readonly waiter: Waiter,
     private readonly grpc: GrpcClient,
-    private readonly onAction?: (e: ActionEvent) => void,
+    private readonly onAction?: (e: ActionEvent) => void
   ) {}
 
   /** Tap at raw screen coordinates. */
@@ -132,18 +134,18 @@ export class BatchBuilder {
 
     this.onAction?.({ action: 'batch', steps: this.pending.map(describePending) })
 
-    const actions: object[] = []
+    const actions: BatchAction[] = []
     for (let i = 0; i < this.pending.length; i++) {
-      actions.push(await this.resolveStep(this.pending[i], i, perStepTimeout))
+      actions.push(await this.resolveStep(this.pending[i]!, i, perStepTimeout))
     }
 
     const raw = await this.grpc.batchActions({ actions })
 
     const result: BatchResult = {
-      success:  raw.success,
+      success: raw.success,
       failedAt: raw.failed_at,
-      error:    raw.error,
-      results:  raw.results,
+      error: raw.error,
+      results: raw.results,
     }
 
     if (!result.success) {
@@ -159,13 +161,13 @@ export class BatchBuilder {
    * snapshots until `timeout` elapses. Coordinate/text actions resolve
    * immediately — they carry no element reference to wait for.
    */
-  private async resolveStep(p: PendingAction, step: number, timeout: number): Promise<object> {
+  private async resolveStep(p: PendingAction, step: number, timeout: number): Promise<BatchAction> {
     if (
-      p.kind === 'tap'         ||
-      p.kind === 'long_press'  ||
-      p.kind === 'type_text'   ||
-      p.kind === 'swipe'       ||
-      p.kind === 'go_back'     ||
+      p.kind === 'tap' ||
+      p.kind === 'long_press' ||
+      p.kind === 'type_text' ||
+      p.kind === 'swipe' ||
+      p.kind === 'go_back' ||
       p.kind === 'hide_keyboard' ||
       p.kind === 'delay'
     ) {
@@ -189,7 +191,7 @@ export class BatchBuilder {
     }
   }
 
-  private resolve(p: PendingAction, stepIndex: number): object {
+  private resolve(p: PendingAction, stepIndex: number): BatchAction {
     switch (p.kind) {
       case 'tap': {
         return { tap: { x: p.x, y: p.y } }
@@ -223,18 +225,17 @@ export class BatchBuilder {
       }
       case 'wait_visible': {
         const key = this.nodeKeyOf(p.locator, stepIndex)
-        return { wait: { kind: 'NODE_VISIBLE', node_key: key, timeout_ms: p.timeout } }
+        return { wait: { kind: WaitCondition_Kind.NODE_VISIBLE, node_key: key, timeout_ms: p.timeout, delay_ms: 0 } }
       }
       case 'wait_hidden': {
         const key = this.nodeKeyOf(p.locator, stepIndex)
-        return { wait: { kind: 'NODE_HIDDEN', node_key: key, timeout_ms: p.timeout } }
+        return { wait: { kind: WaitCondition_Kind.NODE_HIDDEN, node_key: key, timeout_ms: p.timeout, delay_ms: 0 } }
       }
       case 'delay': {
-        return { wait: { kind: 'DELAY', delay_ms: p.ms } }
+        return { wait: { kind: WaitCondition_Kind.DELAY, delay_ms: p.ms, node_key: '', timeout_ms: 0 } }
       }
     }
   }
-
 
   /**
    * Returns the nth-editable index of the node matched by `locator`.
@@ -242,15 +243,11 @@ export class BatchBuilder {
    */
   private editableIndexOf(locator: Locator, step: number): number {
     const nodes = this.treeCache.query(locator.query)
-    const node  = nodes[0]
-    if (!node) throw new Error(
-      `Batch step ${step}: element not found — ${describeQuery(locator.query)}`
-    )
+    const node = nodes[0]
+    if (!node) throw new Error(`Batch step ${step}: element not found — ${describeQuery(locator.query)}`)
     const editables = this.treeCache.editableNodes()
     const index = editables.indexOf(node)
-    if (index === -1) throw new Error(
-      `Batch step ${step}: element is not editable — ${describeQuery(locator.query)}`
-    )
+    if (index === -1) throw new Error(`Batch step ${step}: element is not editable — ${describeQuery(locator.query)}`)
     return index
   }
 
@@ -263,36 +260,48 @@ export class BatchBuilder {
    * to the resourceId suffix — the daemon matches with endsWith so this still resolves
    * correctly once the node appears.
    */
-   private nodeKeyOf(locator: Locator, step: number): string {
+  private nodeKeyOf(locator: Locator, step: number): string {
     const nodes = this.treeCache.query(locator.query)
     if (nodes[0]) return nodes[0].node_key || nodes[0].resource_id
 
     // Node not in snapshot yet — derive a synthetic wait key the daemon can match
     // against the live tree once the target screen appears.
     const q = locator.query
-    if (q.resourceId)  return q.resourceId
+    if (q.resourceId) return q.resourceId
     if (q.contentDesc) return `@desc:${q.contentDesc}`
-    if (q.text)        return `@text:${q.text}`
+    if (q.text) return `@text:${q.text}`
     throw new Error(
       `Batch step ${step}: cannot derive wait key — node not found and query has no ` +
-      `resourceId, contentDesc, or text to fall back on. ${describeQuery(q)}`
+        `resourceId, contentDesc, or text to fall back on. ${describeQuery(q)}`
     )
   }
 }
 
 function describePending(p: PendingAction): string {
   switch (p.kind) {
-    case 'tap':           return `tap(${p.x}, ${p.y})`
-    case 'tap_loc':       return `tap(${describeQuery(p.locator.query)})`
-    case 'long_press':    return `longPress(${p.x}, ${p.y})`
-    case 'longpress_loc': return `longPress(${describeQuery(p.locator.query)})`
-    case 'type_text':     return `typeText("${p.text}")`
-    case 'type_into':     return `typeInto(${describeQuery(p.locator.query)}, "${p.text}")`
-    case 'swipe':         return `swipe(${p.x1},${p.y1} → ${p.x2},${p.y2} ${p.ms}ms)`
-    case 'go_back':       return `goBack()`
-    case 'hide_keyboard': return `hideKeyboard()`
-    case 'wait_visible':  return `waitVisible(${describeQuery(p.locator.query)}, ${p.timeout}ms)`
-    case 'wait_hidden':   return `waitHidden(${describeQuery(p.locator.query)}, ${p.timeout}ms)`
-    case 'delay':         return `delay(${p.ms}ms)`
+    case 'tap':
+      return `tap(${p.x}, ${p.y})`
+    case 'tap_loc':
+      return `tap(${describeQuery(p.locator.query)})`
+    case 'long_press':
+      return `longPress(${p.x}, ${p.y})`
+    case 'longpress_loc':
+      return `longPress(${describeQuery(p.locator.query)})`
+    case 'type_text':
+      return `typeText("${p.text}")`
+    case 'type_into':
+      return `typeInto(${describeQuery(p.locator.query)}, "${p.text}")`
+    case 'swipe':
+      return `swipe(${p.x1},${p.y1} → ${p.x2},${p.y2} ${p.ms}ms)`
+    case 'go_back':
+      return `goBack()`
+    case 'hide_keyboard':
+      return `hideKeyboard()`
+    case 'wait_visible':
+      return `waitVisible(${describeQuery(p.locator.query)}, ${p.timeout}ms)`
+    case 'wait_hidden':
+      return `waitHidden(${describeQuery(p.locator.query)}, ${p.timeout}ms)`
+    case 'delay':
+      return `delay(${p.ms}ms)`
   }
 }

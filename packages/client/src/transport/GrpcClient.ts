@@ -1,151 +1,132 @@
 import * as grpc from '@grpc/grpc-js'
-import * as protoLoader from '@grpc/proto-loader'
-import path from 'path'
+import { DeviceServiceClient as _GeneratedClient } from '../generated/device'
+import type {
+  ActionResult,
+  TapRequest,
+  TypeRequest,
+  TypeIntoNthRequest,
+  SwipeRequest,
+  ScreenshotResult,
+  ScrollRequest,
+  PressKeyRequest,
+  ClearTextRequest,
+  BatchRequest,
+  BatchResult,
+  InteractRequest,
+  InteractResult,
+  UIEvent,
+  AccessibilityTree as GeneratedTree,
+} from '../generated/device'
+import type { AccessibilityTree } from '../state/StateDetector'
 
-const PROTO_PATH = path.resolve(__dirname, '../../../../proto/device.proto')
+// Re-export all message types so existing consumers need no import changes.
+export type {
+  ActionResult,
+  QueryLocator,
+  InteractRequest,
+  InteractResult,
+  BatchAction,
+  BatchRequest,
+  BatchResult,
+  TapRequest,
+  TypeRequest,
+  SwipeRequest,
+  ScreenshotResult,
+} from '../generated/device'
 
-export interface ActionResult {
-  success: boolean
-  error: string
-  started_at: string  // epoch ms as string (proto3 int64 → string in grpc-js)
-  finished_at: string
-}
-
-export interface QueryLocator {
-  resource_id?:  string
-  text?:         string
-  content_desc?: string
-  class_name?:   string
-  name?:         string
-}
-
-export interface InteractRequest {
-  node_key?: string
-  query?:    QueryLocator
-  tap?:        boolean
-  long_press?: boolean
-  type_text?:  string
-  clear_text?: boolean
-
-  scroll_content?: { direction: string; distance_px?: number }
-  swipe_finger?:   { direction: string; distance_px?: number }
-
-  scroll_into_view?: boolean
-
-  wait?: {
-    wait_for_idle?:   boolean
-    quiet_window_ms?: number
-    timeout_ms?:      number
-    conditions?: Array<{
-      node_visible?: QueryLocator
-      node_hidden?:  QueryLocator
-    }>
-  }
-}
-
-const packageDef = protoLoader.loadSync(PROTO_PATH, {
-  keepCase: true,
-  longs: String,
-  enums: String,
-  defaults: true,
-  oneofs: true,
-})
-
-const protoDesc = grpc.loadPackageDefinition(packageDef) as any
-const DeviceService = protoDesc.nova.DeviceService
+type _Client = InstanceType<typeof _GeneratedClient>
+type _CB<T> = (err: grpc.ServiceError | null, res: T) => void
 
 export class GrpcClient {
-  private client: any
+  private readonly _client: _Client
 
   constructor(address: string) {
-    this.client = new DeviceService(address, grpc.credentials.createInsecure())
+    this._client = new _GeneratedClient(address, grpc.credentials.createInsecure())
   }
 
   waitReady(timeoutMs: number): Promise<void> {
     return new Promise((resolve, reject) => {
-      const deadline = new Date(Date.now() + timeoutMs)
-      this.client.waitForReady(deadline, (err: Error | null) => {
+      this._client.waitForReady(new Date(Date.now() + timeoutMs), (err) => {
         if (err) reject(err)
         else resolve()
       })
     })
   }
 
-  tap(req: { x: number; y: number }): Promise<ActionResult> {
-    return this.unary('tap', req)
+  tap(req: TapRequest): Promise<ActionResult> {
+    return this._unary((cb) => this._client.tap(req, cb))
   }
 
-  type(req: { text: string }): Promise<ActionResult> {
-    return this.unary('type', req)
+  type(req: TypeRequest): Promise<ActionResult> {
+    return this._unary((cb) => this._client.type(req, cb))
   }
 
-  typeIntoNth(req: { index: number; text: string }): Promise<ActionResult> {
-    return this.unary('typeIntoNth', req)
+  typeIntoNth(req: TypeIntoNthRequest): Promise<ActionResult> {
+    return this._unary((cb) => this._client.typeIntoNth(req, cb))
   }
 
-  longPress(req: { x: number; y: number }): Promise<ActionResult> {
-    return this.unary('longPress', req)
+  longPress(req: TapRequest): Promise<ActionResult> {
+    return this._unary((cb) => this._client.longPress(req, cb))
   }
 
   goBack(): Promise<ActionResult> {
-    return this.unary('goBack', {})
+    return this._unary((cb) => this._client.goBack({}, cb))
   }
 
   hideKeyboard(): Promise<ActionResult> {
-    return this.unary('hideKeyboard', {})
+    return this._unary((cb) => this._client.hideKeyboard({}, cb))
   }
 
-  swipe(req: { x1: number; y1: number; x2: number; y2: number; ms: number }): Promise<ActionResult> {
-    return this.unary('swipe', req)
+  swipe(req: SwipeRequest): Promise<ActionResult> {
+    return this._unary((cb) => this._client.swipe(req, cb))
   }
 
-  screenshot(): Promise<{ jpeg: Buffer; width: number; height: number }> {
-    return this.unary('screenshot', {})
+  screenshot(): Promise<ScreenshotResult> {
+    return this._unary((cb) => this._client.screenshot({}, cb))
   }
 
-  getTree(): Promise<any> {
-    return this.unary('getTree', {})
+  getTree(): Promise<AccessibilityTree> {
+    return this._unary<GeneratedTree>((cb) => this._client.getTree({}, cb)).then(
+      // The daemon always populates bounds; the generated type marks it
+      // optional only because proto3 message fields can be absent in general.
+      (t) => t as unknown as AccessibilityTree,
+    )
   }
 
-  streamEvents(): grpc.ClientReadableStream<any> {
-    return this.client.streamEvents({})
+  streamEvents(): grpc.ClientReadableStream<UIEvent> {
+    return this._client.streamEvents({})
   }
 
-  scroll(req: { node_key: string; forward: boolean }): Promise<ActionResult> {
-    return this.unary('scroll', req)
+  scroll(req: ScrollRequest): Promise<ActionResult> {
+    return this._unary((cb) => this._client.scroll(req, cb))
   }
 
-  pressKey(req: { key: string }): Promise<ActionResult> {
-    return this.unary('pressKey', req)
+  pressKey(req: PressKeyRequest): Promise<ActionResult> {
+    return this._unary((cb) => this._client.pressKey(req, cb))
   }
 
-  clearText(req: { index: number }): Promise<ActionResult> {
-    return this.unary('clearText', req)
+  clearText(req: ClearTextRequest): Promise<ActionResult> {
+    return this._unary((cb) => this._client.clearText(req, cb))
   }
 
-  batchActions(req: { actions: object[] }): Promise<{
-    success: boolean
-    failed_at: number
-    error: string
-    results: Array<ActionResult>
-  }> {
-    return this.unary('batchActions', req)
+  batchActions(req: BatchRequest): Promise<BatchResult> {
+    return this._unary((cb) => this._client.batchActions(req, cb))
   }
 
-  interact(req: InteractRequest): Promise<{ success: boolean; error: string; started_at: string; finished_at: string }> {
-    return this.unary('interact', req)
+  interact(req: InteractRequest): Promise<InteractResult> {
+    return this._unary((cb) => this._client.interact(req, cb))
   }
 
-  private unary<T>(method: string, req: object): Promise<T> {
+  close(): void {
+    this._client.close()
+  }
+
+  private _unary<T>(call: (cb: _CB<T>) => void): Promise<T> {
     return new Promise((resolve, reject) => {
-      this.client[method](req, (err: Error | null, res: T) => {
+      call((err, res) => {
         if (err) reject(err)
         else resolve(res)
       })
     })
-  }
-
-  close(): void {
-    this.client.close()
   }
 }

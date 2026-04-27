@@ -26,11 +26,11 @@ jobs:
           node-version: '20'
           cache: pnpm
 
-      # Installs Gradle 8.6 from the wrapper properties and caches the distribution.
+      # Installs Gradle 8.6 (matches gradle-wrapper.properties) and caches it.
       # gradlew/gradle-wrapper.jar are not committed, so we invoke `gradle` directly.
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: wrapper
+          gradle-version: '8.6'
           build-root-directory: apps/testapp
 
       - name: Install dependencies

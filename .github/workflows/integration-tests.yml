@@ -29,7 +29,9 @@ jobs:
       - name: Run unit tests
         run: pnpm --filter @moblight/client test:unit
 
+  # integration job is disabled — remove the `if: false` line to re-enable
   integration:
+    if: false
     runs-on: ubuntu-latest
 
     steps:

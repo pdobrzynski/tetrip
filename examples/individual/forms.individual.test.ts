@@ -32,7 +32,7 @@ async function goToForms(device: any) {
 }
 
 test('login to reach dashboard', async ({ device }) => {
-  await device.launchActivity('com.nova.testapp/com.nova.testapp.MainActivity')
+  await device.resetApp('com.nova.testapp')
   await login(device)
 }, 20_000)
 

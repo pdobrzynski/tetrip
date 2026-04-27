@@ -31,7 +31,6 @@ jobs:
 
   # integration job is disabled — remove the `if: false` line to re-enable
   integration:
-    if: false
     runs-on: ubuntu-latest
 
     steps:
@@ -54,7 +53,7 @@ jobs:
 
       # Installs Gradle 8.6 (matches gradle-wrapper.properties) and caches it.
       # gradlew/gradle-wrapper.jar are not committed, so we invoke `gradle` directly.
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
         with:
           gradle-version: '8.6'
           build-root-directory: apps/testapp
@@ -77,6 +76,31 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      # Cache the AVD so subsequent runs restore a booted snapshot instead of
+      # cold-booting the emulator from scratch (saves ~3-5 minutes per run).
+      - name: AVD cache
+        uses: actions/cache@v4
+        id: avd-cache
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: avd-34-x86_64
+
+      # Only runs on cache miss — boots the emulator once and saves the snapshot.
+      - name: Create AVD snapshot
+        if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          profile: pixel_6
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -memory 2048
+          disable-animations: false
+          script: echo "AVD snapshot created."
+
       - name: Run integration tests
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -86,7 +110,8 @@ jobs:
           # switch to google_apis only if your tests require Play Services
           target: default
           profile: pixel_6
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -memory 2048
+          force-avd-creation: false
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -memory 2048
           disable-animations: true
           script: |
             set -e

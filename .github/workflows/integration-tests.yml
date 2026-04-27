@@ -26,14 +26,12 @@ jobs:
           node-version: '20'
           cache: pnpm
 
-      - name: Cache Gradle
-        uses: actions/cache@v4
+      # Installs Gradle 8.6 from the wrapper properties and caches the distribution.
+      # gradlew/gradle-wrapper.jar are not committed, so we invoke `gradle` directly.
+      - uses: gradle/actions/setup-gradle@v4
         with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: gradle-${{ hashFiles('apps/testapp/**/*.gradle*', 'apps/testapp/gradle/wrapper/gradle-wrapper.properties') }}
-          restore-keys: gradle-
+          gradle-version: wrapper
+          build-root-directory: apps/testapp
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -43,7 +41,7 @@ jobs:
 
       # Build testapp before the emulator starts to keep emulator boot time isolated
       - name: Build testapp APK
-        run: cd apps/testapp && ./gradlew assembleDebug --no-daemon
+        run: cd apps/testapp && gradle assembleDebug --no-daemon
 
       - name: Run integration tests
         uses: reactivecircus/android-emulator-runner@v2

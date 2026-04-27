@@ -32,6 +32,9 @@ jobs:
   # integration job is disabled — remove the `if: false` line to re-enable
   integration:
     runs-on: ubuntu-latest
+    permissions:
+      checks: write
+      pull-requests: write
 
     steps:
       - uses: actions/checkout@v4

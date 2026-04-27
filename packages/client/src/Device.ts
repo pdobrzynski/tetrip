@@ -249,6 +249,43 @@ export class Device {
   }
 
   /**
+   * Launches an app by package ID via the MAIN/LAUNCHER intent.
+   * No need to know the specific Activity name.
+   *
+   * Pass `restart: true` to force-stop the app first (cold start without clearing data).
+   *
+   * @example
+   * await device.launchApp('com.nova.testapp')
+   * await device.launchApp('com.nova.testapp', { restart: true })
+   */
+  async launchApp(
+    packageId: string,
+    { restart = false, timeout = 10_000 }: { restart?: boolean; timeout?: number } = {}
+  ): Promise<void> {
+    if (restart) {
+      await this.tunnel.shell(`am force-stop ${packageId}`)
+    }
+    const out = await this.tunnel.shell(
+      `am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p ${packageId}`
+    )
+    if (out.includes('Error')) throw new Error(`launchApp failed: ${out.trim()}`)
+    this.treeCache.invalidate()
+    await this.waiter.waitUntil((tree) => tree.nodes.length > 0, timeout)
+  }
+
+  /**
+   * Force-stops the app without clearing its data.
+   * Use `resetApp()` instead if you also want to wipe storage.
+   *
+   * @example
+   * await device.stopApp('com.nova.testapp')
+   */
+  async stopApp(packageId: string): Promise<void> {
+    await this.tunnel.shell(`am force-stop ${packageId}`)
+    this.treeCache.invalidate()
+  }
+
+  /**
    * Launches a specific Activity by component name and waits for the UI to appear.
    *
    * @example

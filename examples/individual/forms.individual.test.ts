@@ -5,16 +5,19 @@
  * Prereq: mob connect
  */
 
-import { makeTest, expect } from '../../packages/client/src/fixtures'
+import { test, expect } from '../../packages/client/src/fixtures'
 
-const test = makeTest({ scope: 'file', verbose: true, reset: async (device) => {
-  if(await device.getById('input_email').isVisible()) return
-  if(!await device.getByDescription('Dashboard screen').isVisible()) {
-    await device.goBack()
-    await device.getByDescription('Dashboard screen').waitFor()
-  }
-    
-} })
+test.makeTest({
+  scope: 'file',
+  verbose: true,
+  reset: async (device) => {
+    if (await device.getById('input_email').isVisible()) return
+    if (!(await device.getByDescription('Dashboard screen').isVisible())) {
+      await device.goBack()
+      await device.getByDescription('Dashboard screen').waitFor()
+    }
+  },
+})
 
 async function login(device: any) {
   await device.getById('input_email').type('user@nova.test')
@@ -29,6 +32,7 @@ async function goToForms(device: any) {
 }
 
 test('login to reach dashboard', async ({ device }) => {
+  await device.launchActivity('com.nova.testapp/com.nova.testapp.MainActivity')
   await login(device)
 }, 20_000)
 

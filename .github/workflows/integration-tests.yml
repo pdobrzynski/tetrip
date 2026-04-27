@@ -1,0 +1,122 @@
+name: Integration Tests
+
+on:
+  pull_request:
+    branches: [master]
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build client
+        run: pnpm --filter @moblight/client build
+
+      - name: Run unit tests
+        run: pnpm --filter @moblight/client test:unit
+
+  # integration job is disabled — remove the `if: false` line to re-enable
+  integration:
+    if: false
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # Java 17 matches Gradle 8.6 requirements
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: pnpm
+
+      # Installs Gradle 8.6 (matches gradle-wrapper.properties) and caches it.
+      # gradlew/gradle-wrapper.jar are not committed, so we invoke `gradle` directly.
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.6'
+          build-root-directory: apps/testapp
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build TypeScript packages
+        run: pnpm build
+
+      # Build testapp before the emulator starts to keep emulator boot time isolated
+      - name: Build testapp APK
+        run: cd apps/testapp && gradle assembleDebug --no-daemon
+
+      # Required on ubuntu-latest — without this the emulator has no KVM access,
+      # runs in pure software mode, and takes 10+ minutes to boot (ADB loops offline).
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run integration tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          # 'default' image is faster to download than 'google_apis';
+          # switch to google_apis only if your tests require Play Services
+          target: default
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -memory 2048
+          disable-animations: true
+          script: |
+            set -e
+
+            # Install the app under test
+            adb install -r apps/testapp/app/build/outputs/apk/debug/app-debug.apk
+
+            # Install daemon APK and grant WRITE_SECURE_SETTINGS
+            pnpm mob:install
+
+            # Start daemon and forward tcp:7777 — exits once gRPC is ready
+            pnpm mob:connect --timeout 30000
+
+            # Run the full example suite; exits 1 on any test failure
+            pnpm mob:run examples/individual/forms.individual.test.ts
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: moblight-results
+          path: results/
+          if-no-files-found: ignore
+
+      # Requires reporter: 'junit' in moblight.config.ts (see below)
+      - name: Publish test report
+        if: always()
+        uses: dorny/test-reporter@v1
+        with:
+          name: Moblight Tests
+          path: results/results.xml
+          reporter: java-junit
+          fail-on-error: false

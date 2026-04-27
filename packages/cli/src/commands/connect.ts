@@ -2,14 +2,11 @@ import { Command } from 'commander'
 import { execFile, spawn } from 'child_process'
 import { promisify } from 'util'
 import * as grpc from '@grpc/grpc-js'
+import { DEVICE_BASE_PORT } from '@moblight/client'
 import { loadConfig } from '../config'
+import { detectDevices } from '../adb'
 
 const execFileAsync = promisify(execFile)
-
-/** Device-side port the daemon always listens on. */
-const DAEMON_PORT = 7777
-/** First host-side port used for the readiness check. device[n] → BASE + n. */
-const DEVICE_BASE_PORT = 7777
 
 export const connectCommand = new Command('connect')
   .description(
@@ -66,21 +63,6 @@ export const connectCommand = new Command('connect')
     console.log('\nAll daemons ready. Run `moblight run` to start tests.')
   })
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
-
-async function detectDevices(): Promise<Array<{ serial: string }>> {
-  try {
-    const { stdout } = await execFileAsync('adb', ['devices'])
-    return stdout
-      .split('\n')
-      .slice(1)
-      .filter((l) => l.includes('\tdevice'))
-      .map((l) => ({ serial: l.split('\t')[0]!.trim() }))
-  } catch {
-    return []
-  }
-}
-
 /**
  * Opens a port forward for `serial`, starts the daemon process (detached),
  * then waits until the daemon accepts gRPC connections.
@@ -90,9 +72,9 @@ async function detectDevices(): Promise<Array<{ serial: string }>> {
 async function connectDevice(serial: string, localPort: number, timeoutMs: number): Promise<void> {
   const serialArgs = ['-s', serial]
 
-  // Forward host localPort → device DAEMON_PORT so the readiness check below
+  // Forward host localPort → device port so the readiness check below
   // (and any subsequent Device.connect()) can reach the daemon.
-  await execFileAsync('adb', [...serialArgs, 'forward', `tcp:${localPort}`, `tcp:${DAEMON_PORT}`])
+  await execFileAsync('adb', [...serialArgs, 'forward', `tcp:${localPort}`, `tcp:${DEVICE_BASE_PORT}`])
 
   // Start daemon detached — -w keeps the adb connection alive, which is
   // required for the instrumentation to keep running on the device.

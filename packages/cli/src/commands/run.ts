@@ -6,10 +6,10 @@ import * as grpc from '@grpc/grpc-js'
 import { AllocationServer, POOL_SERVER_DEFAULT_PORT, DEVICE_BASE_PORT } from '@moblight/client'
 import type { MoblightConfig } from '@moblight/client'
 import { loadConfig } from '../config'
+import { detectDevices } from '../adb'
 
 const execFileAsync = promisify(execFile)
 
-const DAEMON_PORT = 7777
 const POOL_PORT = POOL_SERVER_DEFAULT_PORT
 
 export const runCommand = new Command('run')
@@ -62,7 +62,7 @@ export const runCommand = new Command('run')
 
       if (!opts.skipCheck) {
         console.log('\nChecking daemons...')
-        const checkTimeout = Math.min(config.daemon?.timeout ?? 15_000, 5_000)
+        const checkTimeout = Math.max(config.daemon?.timeout ?? 15_000, 1_000)
 
         const results = await Promise.all(pool.map((d) => checkDaemon(d.serial, d.localPort, checkTimeout)))
 
@@ -149,22 +149,9 @@ function buildOutputFile(config: MoblightConfig): Record<string, string> | undef
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-async function detectDevices(): Promise<Array<{ serial: string }>> {
-  try {
-    const { stdout } = await execFileAsync('adb', ['devices'])
-    return stdout
-      .split('\n')
-      .slice(1)
-      .filter((l) => l.includes('\tdevice'))
-      .map((l) => ({ serial: l.split('\t')[0]!.trim() }))
-  } catch {
-    return []
-  }
-}
-
 async function checkDaemon(serial: string, localPort: number, timeoutMs: number): Promise<boolean> {
   try {
-    await execFileAsync('adb', ['-s', serial, 'forward', `tcp:${localPort}`, `tcp:${DAEMON_PORT}`])
+    await execFileAsync('adb', ['-s', serial, 'forward', `tcp:${localPort}`, `tcp:${DEVICE_BASE_PORT}`])
     return await probeGrpc(`localhost:${localPort}`, timeoutMs)
   } catch {
     return false

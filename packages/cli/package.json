@@ -7,8 +7,8 @@
     "moblight": "dist/index.js"
   },
   "files": [
-    "dist",
-    "apks"
+    "dist/",
+    "apks/"
   ],
   "scripts": {
     "build": "tsc",

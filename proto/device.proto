@@ -56,6 +56,14 @@ message AccessibilityNode {
   bool   scrollable   = 13;  // isScrollable()
   string node_key     = 14;  // stable identity: resource_id or "className:treeDepthPath"
   int32  content_hash = 15;  // hash of all visible state — unchanged nodes are skipped in diffs
+  bool   long_clickable  = 16;  // isLongClickable()
+  bool   focusable       = 17;  // isFocusable()
+  bool   selected        = 18;  // isSelected()
+  bool   checkable       = 19;  // isCheckable()
+  bool   password        = 20;  // isPassword()
+  string hint            = 21;  // getHintText()
+  string package_name    = 22;  // getPackageName()
+  repeated string actions = 23; // getActionList() — semantic action names
 }
 
 message Rect { int32 left=1; int32 top=2; int32 right=3; int32 bottom=4; }

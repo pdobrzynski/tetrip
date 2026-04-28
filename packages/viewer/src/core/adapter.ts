@@ -5,12 +5,25 @@ export type UINode = {
   bounds: { left: number; top: number; right: number; bottom: number }
   text?: string
   contentDesc?: string
+  hint?: string
   resourceId?: string
   className?: string
+  packageName?: string
+  role?: string
   clickable?: boolean
+  longClickable?: boolean
+  focusable?: boolean
   focused?: boolean
+  selected?: boolean
+  checkable?: boolean
+  checked?: boolean
   enabled?: boolean
   scrollable?: boolean
+  password?: boolean
+  actions?: string[]
+  depth?: number
+  index?: number
+  parentId?: string
   children?: UINode[]
 }
 

@@ -288,8 +288,9 @@ function TreeNode({
   const isExpanded = expanded.has(node.id)
   const active = node.id === selectedNodeId
   const hovered = node.id === hoveredNodeId
-  const label = node.text ?? node.className?.split('.').pop() ?? node.id
+  const typeLabel = node.role ?? node.className?.split('.').pop() ?? node.id
   const shortId = node.resourceId?.split(':id/').pop()
+  const preview = node.text || node.contentDesc
 
   return (
     <>
@@ -330,22 +331,42 @@ function TreeNode({
           {hasChildren ? (isExpanded ? '▼' : '▶') : ''}
         </span>
         <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          <span style={{ fontSize: 12, color: active ? 'var(--color-accent)' : 'var(--color-text)' }}>{label}</span>
+          <span style={{ fontSize: 12, color: active ? 'var(--color-accent)' : 'var(--color-text)' }}>
+            {typeLabel}
+          </span>
           {shortId && (
             <span
               style={{
                 fontSize: 10,
-                color: active ? 'rgba(55,148,255,0.7)' : 'var(--color-muted)',
-                marginLeft: 6,
+                color: active ? 'rgba(55,148,255,0.7)' : 'var(--color-accent)',
+                marginLeft: 5,
                 fontFamily: 'monospace',
               }}
             >
-              {shortId}
+              #{shortId}
+            </span>
+          )}
+          {preview && (
+            <span
+              style={{
+                fontSize: 11,
+                color: 'var(--color-muted)',
+                marginLeft: 6,
+                fontStyle: 'italic',
+              }}
+            >
+              "{preview}"
             </span>
           )}
         </span>
+        {node.checked && (
+          <span style={{ fontSize: 9, color: 'var(--color-pass)', flexShrink: 0, marginLeft: 4 }}>check</span>
+        )}
+        {node.enabled === false && (
+          <span style={{ fontSize: 9, color: 'var(--color-fail)', flexShrink: 0, marginLeft: 4 }}>off</span>
+        )}
         {node.clickable && (
-          <span style={{ fontSize: 10, color: 'var(--color-pass)', flexShrink: 0, marginLeft: 4 }}>tap</span>
+          <span style={{ fontSize: 9, color: 'var(--color-pass)', flexShrink: 0, marginLeft: 4 }}>tap</span>
         )}
       </div>
       {hasChildren &&
@@ -484,15 +505,23 @@ function NodeProperties({ node }: { node: UINode }) {
   const { left, top, right, bottom } = node.bounds
   const rows: [string, string][] = [
     ['bounds', `${left},${top}  ${right - left}×${bottom - top}`],
+    ...(node.role ? [['role', node.role] as [string, string]] : []),
     ...(node.resourceId ? [['resourceId', node.resourceId] as [string, string]] : []),
     ...(node.text ? [['text', node.text] as [string, string]] : []),
     ...(node.contentDesc ? [['contentDesc', node.contentDesc] as [string, string]] : []),
+    ...(node.hint ? [['hint', node.hint] as [string, string]] : []),
     ...(node.className ? [['class', shortClass(node.className)] as [string, string]] : []),
   ]
-  const flags = [
-    node.clickable && 'tap',
-    node.scrollable && 'scroll',
+  const stateFlags = [
+    node.clickable && 'clickable',
+    node.longClickable && 'longClick',
+    node.scrollable && 'scrollable',
+    node.checkable && 'checkable',
+    node.checked && 'checked',
+    node.focusable && 'focusable',
     node.focused && 'focused',
+    node.selected && 'selected',
+    node.password && 'password',
     node.enabled === false && 'disabled',
   ].filter(Boolean) as string[]
 
@@ -514,9 +543,9 @@ function NodeProperties({ node }: { node: UINode }) {
           </span>
         </div>
       ))}
-      {flags.length > 0 && (
+      {stateFlags.length > 0 && (
         <div style={{ display: 'flex', gap: 4, marginTop: 6, flexWrap: 'wrap' }}>
-          {flags.map((f) => (
+          {stateFlags.map((f) => (
             <span
               key={f}
               style={{
@@ -531,6 +560,28 @@ function NodeProperties({ node }: { node: UINode }) {
               {f}
             </span>
           ))}
+        </div>
+      )}
+      {node.actions && node.actions.length > 0 && (
+        <div style={{ marginTop: 8 }}>
+          <span style={{ fontSize: 10, color: 'var(--color-muted)', display: 'block', marginBottom: 4 }}>actions</span>
+          <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+            {node.actions.map((a) => (
+              <span
+                key={a}
+                style={{
+                  padding: '2px 6px',
+                  borderRadius: 3,
+                  fontSize: 10,
+                  fontFamily: 'monospace',
+                  background: 'rgba(78,201,176,.12)',
+                  color: 'var(--color-pass)',
+                }}
+              >
+                {a}
+              </span>
+            ))}
+          </div>
         </div>
       )}
     </div>

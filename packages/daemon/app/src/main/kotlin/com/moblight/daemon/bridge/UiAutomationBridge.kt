@@ -28,17 +28,25 @@ class UiAutomationBridge(private val uiAuto: UiAutomation) {
         val bounds = android.graphics.Rect()
         node.getBoundsInScreen(bounds)
 
-        val resourceId   = node.viewIdResourceName ?: ""
-        val className    = node.className?.toString() ?: ""
-        val text         = node.text?.toString() ?: ""
-        val contentDesc  = node.contentDescription?.toString() ?: ""
-        val visible      = node.isVisibleToUser
-        val enabled      = node.isEnabled
-        val checked      = node.isChecked
-        val focused      = node.isFocused
-        val clickable    = node.isClickable
-        val editable     = node.isEditable
-        val scrollable   = node.isScrollable
+        val resourceId    = node.viewIdResourceName ?: ""
+        val className     = node.className?.toString() ?: ""
+        val text          = node.text?.toString() ?: ""
+        val contentDesc   = node.contentDescription?.toString() ?: ""
+        val hint          = node.hintText?.toString() ?: ""
+        val packageName   = node.packageName?.toString() ?: ""
+        val visible       = node.isVisibleToUser
+        val enabled       = node.isEnabled
+        val checked       = node.isChecked
+        val focused       = node.isFocused
+        val clickable     = node.isClickable
+        val longClickable = node.isLongClickable
+        val focusable     = node.isFocusable
+        val selected      = node.isSelected
+        val checkable     = node.isCheckable
+        val editable      = node.isEditable
+        val scrollable    = node.isScrollable
+        val password      = node.isPassword
+        val actions       = node.actionList.map { actionName(it) }
 
         // ── Stable identity key ──────────────────────────────────────────────
         // Prefer the resource ID (set for all Compose testTags and View IDs).
@@ -53,7 +61,8 @@ class UiAutomationBridge(private val uiAuto: UiAutomation) {
         // Used by TreeCache.computeDiff to skip nodes that haven't changed.
         val contentHash = contentHashOf(
             text, contentDesc, className,
-            visible, enabled, checked, focused, clickable, editable, scrollable,
+            visible, enabled, checked, focused, clickable, longClickable,
+            focusable, selected, checkable, editable, scrollable, password,
             bounds.left, bounds.top, bounds.right, bounds.bottom,
         )
 
@@ -74,6 +83,14 @@ class UiAutomationBridge(private val uiAuto: UiAutomation) {
             .setChecked(checked)
             .setEditable(editable)
             .setScrollable(scrollable)
+            .setLongClickable(longClickable)
+            .setFocusable(focusable)
+            .setSelected(selected)
+            .setCheckable(checkable)
+            .setPassword(password)
+            .setHint(hint)
+            .setPackageName(packageName)
+            .addAllActions(actions)
             .setNodeKey(nodeKey)
             .setContentHash(contentHash)
             .build()
@@ -83,6 +100,28 @@ class UiAutomationBridge(private val uiAuto: UiAutomation) {
             node.getChild(i)?.let { results.addAll(flattenNode(it, "$path/$i")) }
         }
         return results
+    }
+
+    private fun actionName(action: AccessibilityNodeInfo.AccessibilityAction): String = when (action.id) {
+        AccessibilityNodeInfo.ACTION_CLICK                     -> "click"
+        AccessibilityNodeInfo.ACTION_LONG_CLICK                -> "longClick"
+        AccessibilityNodeInfo.ACTION_FOCUS                     -> "focus"
+        AccessibilityNodeInfo.ACTION_CLEAR_FOCUS               -> "clearFocus"
+        AccessibilityNodeInfo.ACTION_SELECT                    -> "select"
+        AccessibilityNodeInfo.ACTION_CLEAR_SELECTION           -> "clearSelection"
+        AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS       -> "accessibilityFocus"
+        AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS -> "clearAccessibilityFocus"
+        AccessibilityNodeInfo.ACTION_SCROLL_FORWARD            -> "scrollForward"
+        AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD           -> "scrollBackward"
+        AccessibilityNodeInfo.ACTION_COPY                      -> "copy"
+        AccessibilityNodeInfo.ACTION_PASTE                     -> "paste"
+        AccessibilityNodeInfo.ACTION_CUT                       -> "cut"
+        AccessibilityNodeInfo.ACTION_SET_SELECTION             -> "setSelection"
+        AccessibilityNodeInfo.ACTION_EXPAND                    -> "expand"
+        AccessibilityNodeInfo.ACTION_COLLAPSE                  -> "collapse"
+        AccessibilityNodeInfo.ACTION_DISMISS                   -> "dismiss"
+        AccessibilityNodeInfo.ACTION_SET_TEXT                  -> "setText"
+        else                                                   -> action.label?.toString() ?: "action_${action.id}"
     }
 
     /**

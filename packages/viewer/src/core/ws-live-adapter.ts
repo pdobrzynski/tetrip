@@ -15,10 +15,19 @@ type RawNode = {
   class_name?: string
   text?: string
   content_desc?: string
+  hint?: string
+  package_name?: string
   clickable?: boolean
+  long_clickable?: boolean
+  focusable?: boolean
   focused?: boolean
+  selected?: boolean
+  checkable?: boolean
+  checked?: boolean
   enabled?: boolean
   scrollable?: boolean
+  password?: boolean
+  actions?: string[]
   bounds?: { left: number; top: number; right: number; bottom: number }
   children?: RawNode[]
 }
@@ -120,11 +129,11 @@ export class WsLiveAdapter implements TraceAdapter {
 
   private handleMessage(msg: ServerMsg): void {
     if (msg.kind === 'snapshot') {
-      this.rootNodes = msg.nodes.map(toUINode)
+      this.rootNodes = msg.nodes.map((n, i) => toUINode(n, 0, undefined, i))
       this.nodes = flattenTree(this.rootNodes)
       this.ssUrl = msg.screenshot ? `data:image/jpeg;base64,${msg.screenshot}` : null
     } else if (msg.kind === 'tree') {
-      this.rootNodes = msg.nodes.map(toUINode)
+      this.rootNodes = msg.nodes.map((n, i) => toUINode(n, 0, undefined, i))
       this.nodes = flattenTree(this.rootNodes)
     } else if (msg.kind === 'screenshot') {
       this.ssUrl = `data:image/jpeg;base64,${msg.data}`
@@ -142,20 +151,68 @@ export class WsLiveAdapter implements TraceAdapter {
   }
 }
 
-function toUINode(n: RawNode): UINode {
+function toUINode(n: RawNode, depth = 0, parentId: string | undefined = undefined, index = 0): UINode {
+  const id = n.node_key || n.resource_id || `${n.class_name}@${n.bounds?.left},${n.bounds?.top}` || '?'
   return {
-    id: n.node_key || n.resource_id || `${n.class_name}@${n.bounds?.left},${n.bounds?.top}` || '?',
+    id,
     bounds: n.bounds ?? { left: 0, top: 0, right: 0, bottom: 0 },
     text: n.text || undefined,
     contentDesc: n.content_desc || undefined,
+    hint: n.hint || undefined,
     resourceId: n.resource_id || undefined,
     className: n.class_name || undefined,
+    packageName: n.package_name || undefined,
+    role: deriveRole(n.class_name ?? ''),
     clickable: n.clickable,
+    longClickable: n.long_clickable,
+    focusable: n.focusable,
     focused: n.focused,
+    selected: n.selected,
+    checkable: n.checkable,
+    checked: n.checked,
     enabled: n.enabled,
     scrollable: n.scrollable,
-    children: n.children?.length ? n.children.map(toUINode) : undefined,
+    password: n.password,
+    actions: n.actions?.length ? n.actions : undefined,
+    depth,
+    index,
+    parentId,
+    children: n.children?.length ? n.children.map((c, i) => toUINode(c, depth + 1, id, i)) : undefined,
   }
+}
+
+const ROLE_MAP: Record<string, string> = {
+  'android.widget.Button': 'button',
+  'android.widget.ImageButton': 'button',
+  'android.widget.CheckBox': 'checkbox',
+  'android.widget.RadioButton': 'radio',
+  'android.widget.Switch': 'switch',
+  'android.widget.ToggleButton': 'toggle',
+  'android.widget.EditText': 'textbox',
+  'android.widget.AutoCompleteTextView': 'textbox',
+  'android.widget.TextView': 'text',
+  'android.widget.ImageView': 'image',
+  'android.widget.ListView': 'list',
+  'android.widget.RecyclerView': 'list',
+  'android.widget.ScrollView': 'scrollview',
+  'android.widget.HorizontalScrollView': 'scrollview',
+  'android.widget.ProgressBar': 'progressbar',
+  'android.widget.SeekBar': 'slider',
+  'android.widget.ViewGroup': 'group',
+  'android.view.View': 'view',
+}
+
+function deriveRole(className: string): string | undefined {
+  if (!className) return undefined
+  const exact = ROLE_MAP[className]
+  if (exact) return exact
+  const short = className.split('.').pop() ?? ''
+  if (short.endsWith('Button')) return 'button'
+  if (short.endsWith('EditText')) return 'textbox'
+  if (short.endsWith('TextView')) return 'text'
+  if (short.endsWith('CheckBox')) return 'checkbox'
+  if (short.endsWith('RecyclerView') || short.endsWith('ListView')) return 'list'
+  return undefined
 }
 
 function flattenTree(roots: UINode[]): UINode[] {

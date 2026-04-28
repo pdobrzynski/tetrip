@@ -206,5 +206,4 @@ test('form result includes enabled=true and selected=option_b when set', async (
   await device.goBack()
   await device.goBack()
   await device.getByDescription('Dashboard screen').waitFor()
-  await device.disconnect()
 }, 30_000)

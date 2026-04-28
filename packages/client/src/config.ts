@@ -14,6 +14,30 @@ export interface MoblightConfig {
     timeout?: number
   }
 
+  /** Number of retry attempts on transient errors. Applied to all makeTest() calls. @default 0 */
+  retries?: number
+
+  defaultTimeout?: {
+    /** Auto-wait timeout for locator actions and device.waitFor/idle. @default 5000 */
+    actionTimeout?: number
+    /** Retry timeout for expect assertions (toBeVisible etc.). @default 5000 */
+    expectTimeout?: number
+    /** Timeout for screenshot capture in toHaveView. @default 5000 */
+    visualTimeout?: number
+  }
+
+  /** Default per-test timeout in ms. @default 5000 */
+  timeout?: number
+
+  /** Default timeout in ms for beforeAll/afterAll hooks. @default 10000 */
+  hookTimeout?: number
+
+  /** Stop the run after this many test failures. Omit to run all tests regardless. */
+  bail?: number
+
+  /** Tests taking longer than this (ms) are reported as slow. @default 300 */
+  slowTestThreshold?: number
+
   /** Glob patterns for test files. */
   testMatch?: string[]
 
@@ -54,6 +78,12 @@ export interface MoblightConfig {
      * @default '{outputDir}/traces'
      */
     outputDir?: string
+    /**
+     * Include all 13 AccessibilityNode fields + daemon timestamp + sequence in every
+     * UI event entry. Useful for debugging; generates larger trace files.
+     * @default false
+     */
+    verbose?: boolean
   }
 
   visualTesting?: {

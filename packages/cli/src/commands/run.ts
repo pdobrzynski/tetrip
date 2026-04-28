@@ -90,11 +90,18 @@ export const runCommand = new Command('run')
       const names = poolDevices.map((d) => `${d.serial}:${d.port}${d.name ? ` (${d.name})` : ''}`).join(', ')
       console.log(`[moblight] pool ready — ${poolDevices.length} device(s): ${names}`)
 
-      // Propagate trace config to workers
+      // Propagate config to workers via env vars
       const outDir = config.outputDir ?? './results'
       if (config.trace?.mode) process.env.MOBLIGHT_TRACE_MODE = config.trace.mode
       if (config.trace?.screenshots) process.env.MOBLIGHT_SCREENSHOTS = config.trace.screenshots
       process.env.MOBLIGHT_TRACE_DIR = config.trace?.outputDir ?? path.join(outDir, 'traces')
+      if (config.trace?.verbose != null) process.env.MOBLIGHT_VERBOSE = String(config.trace.verbose)
+      if (config.retries != null) process.env.MOBLIGHT_RETRIES = String(config.retries)
+      if (config.defaultTimeout?.actionTimeout != null) process.env.MOBLIGHT_ACTION_TIMEOUT = String(config.defaultTimeout.actionTimeout)
+      if (config.defaultTimeout?.expectTimeout != null) process.env.MOBLIGHT_EXPECT_TIMEOUT = String(config.defaultTimeout.expectTimeout)
+      if (config.defaultTimeout?.visualTimeout != null) process.env.MOBLIGHT_VISUAL_TIMEOUT = String(config.defaultTimeout.visualTimeout)
+      if (config.visualTesting?.snapshotDir) process.env.MOBLIGHT_SNAPSHOT_DIR = config.visualTesting.snapshotDir
+      if (config.visualTesting?.threshold != null) process.env.MOBLIGHT_VISUAL_THRESHOLD = String(config.visualTesting.threshold)
 
       // ── 4. Run tests ───────────────────────────────────────────────────────
 
@@ -113,6 +120,10 @@ export const runCommand = new Command('run')
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             reporters: buildReporters(config) as any,
             outputFile: buildOutputFile(config),
+            ...(config.timeout != null && { testTimeout: config.timeout }),
+            ...(config.hookTimeout != null && { hookTimeout: config.hookTimeout }),
+            ...(config.bail != null && { bail: config.bail }),
+            ...(config.slowTestThreshold != null && { slowTestThreshold: config.slowTestThreshold }),
           },
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           { configFile: false } as any

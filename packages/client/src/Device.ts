@@ -1,3 +1,5 @@
+const DEFAULT_TIMEOUT = parseInt(process.env.MOBLIGHT_ACTION_TIMEOUT ?? '5000', 10)
+
 import { EventEmitter } from 'events'
 import { AdbTunnel } from './transport/AdbTunnel'
 import { GrpcClient } from './transport/GrpcClient'
@@ -152,7 +154,7 @@ export class Device {
     return this.events.crashed
   }
 
-  async waitFor(predicate: (tree: AccessibilityTree) => boolean, timeout = 5000): Promise<void> {
+  async waitFor(predicate: (tree: AccessibilityTree) => boolean, timeout = DEFAULT_TIMEOUT): Promise<void> {
     const stack = callerStack()
     return this.waiter.waitUntil(predicate, timeout, undefined, stack)
   }
@@ -315,7 +317,7 @@ export class Device {
    * @example
    * await device.waitForNavigation({ to: 'dashboard' })
    */
-  async waitForNavigation({ to, timeout = 5000 }: { to: string; timeout?: number }): Promise<void> {
+  async waitForNavigation({ to, timeout = DEFAULT_TIMEOUT }: { to: string; timeout?: number }): Promise<void> {
     return new Locator({ resourceId: `${to}` }, this.waiter, this.treeCache, this.grpc).waitFor({
       state: 'visible',
       timeout,
@@ -361,7 +363,7 @@ export class Device {
    * await device.tap(someButton)
    * await device.idle()
    */
-  async idle(quietMs = 300, timeout = 5000): Promise<void> {
+  async idle(quietMs = 300, timeout = DEFAULT_TIMEOUT): Promise<void> {
     const stack = callerStack()
     return new Promise((resolve, reject) => {
       const deadline = Date.now() + timeout

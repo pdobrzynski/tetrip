@@ -241,6 +241,159 @@ describe('AllocationServer GET /status', () => {
   })
 })
 
+// ── POST /claim-batch ─────────────────────────────────────────────────────────
+
+describe('AllocationServer POST /claim-batch', () => {
+  let server: AllocationServer
+  let port: number
+
+  beforeEach(async () => {
+    port = await findFreePort()
+    server = new AllocationServer()
+  })
+
+  afterEach(async () => {
+    await server.stop()
+  })
+
+  it('returns N devices atomically when all are free', async () => {
+    await server.start(
+      [
+        { serial: 'emulator-5554', port: 7777 },
+        { serial: 'emulator-5556', port: 7778 },
+      ],
+      port,
+    )
+    const { status, body } = await call(port, 'POST', '/claim-batch', { count: 2 })
+    expect(status).toBe(200)
+    const devices = body as Array<{ serial: string; port: number }>
+    expect(devices).toHaveLength(2)
+    const serials = new Set(devices.map((d) => d.serial))
+    expect(serials).toContain('emulator-5554')
+    expect(serials).toContain('emulator-5556')
+  })
+
+  it('marks all batch-claimed devices as claimed in /status', async () => {
+    await server.start(
+      [
+        { serial: 'emulator-5554', port: 7777 },
+        { serial: 'emulator-5556', port: 7778 },
+      ],
+      port,
+    )
+    await call(port, 'POST', '/claim-batch', { count: 2 })
+    const { body } = await call(port, 'GET', '/status')
+    const entries = body as Array<{ serial: string; claimed: boolean }>
+    expect(entries.every((e) => e.claimed)).toBe(true)
+  })
+
+  it('returns 503 immediately when fewer than count devices are available (timeout=0)', async () => {
+    await server.start(
+      [
+        { serial: 'emulator-5554', port: 7777 },
+        { serial: 'emulator-5556', port: 7778 },
+      ],
+      port,
+    )
+    await call(port, 'POST', '/claim') // consume one slot
+    const { status, body } = await call(port, 'POST', '/claim-batch', { count: 2, timeout: 0 })
+    expect(status).toBe(503)
+    expect((body as { error: string }).error).toMatch(/No 2 devices available/)
+  })
+
+  it('returns 503 after timeout when not enough devices become available', async () => {
+    await server.start(
+      [
+        { serial: 'emulator-5554', port: 7777 },
+        { serial: 'emulator-5556', port: 7778 },
+      ],
+      port,
+    )
+    await call(port, 'POST', '/claim')
+    await call(port, 'POST', '/claim') // both occupied
+
+    const start = Date.now()
+    const { status } = await call(port, 'POST', '/claim-batch', { count: 2, timeout: 100 })
+    expect(status).toBe(503)
+    expect(Date.now() - start).toBeGreaterThanOrEqual(90)
+  })
+
+  it('resolves when enough devices are released', async () => {
+    await server.start(
+      [
+        { serial: 'emulator-5554', port: 7777 },
+        { serial: 'emulator-5556', port: 7778 },
+      ],
+      port,
+    )
+    await call(port, 'POST', '/claim')
+    await call(port, 'POST', '/claim')
+
+    const pending = call(port, 'POST', '/claim-batch', { count: 2, timeout: 5_000 })
+    await delay(50)
+
+    await call(port, 'POST', '/release', { serial: 'emulator-5554' })
+    await call(port, 'POST', '/release', { serial: 'emulator-5556' })
+
+    const { status, body } = await pending
+    expect(status).toBe(200)
+    const devices = body as Array<{ serial: string }>
+    expect(devices).toHaveLength(2)
+  })
+
+  it('batch waiter and single waiter are both served when enough devices are released', async () => {
+    // 3 devices claimed; batch(2) + single(1) queued; releasing all 3 satisfies both.
+    // With sequential HTTP releases each drainWaiters call sees at most 1 free device
+    // until the third release, so the order is: single gets device A on first release,
+    // then batch gets B+C on the second and third releases combined.
+    await server.start(
+      [
+        { serial: 'emulator-5554', port: 7777 },
+        { serial: 'emulator-5556', port: 7778 },
+        { serial: 'emulator-5558', port: 7779 },
+      ],
+      port,
+    )
+    await call(port, 'POST', '/claim')
+    await call(port, 'POST', '/claim')
+    await call(port, 'POST', '/claim')
+
+    const batchPending = call(port, 'POST', '/claim-batch', { count: 2, timeout: 5_000 })
+    const singlePending = call(port, 'POST', '/claim', { timeout: 5_000 })
+    await delay(50)
+
+    await call(port, 'POST', '/release', { serial: 'emulator-5554' })
+    await call(port, 'POST', '/release', { serial: 'emulator-5556' })
+    await call(port, 'POST', '/release', { serial: 'emulator-5558' })
+
+    const [batchResult, singleResult] = await Promise.all([batchPending, singlePending])
+    expect(batchResult.status).toBe(200)
+    expect((batchResult.body as Array<unknown>)).toHaveLength(2)
+    expect(singleResult.status).toBe(200)
+  })
+
+  it('two concurrent batch claims for 1 device each do not deadlock', async () => {
+    await server.start(
+      [
+        { serial: 'emulator-5554', port: 7777 },
+        { serial: 'emulator-5556', port: 7778 },
+      ],
+      port,
+    )
+    const [r1, r2] = await Promise.all([
+      call(port, 'POST', '/claim-batch', { count: 1 }),
+      call(port, 'POST', '/claim-batch', { count: 1 }),
+    ])
+    expect(r1!.status).toBe(200)
+    expect(r2!.status).toBe(200)
+    const serials = new Set([
+      (r1!.body as Array<{ serial: string }>)[0]!.serial,
+      (r2!.body as Array<{ serial: string }>)[0]!.serial,
+    ])
+    expect(serials.size).toBe(2)
+  })
+})
+
 // ── unknown routes ────────────────────────────────────────────────────────────
 
 describe('AllocationServer unknown routes', () => {

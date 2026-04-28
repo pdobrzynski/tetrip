@@ -1,3 +1,5 @@
+const DEFAULT_TIMEOUT = parseInt(process.env.MOBLIGHT_ACTION_TIMEOUT ?? '5000', 10)
+
 import { GrpcClient } from './transport/GrpcClient'
 import type { BatchAction } from './generated/device'
 import { WaitCondition_Kind } from './generated/device'
@@ -107,13 +109,13 @@ export class BatchBuilder {
   }
 
   /** Daemon polls until the matched node is visible, or timeout elapses. */
-  waitVisible(locator: Locator, timeout = 5000): this {
+  waitVisible(locator: Locator, timeout = DEFAULT_TIMEOUT): this {
     this.pending.push({ kind: 'wait_visible', locator, timeout })
     return this
   }
 
   /** Daemon polls until the matched node is gone/hidden, or timeout elapses. */
-  waitHidden(locator: Locator, timeout = 5000): this {
+  waitHidden(locator: Locator, timeout = DEFAULT_TIMEOUT): this {
     this.pending.push({ kind: 'wait_hidden', locator, timeout })
     return this
   }
@@ -130,7 +132,7 @@ export class BatchBuilder {
    * which step failed and why).
    */
   async run(options: { timeout?: number } = {}): Promise<BatchResult> {
-    const perStepTimeout = options.timeout ?? 5_000
+    const perStepTimeout = options.timeout ?? DEFAULT_TIMEOUT
 
     this.onAction?.({ action: 'batch', steps: this.pending.map(describePending) })
 

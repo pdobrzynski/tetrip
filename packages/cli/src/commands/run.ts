@@ -7,6 +7,7 @@ import { AllocationServer, POOL_SERVER_DEFAULT_PORT, DEVICE_BASE_PORT } from '@m
 import type { MoblightConfig } from '@moblight/client'
 import { loadConfig } from '../config'
 import { detectDevices } from '../adb'
+import { connectDevice } from './connect'
 
 const execFileAsync = promisify(execFile)
 
@@ -18,6 +19,7 @@ export const runCommand = new Command('run')
   .option('-s, --serial <serials>', 'Comma-separated device serials (overrides config and auto-detect)')
   .option('-w, --workers <n>', 'Parallel workers (default: one per device)')
   .option('--skip-check', 'Skip daemon reachability check')
+  .option('--auto-connect', 'Start daemon on unreachable devices instead of failing')
   .action(
     async (
       patterns: string[],
@@ -25,6 +27,7 @@ export const runCommand = new Command('run')
         serial?: string
         workers?: string
         skipCheck?: boolean
+        autoConnect?: boolean
       }
     ) => {
       const config = await loadConfig()
@@ -65,15 +68,36 @@ export const runCommand = new Command('run')
         const checkTimeout = Math.max(config.daemon?.timeout ?? 15_000, 1_000)
 
         const results = await Promise.all(pool.map((d) => checkDaemon(d.serial, d.localPort, checkTimeout)))
-
         const failed = pool.filter((_, i) => !results[i])
+
         if (failed.length > 0) {
-          console.error('\nDaemon not reachable on:')
-          for (const d of failed) {
-            console.error(`  ${d.serial}  —  run: moblight connect -s ${d.serial}`)
+          if (!opts.autoConnect) {
+            console.error('\nDaemon not reachable on:')
+            for (const d of failed) {
+              console.error(`  ${d.serial}  —  run: moblight connect -s ${d.serial}`)
+            }
+            process.exit(1)
           }
-          process.exit(1)
+
+          console.log('\nStarting daemons...')
+          const connectResults = await Promise.allSettled(
+            failed.map((d) => connectDevice(d.serial, d.localPort, checkTimeout))
+          )
+          let anyFailed = false
+          for (let i = 0; i < failed.length; i++) {
+            const r = connectResults[i]!
+            const dev = failed[i]!
+            const tag = dev.name ? ` (${dev.name})` : ''
+            if (r.status === 'fulfilled') {
+              console.log(`  ✓  ${dev.serial}${tag}`)
+            } else {
+              console.error(`  ✗  ${dev.serial}${tag} — ${(r as PromiseRejectedResult).reason.message}`)
+              anyFailed = true
+            }
+          }
+          if (anyFailed) process.exit(1)
         }
+
         console.log('All daemons ready.')
       }
 

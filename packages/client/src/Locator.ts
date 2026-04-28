@@ -551,10 +551,10 @@ export class Locator {
       if (results.every((r) => r.passed)) return node!
 
       if (Date.now() >= deadline) {
-        throw new Error(
-          `${describeQuery(this.query)} not actionable after ${timeout}ms\n` +
-            results.map((r) => `  ${r.passed ? '✓' : '✗'} ${r.check}`).join('\n')
-        )
+        const lines = results.map((r) => (r.passed ? `  \x1b[32m${r.check}\x1b[0m` : `  \x1b[31m${r.check}\x1b[0m`)).join('\n')
+        const err = new Error(`${describeQuery(this.query)} not actionable after ${timeout}ms\n${lines}`)
+        Error.captureStackTrace(err, this.waitForActionable)
+        throw err
       }
 
       if (scrollIntoView && checks.includes('visible') && !CHECK_FN.visible(node) && Date.now() - startTime > 200) {

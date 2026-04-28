@@ -69,7 +69,7 @@ export const connectCommand = new Command('connect')
  *
  * The port forward is left in place after the call — `moblight run` reuses it.
  */
-async function connectDevice(serial: string, localPort: number, timeoutMs: number): Promise<void> {
+export async function connectDevice(serial: string, localPort: number, timeoutMs: number): Promise<void> {
   const serialArgs = ['-s', serial]
 
   // Forward host localPort → device port so the readiness check below

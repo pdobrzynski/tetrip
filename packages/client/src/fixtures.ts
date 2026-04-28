@@ -41,30 +41,6 @@ function detachListeners(device: Device, listeners: DeviceListeners): void {
   if (listeners.permission) device.off('permission', listeners.permission)
 }
 
-// ── Worker-session store ───────────────────────────────────────────────────────
-// One device per worker process when scope === 'session'. Keyed by serial
-// (or '__default__'). The device is created on first use and lives until the
-// worker's event loop drains (beforeExit). Forced termination (worker.terminate)
-// skips cleanup — the OS closes the gRPC channel anyway.
-
-const _sessionDevices = new Map<string, Device>()
-const _sessionAfterHooks = new Map<string, () => Promise<void>>()
-let _sessionCleanupRegistered = false
-
-function _ensureSessionCleanup() {
-  if (_sessionCleanupRegistered) return
-  _sessionCleanupRegistered = true
-  process.once('beforeExit', async () => {
-    for (const hook of _sessionAfterHooks.values()) {
-      await hook().catch(() => {})
-    }
-    _sessionAfterHooks.clear()
-    for (const device of _sessionDevices.values()) {
-      await device.disconnect().catch(() => {})
-    }
-    _sessionDevices.clear()
-  })
-}
 
 type IndexEntry = {
   name: string
@@ -737,34 +713,35 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
         const poolPortEnv = process.env.MOBLIGHT_POOL_PORT
 
         if (scope === 'session') {
-          // Session scope: one device per worker process, shared across all files.
-          // The device is stored in _sessionDevices and disconnected via beforeExit.
-          const key = serial ?? '__default__'
-          let device = _sessionDevices.get(key)
-          if (!device) {
-            _ensureSessionCleanup()
-            if (poolPortEnv) {
-              const client = new PoolClient(parseInt(poolPortEnv, 10))
-              const claimed = await client.claim()
-              device = await Device.connect(claimed.serial, { ...(config as object), port: claimed.port })
-              _sessionAfterHooks.set(key, async () => {
-                await sessionHooks.after?.({ device: device! }).catch(() => {})
-                await device!.disconnect()
-                await client.release(claimed.serial)
-              })
-            } else {
-              device = await Device.connect(serial, config)
-              _sessionAfterHooks.set(key, async () => {
-                await sessionHooks.after?.({ device: device! }).catch(() => {})
-                await device!.disconnect()
-              })
-            }
-            _sessionDevices.set(key, device)
+          // Session scope: one device per worker, shared across all files the worker runs.
+          // scope: 'worker' below makes Vitest initialize this fixture once per worker and
+          // call teardown after all files complete — afterSession fires reliably here.
+          if (poolPortEnv) {
+            const client = new PoolClient(parseInt(poolPortEnv, 10))
+            const claimed = await client.claim()
+            const device = await Device.connect(claimed.serial, { ...(config as object), port: claimed.port })
             if (listeners) attachListeners(device, listeners)
             await sessionHooks.before?.({ device })
+            try {
+              await use(device)
+            } finally {
+              if (listeners) detachListeners(device, listeners)
+              await sessionHooks.after?.({ device }).catch(() => {})
+              await device.disconnect().catch(() => {})
+              await client.release(claimed.serial).catch(() => {})
+            }
+          } else {
+            const device = await Device.connect(serial, config)
+            if (listeners) attachListeners(device, listeners)
+            await sessionHooks.before?.({ device })
+            try {
+              await use(device)
+            } finally {
+              if (listeners) detachListeners(device, listeners)
+              await sessionHooks.after?.({ device }).catch(() => {})
+              await device.disconnect().catch(() => {})
+            }
           }
-          await use(device)
-          // Don't disconnect — device lives for the worker lifetime.
         } else if (poolPortEnv) {
           // Pool mode: claim a device from the allocation server, connect to it,
           // then release it after the test so other workers can use it.
@@ -791,7 +768,7 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
           }
         }
       },
-      { scope: scope === 'session' ? 'file' : scope },
+      { scope: scope === 'session' ? 'worker' : scope },
     ],
 
     // Runs automatically for every test — no need to declare it as a parameter.

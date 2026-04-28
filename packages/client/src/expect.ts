@@ -12,7 +12,8 @@ export interface AssertOptions {
   timeout?: number
 }
 
-const DEFAULT_TIMEOUT = 5000
+const DEFAULT_TIMEOUT = parseInt(process.env.MOBLIGHT_EXPECT_TIMEOUT ?? '5000', 10)
+const DEFAULT_VISUAL_TIMEOUT = parseInt(process.env.MOBLIGHT_VISUAL_TIMEOUT ?? '5000', 10)
 
 class LocatorAssert {
   constructor(
@@ -255,7 +256,7 @@ class DeviceAssert {
 
   async toHaveView(name: string, opts: VisualMatchOptions = {}): Promise<void> {
     const stack = callerStack()
-    const threshold = opts.threshold ?? 0.1
+    const threshold = opts.threshold ?? parseFloat(process.env.MOBLIGHT_VISUAL_THRESHOLD ?? '0.1')
 
     const testFile = this.device.testFilepath
     const autoDir = testFile
@@ -280,7 +281,11 @@ class DeviceAssert {
     let actualRgba: Uint8Array
 
     try {
-      jpegBuf = await this.device.screenshot()
+      const screenshotPromise = this.device.screenshot()
+      const timeoutPromise = new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error(`toHaveView("${name}"): screenshot timed out after ${DEFAULT_VISUAL_TIMEOUT}ms`)), DEFAULT_VISUAL_TIMEOUT)
+      )
+      jpegBuf = await Promise.race([screenshotPromise, timeoutPromise])
       ;({ data: actualRgba, width, height } = jpeg.decode(jpegBuf, { useTArray: true }))
     } catch (err) {
       if (err instanceof Error) err.stack = `${err.message}\n${stack}`

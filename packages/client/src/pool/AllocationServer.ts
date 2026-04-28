@@ -36,9 +36,16 @@ interface PoolEntry extends PoolDevice {
  * crashes without releasing, the device is automatically freed once the lease
  * expires so other workers are not blocked indefinitely.
  */
+interface BatchWaiter {
+  count: number
+  give: (entries: PoolEntry[]) => void
+  timer: ReturnType<typeof setTimeout>
+}
+
 export class AllocationServer {
   private entries: PoolEntry[] = []
   private waiters: Array<(entry: PoolEntry) => void> = []
+  private batchWaiters: BatchWaiter[] = []
   private server!: http.Server
   private leaseTimeout = DEFAULT_LEASE_TIMEOUT
 
@@ -57,6 +64,8 @@ export class AllocationServer {
             this.handleClaim(body as { timeout?: number }, res)
           } else if (req.method === 'POST' && req.url === '/release') {
             this.handleRelease(body as { serial: string }, res)
+          } else if (req.method === 'POST' && req.url === '/claim-batch') {
+            this.handleClaimBatch(body as { count: number; timeout?: number }, res)
           } else if (req.method === 'POST' && req.url === '/heartbeat') {
             this.handleHeartbeat(body as { serial: string }, res)
           } else if (req.method === 'GET' && req.url === '/status') {
@@ -142,6 +151,58 @@ export class AllocationServer {
     tryNow()
   }
 
+  private handleClaimBatch(
+    { count, timeout = 30_000 }: { count: number; timeout?: number },
+    res: http.ServerResponse
+  ): void {
+    const deadline = Date.now() + timeout
+
+    const respond = (status: number, body: object) => {
+      if (res.writableEnded) return
+      res.writeHead(status, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify(body))
+    }
+
+    const tryNow = () => {
+      const free = this.entries.filter((e) => !e.claimed)
+      if (free.length >= count) {
+        const batch = free.slice(0, count)
+        for (const entry of batch) {
+          entry.claimed = true
+          this.startLease(entry)
+        }
+        respond(200, batch.map(({ serial, port, name }) => ({ serial, port, name })))
+        return
+      }
+
+      const remaining = deadline - Date.now()
+      if (remaining <= 0) {
+        respond(503, { error: `No ${count} devices available within ${timeout}ms` })
+        return
+      }
+
+      const timer = setTimeout(() => {
+        const idx = this.batchWaiters.indexOf(waiter)
+        if (idx !== -1) this.batchWaiters.splice(idx, 1)
+        respond(503, { error: `No ${count} devices available within ${timeout}ms` })
+      }, remaining)
+
+      const waiter: BatchWaiter = {
+        count,
+        give: (entries: PoolEntry[]) => {
+          clearTimeout(timer)
+          for (const entry of entries) this.startLease(entry)
+          respond(200, entries.map(({ serial, port, name }) => ({ serial, port, name })))
+        },
+        timer,
+      }
+
+      this.batchWaiters.push(waiter)
+    }
+
+    tryNow()
+  }
+
   private handleRelease({ serial }: { serial: string }, res: http.ServerResponse): void {
     const entry = this.entries.find((e) => e.serial === serial)
     if (entry) {
@@ -179,9 +240,29 @@ export class AllocationServer {
 
   /**
    * Pairs available devices with queued waiters, FIFO.
-   * Called after every release so no waiter sits waiting unnecessarily.
+   * Batch waiters are drained first (they hold more slots, so serving them
+   * earlier prevents single-slot waiters from starving batch claims).
    */
   private drainWaiters(): void {
+    // Drain batch waiters first
+    let batchProgress = true
+    while (batchProgress && this.batchWaiters.length > 0) {
+      batchProgress = false
+      for (let i = 0; i < this.batchWaiters.length; i++) {
+        const bw = this.batchWaiters[i]!
+        const free = this.entries.filter((e) => !e.claimed)
+        if (free.length >= bw.count) {
+          this.batchWaiters.splice(i, 1)
+          const batch = free.slice(0, bw.count)
+          for (const entry of batch) entry.claimed = true
+          bw.give(batch)
+          batchProgress = true
+          break
+        }
+      }
+    }
+
+    // Drain single waiters
     while (this.waiters.length > 0) {
       const free = this.entries.find((e) => !e.claimed)
       if (!free) break

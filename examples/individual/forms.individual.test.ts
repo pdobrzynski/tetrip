@@ -5,18 +5,30 @@
  * Prereq: mob connect
  */
 
-import { test, expect } from '../../packages/client/src/fixtures'
+import { makeTest, expect } from '../../packages/client/src/fixtures'
 
-test.makeTest({
-  scope: 'file',
+const test = makeTest({
+  scope: 'session',
   verbose: true,
+  skipResetIf: async (device) => {
+    return await device.getById('input_email').isVisible()
+  },
   reset: async (device) => {
-    if (await device.getById('input_email').isVisible()) return
-    if (!(await device.getByDescription('Dashboard screen').isVisible())) {
+    if (await device.getById('screen_form_result').isVisible()) {
+      await device.goBack()
+      await device.goBack()
+      await device.getByDescription('Dashboard screen').waitFor()
+    } else if (await device.getById('screen_form').isVisible()){
       await device.goBack()
       await device.getByDescription('Dashboard screen').waitFor()
     }
   },
+  beforeSession: async ({ device }) => {
+      await device.resetApp('com.nova.testapp')
+  },
+  afterSession: async () => {
+    console.log('dupa')
+  }
 })
 
 async function login(device: any) {
@@ -32,7 +44,6 @@ async function goToForms(device: any) {
 }
 
 test('login to reach dashboard', async ({ device }) => {
-  await device.resetApp('com.nova.testapp')
   await login(device)
 }, 20_000)
 
@@ -195,4 +206,5 @@ test('form result includes enabled=true and selected=option_b when set', async (
   await device.goBack()
   await device.goBack()
   await device.getByDescription('Dashboard screen').waitFor()
+  await device.disconnect()
 }, 30_000)

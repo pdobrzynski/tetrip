@@ -40,6 +40,24 @@ export class PoolClient {
     return device
   }
 
+  /**
+   * Atomically claim `count` devices. The server only responds once ALL `count`
+   * devices are simultaneously available — preventing the deadlock that would
+   * occur if two workers each claimed one device while waiting for a second.
+   * Starts heartbeats for all claimed devices.
+   */
+  async claimBatch(count: number, timeout = 30_000): Promise<ClaimedDevice[]> {
+    const body = await poolRequest<ClaimedDevice[] | { error?: string }>(
+      this.serverPort,
+      'POST',
+      '/claim-batch',
+      { count, timeout }
+    )
+    if (!Array.isArray(body)) throw new Error((body as { error?: string }).error ?? 'Failed to claim device batch from pool')
+    for (const device of body) this.startHeartbeat(device.serial)
+    return body
+  }
+
   /** Release a previously claimed device back to the pool. Cancels the heartbeat. */
   async release(serial: string): Promise<void> {
     this.stopHeartbeat(serial)

@@ -1,3 +1,5 @@
+const DEFAULT_TIMEOUT = parseInt(process.env.MOBLIGHT_ACTION_TIMEOUT ?? '5000', 10)
+
 import { Waiter } from './state/Waiter'
 import { TreeCache } from './state/TreeCache'
 import { GrpcClient, QueryLocator } from './transport/GrpcClient'
@@ -158,7 +160,7 @@ export class Locator {
     return Array.from({ length: n }, (_, i) => this.nth(i))
   }
 
-  waitFor({ state = 'visible', timeout = 5000 }: WaitForOptions = {}): Promise<void> {
+  waitFor({ state = 'visible', timeout = DEFAULT_TIMEOUT }: WaitForOptions = {}): Promise<void> {
     const stack = callerStack()
     return this.waiter.waitUntil(
       (_tree) => {
@@ -185,7 +187,7 @@ export class Locator {
    */
   async tap(options: ActionOptions = {}): Promise<void> {
     const stack = callerStack()
-    const timeout = options.timeout ?? 5000
+    const timeout = options.timeout ?? DEFAULT_TIMEOUT
     const ql = toQueryLocator(this.query, this.nthIndex)
     if (ql) {
       await this.assertUnique('tap', stack)
@@ -226,7 +228,7 @@ export class Locator {
    */
   async type(text: string, options: ActionOptions = {}): Promise<void> {
     const stack = callerStack()
-    const timeout = options.timeout ?? 5000
+    const timeout = options.timeout ?? DEFAULT_TIMEOUT
     const ql = toQueryLocator(this.query, this.nthIndex)
     if (ql) {
       await this.assertUnique('type', stack)
@@ -267,7 +269,7 @@ export class Locator {
 
   async longPress(options: ActionOptions = {}): Promise<void> {
     const stack = callerStack()
-    const timeout = options.timeout ?? 5000
+    const timeout = options.timeout ?? DEFAULT_TIMEOUT
     const ql = toQueryLocator(this.query, this.nthIndex)
     if (ql) {
       await this.assertUnique('longPress', stack)
@@ -312,7 +314,7 @@ export class Locator {
    */
   async dragTo(target: Locator | BoundsQuery, options: ActionOptions & { duration?: number } = {}): Promise<void> {
     const stack = callerStack()
-    const node = await this.waitForActionable(['attached', 'visible'], options.timeout ?? 5000)
+    const node = await this.waitForActionable(['attached', 'visible'], options.timeout ?? DEFAULT_TIMEOUT)
     const x1 = (node.bounds.left + node.bounds.right) / 2
     const y1 = (node.bounds.top + node.bounds.bottom) / 2
 
@@ -350,7 +352,7 @@ export class Locator {
   ): Promise<void> {
     const stack = callerStack()
     this.onAction?.({ action: 'scroll', target: describeQuery(this.query), direction: options.direction })
-    const timeout = options.timeout ?? 5000
+    const timeout = options.timeout ?? DEFAULT_TIMEOUT
     const ql = toQueryLocator(this.query, this.nthIndex)
     if (ql) {
       await this.assertUnique('scroll', stack)
@@ -391,7 +393,7 @@ export class Locator {
   ): Promise<void> {
     const stack = callerStack()
     this.onAction?.({ action: 'swipe', target: describeQuery(this.query), direction })
-    const timeout = options.timeout ?? 5000
+    const timeout = options.timeout ?? DEFAULT_TIMEOUT
     const ql = toQueryLocator(this.query, this.nthIndex)
     if (ql) {
       await this.assertUnique('swipe', stack)
@@ -486,7 +488,7 @@ export class Locator {
   /** Clears an editable field via ACTION_SET_TEXT. */
   async clearText(options: ActionOptions = {}): Promise<void> {
     const stack = callerStack()
-    const timeout = options.timeout ?? 5000
+    const timeout = options.timeout ?? DEFAULT_TIMEOUT
     const ql = toQueryLocator(this.query, this.nthIndex)
     if (ql) {
       await this.assertUnique('clearText', stack)
@@ -549,10 +551,10 @@ export class Locator {
       if (results.every((r) => r.passed)) return node!
 
       if (Date.now() >= deadline) {
-        throw new Error(
-          `${describeQuery(this.query)} not actionable after ${timeout}ms\n` +
-            results.map((r) => `  ${r.passed ? '✓' : '✗'} ${r.check}`).join('\n')
-        )
+        const lines = results.map((r) => (r.passed ? `  \x1b[32m${r.check}\x1b[0m` : `  \x1b[31m${r.check}\x1b[0m`)).join('\n')
+        const err = new Error(`${describeQuery(this.query)} not actionable after ${timeout}ms\n${lines}`)
+        Error.captureStackTrace(err, this.waitForActionable)
+        throw err
       }
 
       if (scrollIntoView && checks.includes('visible') && !CHECK_FN.visible(node) && Date.now() - startTime > 200) {

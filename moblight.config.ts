@@ -12,4 +12,5 @@ export default defineConfig({
   },
   reporter: 'junit',
   outputDir: 'results',
+  timeout: 10000
 })

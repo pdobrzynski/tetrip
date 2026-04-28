@@ -9,15 +9,23 @@ export interface AccessibilityNode {
   class_name: string
   text: string
   content_desc: string
+  hint?: string
+  package_name?: string
   clickable: boolean
+  long_clickable?: boolean
+  focusable?: boolean
   focused: boolean
-  bounds: { left: number; top: number; right: number; bottom: number }
-  children: AccessibilityNode[]
-  visible: boolean
-  enabled: boolean
+  selected?: boolean
+  checkable?: boolean
   checked: boolean
   editable: boolean
   scrollable: boolean
+  visible: boolean
+  enabled: boolean
+  password?: boolean
+  actions?: string[]
+  bounds: { left: number; top: number; right: number; bottom: number }
+  children: AccessibilityNode[]
   node_key: string
   content_hash: number
 }

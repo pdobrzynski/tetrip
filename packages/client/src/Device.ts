@@ -5,6 +5,7 @@ import { AdbTunnel } from './transport/AdbTunnel'
 import { GrpcClient } from './transport/GrpcClient'
 import { EventStream, UIEvent } from './session/EventStream'
 import { PermissionDialog, AndroidPermission, detectPermissionDialog } from './session/PermissionDialog'
+import { AnrDialog, detectAnrDialog } from './session/AnrDialog'
 import { StateGraph } from './state/StateGraph'
 import { StateDetector, AccessibilityTree, AccessibilityNode } from './state/StateDetector'
 import { TreeCache } from './state/TreeCache'
@@ -19,6 +20,7 @@ type DeviceEventMap = {
 } & {
   '*': (event: UIEvent) => void
   permission: (dialog: PermissionDialog) => void
+  anr: (dialog: AnrDialog) => void
   action: (event: ActionEvent) => void
   navigation: (event: NavigationEvent) => void
 }
@@ -98,6 +100,8 @@ export class Device {
       this.publicEmitter.emit('*', event)
       const permDialog = detectPermissionDialog(event, this.grpc, this.treeCache)
       if (permDialog) this.publicEmitter.emit('permission', permDialog)
+      const anrDialog = detectAnrDialog(event, this.grpc, this.treeCache)
+      if (anrDialog) this.publicEmitter.emit('anr', anrDialog)
       // Capture pre-yield: concurrent async handlers can interleave after the await,
       // so snapshot the "current" state before yielding to avoid stale reads.
       const prevHash = this.graph.currentHash

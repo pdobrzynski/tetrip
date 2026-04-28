@@ -24,7 +24,12 @@ const test = makeTest({
     }
   },
   beforeSession: async ({ device }) => {
-      await device.resetApp('com.nova.testapp')
+    device.on('anr', (dialog) => {
+      if (dialog.appLabel !== 'Nova Test App') {
+        dialog.wait().catch(() => dialog.close().catch(() => {}))
+      }
+    })
+    await device.resetApp('com.nova.testapp')
   },
   afterSession: async () => {
     console.log('dupa')
@@ -206,5 +211,4 @@ test('form result includes enabled=true and selected=option_b when set', async (
   await device.goBack()
   await device.goBack()
   await device.getByDescription('Dashboard screen').waitFor()
-  await device.disconnect()
 }, 30_000)

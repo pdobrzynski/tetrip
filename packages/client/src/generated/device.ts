@@ -102,6 +102,22 @@ export interface AccessibilityNode {
   node_key: string;
   /** hash of all visible state — unchanged nodes are skipped in diffs */
   content_hash: number;
+  /** isLongClickable() */
+  long_clickable: boolean;
+  /** isFocusable() */
+  focusable: boolean;
+  /** isSelected() */
+  selected: boolean;
+  /** isCheckable() */
+  checkable: boolean;
+  /** isPassword() */
+  password: boolean;
+  /** getHintText() */
+  hint: string;
+  /** getPackageName() */
+  package_name: string;
+  /** getActionList() — semantic action names */
+  actions: string[];
 }
 
 export interface Rect {
@@ -1237,6 +1253,14 @@ function createBaseAccessibilityNode(): AccessibilityNode {
     scrollable: false,
     node_key: "",
     content_hash: 0,
+    long_clickable: false,
+    focusable: false,
+    selected: false,
+    checkable: false,
+    password: false,
+    hint: "",
+    package_name: "",
+    actions: [],
   };
 }
 
@@ -1286,6 +1310,30 @@ export const AccessibilityNode = {
     }
     if (message.content_hash !== 0) {
       writer.uint32(120).int32(message.content_hash);
+    }
+    if (message.long_clickable !== false) {
+      writer.uint32(128).bool(message.long_clickable);
+    }
+    if (message.focusable !== false) {
+      writer.uint32(136).bool(message.focusable);
+    }
+    if (message.selected !== false) {
+      writer.uint32(144).bool(message.selected);
+    }
+    if (message.checkable !== false) {
+      writer.uint32(152).bool(message.checkable);
+    }
+    if (message.password !== false) {
+      writer.uint32(160).bool(message.password);
+    }
+    if (message.hint !== "") {
+      writer.uint32(170).string(message.hint);
+    }
+    if (message.package_name !== "") {
+      writer.uint32(178).string(message.package_name);
+    }
+    for (const v of message.actions) {
+      writer.uint32(186).string(v!);
     }
     return writer;
   },
@@ -1402,6 +1450,62 @@ export const AccessibilityNode = {
 
           message.content_hash = reader.int32();
           continue;
+        case 16:
+          if (tag !== 128) {
+            break;
+          }
+
+          message.long_clickable = reader.bool();
+          continue;
+        case 17:
+          if (tag !== 136) {
+            break;
+          }
+
+          message.focusable = reader.bool();
+          continue;
+        case 18:
+          if (tag !== 144) {
+            break;
+          }
+
+          message.selected = reader.bool();
+          continue;
+        case 19:
+          if (tag !== 152) {
+            break;
+          }
+
+          message.checkable = reader.bool();
+          continue;
+        case 20:
+          if (tag !== 160) {
+            break;
+          }
+
+          message.password = reader.bool();
+          continue;
+        case 21:
+          if (tag !== 170) {
+            break;
+          }
+
+          message.hint = reader.string();
+          continue;
+        case 22:
+          if (tag !== 178) {
+            break;
+          }
+
+          message.package_name = reader.string();
+          continue;
+        case 23:
+          if (tag !== 186) {
+            break;
+          }
+
+          message.actions.push(reader.string());
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -1430,6 +1534,14 @@ export const AccessibilityNode = {
       scrollable: isSet(object.scrollable) ? globalThis.Boolean(object.scrollable) : false,
       node_key: isSet(object.node_key) ? globalThis.String(object.node_key) : "",
       content_hash: isSet(object.content_hash) ? globalThis.Number(object.content_hash) : 0,
+      long_clickable: isSet(object.long_clickable) ? globalThis.Boolean(object.long_clickable) : false,
+      focusable: isSet(object.focusable) ? globalThis.Boolean(object.focusable) : false,
+      selected: isSet(object.selected) ? globalThis.Boolean(object.selected) : false,
+      checkable: isSet(object.checkable) ? globalThis.Boolean(object.checkable) : false,
+      password: isSet(object.password) ? globalThis.Boolean(object.password) : false,
+      hint: isSet(object.hint) ? globalThis.String(object.hint) : "",
+      package_name: isSet(object.package_name) ? globalThis.String(object.package_name) : "",
+      actions: globalThis.Array.isArray(object?.actions) ? object.actions.map((e: any) => globalThis.String(e)) : [],
     };
   },
 
@@ -1480,6 +1592,30 @@ export const AccessibilityNode = {
     if (message.content_hash !== 0) {
       obj.content_hash = Math.round(message.content_hash);
     }
+    if (message.long_clickable !== false) {
+      obj.long_clickable = message.long_clickable;
+    }
+    if (message.focusable !== false) {
+      obj.focusable = message.focusable;
+    }
+    if (message.selected !== false) {
+      obj.selected = message.selected;
+    }
+    if (message.checkable !== false) {
+      obj.checkable = message.checkable;
+    }
+    if (message.password !== false) {
+      obj.password = message.password;
+    }
+    if (message.hint !== "") {
+      obj.hint = message.hint;
+    }
+    if (message.package_name !== "") {
+      obj.package_name = message.package_name;
+    }
+    if (message.actions?.length) {
+      obj.actions = message.actions;
+    }
     return obj;
   },
 
@@ -1505,6 +1641,14 @@ export const AccessibilityNode = {
     message.scrollable = object.scrollable ?? false;
     message.node_key = object.node_key ?? "";
     message.content_hash = object.content_hash ?? 0;
+    message.long_clickable = object.long_clickable ?? false;
+    message.focusable = object.focusable ?? false;
+    message.selected = object.selected ?? false;
+    message.checkable = object.checkable ?? false;
+    message.password = object.password ?? false;
+    message.hint = object.hint ?? "";
+    message.package_name = object.package_name ?? "";
+    message.actions = object.actions?.map((e) => e) || [];
     return message;
   },
 };

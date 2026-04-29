@@ -156,13 +156,6 @@ type TraceEntry =
 
 // ── Index helpers ─────────────────────────────────────────────────────────────
 
-/**
- * Writes one entry to `{traceDir}/.index/{safeName}.json` then regenerates
- * `{traceDir}/index.html` by scanning every file in that directory.
- *
- * Using one file per test avoids concurrent-write conflicts when Vitest runs
- * multiple workers, each writing their own entry independently.
- */
 function updateTraceIndex(traceDir: string, entry: IndexEntry): void {
   try {
     const indexDir = join(traceDir, '.index')
@@ -173,7 +166,6 @@ function updateTraceIndex(traceDir: string, entry: IndexEntry): void {
       .toLowerCase()
     writeFileSync(join(indexDir, `${safeName}.json`), JSON.stringify(entry))
   } catch {
-    // Index update is best-effort — never fail a test over it.
   }
 }
 
@@ -418,13 +410,13 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
             throw err
           }
           const claimed = await client.claimBatch(deviceNames.length)
-          for (let i = 0; i < deviceNames.length; i++) {
-            const c = claimed[i]!
-            const d = await Device.connect(c.serial, { ...(config as object), port: c.port })
-            devicesMap.set(deviceNames[i]!, d)
-          }
-          if (listeners) for (const d of devicesMap.values()) attachListeners(d, listeners)
           try {
+            for (let i = 0; i < deviceNames.length; i++) {
+              const c = claimed[i]!
+              const d = await Device.connect(c.serial, { ...(config as object), port: c.port })
+              devicesMap.set(deviceNames[i]!, d)
+            }
+            if (listeners) for (const d of devicesMap.values()) attachListeners(d, listeners)
             await use(devicesMap)
           } finally {
             if (listeners) for (const d of devicesMap.values()) detachListeners(d, listeners)
@@ -432,12 +424,12 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
             for (const c of claimed) await client.release(c.serial).catch(() => {})
           }
         } else {
-          for (const name of deviceNames) {
-            const d = await Device.connect(serialsOption[name], config)
-            devicesMap.set(name, d)
-          }
-          if (listeners) for (const d of devicesMap.values()) attachListeners(d, listeners)
           try {
+            for (const name of deviceNames) {
+              const d = await Device.connect(serialsOption[name], config)
+              devicesMap.set(name, d)
+            }
+            if (listeners) for (const d of devicesMap.values()) attachListeners(d, listeners)
             await use(devicesMap)
           } finally {
             if (listeners) for (const d of devicesMap.values()) detachListeners(d, listeners)

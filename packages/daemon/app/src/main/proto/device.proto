@@ -69,6 +69,7 @@ message AccessibilityNode {
   string hint            = 21;  // getHintText()
   string package_name    = 22;  // getPackageName()
   repeated string actions = 23; // getActionList() — semantic action names
+  string role_description = 24; // setRoleDescription() — populated by Compose semantics, AppCompat
 }
 
 message Rect { int32 left=1; int32 top=2; int32 right=3; int32 bottom=4; }
@@ -137,6 +138,7 @@ message QueryLocator {
   optional string content_desc = 3;  // exact match
   optional string class_name   = 4;  // case-insensitive partial match
   optional string name         = 5;  // OR match: node.text OR node.content_desc (used by getByRole)
+  optional string role         = 6;  // OR match: class_name contains OR role_description equals (case-insensitive)
 }
 
 // Post-action condition the daemon polls before returning.

@@ -43,6 +43,12 @@ function adb(): string {
   return (cachedAdb ??= resolveAdb())
 }
 
+const SAFE_ARG = /^[A-Za-z0-9_./:@%+=-]+$/
+function quoteShellArg(s: string): string {
+  if (SAFE_ARG.test(s)) return s
+  return "'" + s.replace(/'/g, `'\\''`) + "'"
+}
+
 export class AdbTunnel {
   private constructor(
     private readonly serial: string | undefined,
@@ -64,7 +70,13 @@ export class AdbTunnel {
     return new AdbTunnel(serial, localPort, remotePort)
   }
 
-  async shell(command: string): Promise<string> {
+  /**
+   * Run a shell command on the device. Each argv element is shell-quoted before
+   * being forwarded, so embedded spaces or `;` in user-supplied values cannot
+   * split the command or smuggle additional ones.
+   */
+  async shell(...argv: string[]): Promise<string> {
+    const command = argv.map(quoteShellArg).join(' ')
     const args = [...(this.serial ? ['-s', this.serial] : []), 'shell', command]
     const { stdout } = await execFileAsync(adb(), args)
     return stdout

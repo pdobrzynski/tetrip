@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.atomic.AtomicBoolean
 
 class DeviceServiceImpl(
     private val uiAuto: UiAutomation
@@ -432,7 +433,13 @@ class DeviceServiceImpl(
         (!query.hasText()        || node.text == query.text)                                       &&
         (!query.hasContentDesc() || node.contentDesc == query.contentDesc)                         &&
         (!query.hasClassName()   || node.className.lowercase().contains(query.className.lowercase())) &&
-        (!query.hasName()        || node.text == query.name || node.contentDesc == query.name)
+        (!query.hasName()        || node.text == query.name || node.contentDesc == query.name)     &&
+        (!query.hasRole()        || matchesRole(node, query.role))
+    }
+
+    private fun matchesRole(node: AccessibilityNode, role: String): Boolean {
+        val r = role.lowercase()
+        return node.className.lowercase().contains(r) || node.roleDescription.lowercase() == r
     }
 
     private fun describeInteractTarget(request: InteractRequest): String = when (request.targetCase) {
@@ -473,24 +480,28 @@ class DeviceServiceImpl(
         }
 
     override fun streamEvents(request: Empty): Flow<UIEvent> = callbackFlow {
+        // Skip the watchdog walk on idle UIs: only re-diff when an accessibility event
+        // has fired since the last walk. Avoids ~5 Hz tree walks forever on quiet screens.
+        val eventSinceLastWalk = AtomicBoolean(false)
+
         val streamHandle = AccessibilityStream.attach(
             uiAuto,
             onInvalidate = {
+                eventSinceLastWalk.set(true)
                 eventSignal.tryEmit(Unit)
                 cache.invalidateAndDiff()
             },
             emit = { event -> trySend(event) },
         )
 
-        // Watchdog: catches tree changes that Android never reports via accessibility
-        // events — network-driven UI updates, Compose AnimatedVisibility, data binding,
-        // etc. Diffs the live tree every 200 ms and emits a synthetic event when
-        // something changed. From the client's perspective this is indistinguishable
-        // from a real event, so waitUntil/waitForActionable resolve immediately rather
-        // than waiting for the 500 ms client-side polling fallback.
+        // Watchdog: catches tree changes that the cache walk on accessibility events
+        // missed (rare edge cases like fast-firing event bursts). Diffs the live tree
+        // every 200 ms only when a real event fired since the last walk; emits a
+        // synthetic event when something changed.
         val watchdog = launch {
             while (isActive) {
                 delay(200)
+                if (!eventSinceLastWalk.getAndSet(false)) continue
                 val diffs = cache.invalidateAndDiff()
                 if (diffs.isNotEmpty()) {
                     eventSignal.tryEmit(Unit)   // wake any in-flight executeWait

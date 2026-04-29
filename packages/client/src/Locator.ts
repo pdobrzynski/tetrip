@@ -53,6 +53,8 @@ export interface LocatorQuery {
   name?: string
   /** Match by screen bounds. Supports optional tolerance in pixels. */
   bounds?: BoundsQuery
+  /** OR match: class_name contains role OR role_description equals role (case-insensitive). Used by getByRole. */
+  role?: string
 }
 
 export type ElementState = 'attached' | 'detached' | 'visible' | 'hidden'
@@ -238,17 +240,15 @@ export class Locator {
         scroll_into_view: options.scrollIntoView ?? false,
         wait: { timeout_ms: timeout, quiet_window_ms: 0, conditions: [] },
       })
-      if (res.success) {
-        this.onAction?.({
-          action: 'type',
-          target: describeQuery(this.query),
-          text,
-          ...(options.scrollIntoView && { scrollIntoView: true }),
-          durationMs: deviceDuration(res),
-        })
-        return
-      }
-      // Daemon failed — fall through to local retry path
+      if (!res.success) throw actionError(`type(): ${describeQuery(this.query)} — ${res.error}`, stack)
+      this.onAction?.({
+        action: 'type',
+        target: describeQuery(this.query),
+        text,
+        ...(options.scrollIntoView && { scrollIntoView: true }),
+        durationMs: deviceDuration(res),
+      })
+      return
     }
     await this.waitForActionable(
       ['attached', 'visible', 'enabled', 'editable'],
@@ -634,6 +634,7 @@ function toQueryLocator(q: LocatorQuery, nthIndex?: number): QueryLocator | null
     ...(q.contentDesc !== undefined && { content_desc: q.contentDesc }),
     ...(q.className !== undefined && { class_name: q.className }),
     ...(q.name !== undefined && { name: q.name }),
+    ...(q.role !== undefined && { role: q.role }),
   }
 }
 
@@ -656,6 +657,10 @@ function matches(node: AccessibilityNode, query: LocatorQuery): boolean {
   if (query.className !== undefined && !node.class_name.toLowerCase().includes(query.className.toLowerCase()))
     return false
   if (query.name !== undefined && node.text !== query.name && node.content_desc !== query.name) return false
+  if (query.role !== undefined) {
+    const r = query.role.toLowerCase()
+    if (!node.class_name.toLowerCase().includes(r) && (node.role_description ?? '').toLowerCase() !== r) return false
+  }
   if (query.bounds !== undefined) {
     const { left, top, right, bottom, tolerance } = normaliseBounds(query.bounds)
     const b = node.bounds
@@ -672,6 +677,7 @@ export function describeQuery(query: LocatorQuery): string {
   if (query.resourceId !== undefined) parts.push(`resourceId: '${query.resourceId}'`)
   if (query.className !== undefined) parts.push(`className: '${query.className}'`)
   if (query.name !== undefined) parts.push(`name: '${query.name}'`)
+  if (query.role !== undefined) parts.push(`role: '${query.role}'`)
   if (query.bounds !== undefined) {
     const { left, top, right, bottom, tolerance } = normaliseBounds(query.bounds)
     const t = tolerance > 0 ? ` ±${tolerance}px` : ''

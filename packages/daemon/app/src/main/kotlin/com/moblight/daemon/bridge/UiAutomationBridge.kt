@@ -47,6 +47,12 @@ class UiAutomationBridge(private val uiAuto: UiAutomation) {
         val scrollable    = node.isScrollable
         val password      = node.isPassword
         val actions       = node.actionList.map { actionName(it) }
+        // Populated by Compose semantics, AppCompat, and ViewCompat.setAccessibilityDelegate.
+        // Stored under this extras key (the same one androidx uses) on all supported API levels.
+        val roleDescription = node.extras
+            ?.getCharSequence("AccessibilityNodeInfo.roleDescription")
+            ?.toString()
+            ?: ""
 
         // ── Stable identity key ──────────────────────────────────────────────
         // Always include the tree path so repeated resource IDs (Compose list
@@ -60,7 +66,7 @@ class UiAutomationBridge(private val uiAuto: UiAutomation) {
         // Including bounds so a node that moved is detected as CHANGED.
         // Used by TreeCache.computeDiff to skip nodes that haven't changed.
         val contentHash = contentHashOf(
-            text, contentDesc, className,
+            text, contentDesc, className, roleDescription,
             visible, enabled, checked, focused, clickable, longClickable,
             focusable, selected, checkable, editable, scrollable, password,
             bounds.left, bounds.top, bounds.right, bounds.bottom,
@@ -91,6 +97,7 @@ class UiAutomationBridge(private val uiAuto: UiAutomation) {
             .setHint(hint)
             .setPackageName(packageName)
             .addAllActions(actions)
+            .setRoleDescription(roleDescription)
             .setNodeKey(nodeKey)
             .setContentHash(contentHash)
             .build()

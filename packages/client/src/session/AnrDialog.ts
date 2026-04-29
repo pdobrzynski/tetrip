@@ -73,6 +73,11 @@ export class AnrDialog {
 // Resource IDs present in Android's ANR/crash error dialogs across API levels.
 const ANR_RESOURCE_IDS = ['aerr_wait', 'aerr_close', 'aerr_report', 'aerr_restart']
 
+/** True when any node in the tree carries an ANR/crash error-dialog resource ID. */
+export function isAnrDialogPresent(tree: { nodes: AccessibilityNode[] }): boolean {
+  return tree.nodes.some((n) => ANR_RESOURCE_IDS.some((id) => n.resource_id.includes(id)))
+}
+
 // Text fragments that appear in the title of ANR/crash dialogs (English only).
 const ANR_TITLE_PATTERNS = ["isn't responding", "keeps stopping", "has stopped"]
 

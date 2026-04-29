@@ -28,6 +28,7 @@ export interface AccessibilityNode {
   children: AccessibilityNode[]
   node_key: string
   content_hash: number
+  role_description?: string
 }
 
 const SCREEN_PATTERNS = /screen|fragment|page|activity|route/i

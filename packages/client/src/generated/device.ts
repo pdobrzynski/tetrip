@@ -118,6 +118,8 @@ export interface AccessibilityNode {
   package_name: string;
   /** getActionList() — semantic action names */
   actions: string[];
+  /** setRoleDescription() — populated by Compose semantics, AppCompat */
+  role_description: string;
 }
 
 export interface Rect {
@@ -275,7 +277,11 @@ export interface QueryLocator {
     | string
     | undefined;
   /** OR match: node.text OR node.content_desc (used by getByRole) */
-  name?: string | undefined;
+  name?:
+    | string
+    | undefined;
+  /** OR match: class_name contains OR role_description equals (case-insensitive) */
+  role?: string | undefined;
 }
 
 /**
@@ -1261,6 +1267,7 @@ function createBaseAccessibilityNode(): AccessibilityNode {
     hint: "",
     package_name: "",
     actions: [],
+    role_description: "",
   };
 }
 
@@ -1334,6 +1341,9 @@ export const AccessibilityNode = {
     }
     for (const v of message.actions) {
       writer.uint32(186).string(v!);
+    }
+    if (message.role_description !== "") {
+      writer.uint32(194).string(message.role_description);
     }
     return writer;
   },
@@ -1506,6 +1516,13 @@ export const AccessibilityNode = {
 
           message.actions.push(reader.string());
           continue;
+        case 24:
+          if (tag !== 194) {
+            break;
+          }
+
+          message.role_description = reader.string();
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -1542,6 +1559,7 @@ export const AccessibilityNode = {
       hint: isSet(object.hint) ? globalThis.String(object.hint) : "",
       package_name: isSet(object.package_name) ? globalThis.String(object.package_name) : "",
       actions: globalThis.Array.isArray(object?.actions) ? object.actions.map((e: any) => globalThis.String(e)) : [],
+      role_description: isSet(object.role_description) ? globalThis.String(object.role_description) : "",
     };
   },
 
@@ -1616,6 +1634,9 @@ export const AccessibilityNode = {
     if (message.actions?.length) {
       obj.actions = message.actions;
     }
+    if (message.role_description !== "") {
+      obj.role_description = message.role_description;
+    }
     return obj;
   },
 
@@ -1649,6 +1670,7 @@ export const AccessibilityNode = {
     message.hint = object.hint ?? "";
     message.package_name = object.package_name ?? "";
     message.actions = object.actions?.map((e) => e) || [];
+    message.role_description = object.role_description ?? "";
     return message;
   },
 };
@@ -2396,7 +2418,14 @@ export const NodeDiff = {
 };
 
 function createBaseQueryLocator(): QueryLocator {
-  return { resource_id: undefined, text: undefined, content_desc: undefined, class_name: undefined, name: undefined };
+  return {
+    resource_id: undefined,
+    text: undefined,
+    content_desc: undefined,
+    class_name: undefined,
+    name: undefined,
+    role: undefined,
+  };
 }
 
 export const QueryLocator = {
@@ -2415,6 +2444,9 @@ export const QueryLocator = {
     }
     if (message.name !== undefined) {
       writer.uint32(42).string(message.name);
+    }
+    if (message.role !== undefined) {
+      writer.uint32(50).string(message.role);
     }
     return writer;
   },
@@ -2461,6 +2493,13 @@ export const QueryLocator = {
 
           message.name = reader.string();
           continue;
+        case 6:
+          if (tag !== 50) {
+            break;
+          }
+
+          message.role = reader.string();
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -2477,6 +2516,7 @@ export const QueryLocator = {
       content_desc: isSet(object.content_desc) ? globalThis.String(object.content_desc) : undefined,
       class_name: isSet(object.class_name) ? globalThis.String(object.class_name) : undefined,
       name: isSet(object.name) ? globalThis.String(object.name) : undefined,
+      role: isSet(object.role) ? globalThis.String(object.role) : undefined,
     };
   },
 
@@ -2497,6 +2537,9 @@ export const QueryLocator = {
     if (message.name !== undefined) {
       obj.name = message.name;
     }
+    if (message.role !== undefined) {
+      obj.role = message.role;
+    }
     return obj;
   },
 
@@ -2510,6 +2553,7 @@ export const QueryLocator = {
     message.content_desc = object.content_desc ?? undefined;
     message.class_name = object.class_name ?? undefined;
     message.name = object.name ?? undefined;
+    message.role = object.role ?? undefined;
     return message;
   },
 };

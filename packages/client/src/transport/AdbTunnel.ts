@@ -33,12 +33,15 @@ function resolveAdb(): string {
       return false
     }
   })
-  if (found) return found
-
-  throw new Error(`adb not found. Set ANDROID_HOME or add platform-tools to PATH.\nSearched:\n${candidates.join('\n')}`)
+  // Fall back to PATH lookup — execFile resolves bare names via execvp / CreateProcess.
+  // If adb isn't on PATH either, the first invocation surfaces ENOENT with the bin name.
+  return found ?? bin
 }
 
-const ADB = resolveAdb()
+let cachedAdb: string | null = null
+function adb(): string {
+  return (cachedAdb ??= resolveAdb())
+}
 
 export class AdbTunnel {
   private constructor(
@@ -57,13 +60,13 @@ export class AdbTunnel {
       ? ['-s', serial, 'forward', `tcp:${localPort}`, `tcp:${remotePort}`]
       : ['forward', `tcp:${localPort}`, `tcp:${remotePort}`]
 
-    await execFileAsync(ADB, args)
+    await execFileAsync(adb(), args)
     return new AdbTunnel(serial, localPort, remotePort)
   }
 
   async shell(command: string): Promise<string> {
     const args = [...(this.serial ? ['-s', this.serial] : []), 'shell', command]
-    const { stdout } = await execFileAsync(ADB, args)
+    const { stdout } = await execFileAsync(adb(), args)
     return stdout
   }
 
@@ -72,6 +75,6 @@ export class AdbTunnel {
       ? ['-s', this.serial, 'forward', '--remove', `tcp:${this.localPort}`]
       : ['forward', '--remove', `tcp:${this.localPort}`]
 
-    await execFileAsync(ADB, args)
+    await execFileAsync(adb(), args)
   }
 }

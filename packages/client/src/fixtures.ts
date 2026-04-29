@@ -1018,13 +1018,19 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
     async function (this: unknown, ...args: Parameters<typeof fn>) {
       const { device } = args[0] as { device: Device }
       for (let attempt = 0; ; attempt++) {
-        if (device.crashed) throw new Error('[moblight] daemon crashed — instrumentation process exited unexpectedly')
+        if (device.crashed) throw new Error(
+          '[moblight] daemon crashed — instrumentation process exited unexpectedly. ' +
+          'Restart the daemon with `pnpm mob:connect` before re-running the suite.'
+        )
         retryState.count = attempt
         try {
           return await fn.apply(this, args)
         } catch (err) {
           // Don't retry if the daemon crashed — it won't recover within the test run.
-          if (device.crashed) throw err
+          if (device.crashed) {
+            process.stderr.write('[moblight] daemon crashed — restart with `pnpm mob:connect` before re-running\n')
+            throw err
+          }
           if (attempt >= retries || !shouldRetry(err)) throw err
           process.stderr.write(`[moblight] retry ${attempt + 1}/${retries} — ${(err as Error).message}\n`)
           if (reset) {

@@ -86,7 +86,7 @@ export class TreeCache {
     if (diffs.length === 0) return
 
     const nodeMap = new Map<string, AccessibilityNode>()
-    for (const n of this.snapshot.nodes) nodeMap.set(nodeKey(n), n)
+    for (const n of this.snapshot.nodes) nodeMap.set(n.node_key, n)
 
     for (const diff of diffs) {
       switch (diff.kind) {
@@ -188,14 +188,6 @@ export class TreeCache {
     this.index = buildIndex(tree.nodes)
     this.dirty = false
   }
-}
-
-function nodeKey(n: AccessibilityNode): string {
-  return (
-    n.node_key ||
-    n.resource_id ||
-    `${n.class_name}@${n.bounds?.left},${n.bounds?.top},${n.bounds?.right},${n.bounds?.bottom}`
-  )
 }
 
 /**

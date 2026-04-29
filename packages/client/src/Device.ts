@@ -340,12 +340,12 @@ export class Device {
   }
 
   /** Takes a JPEG screenshot, hiding the soft keyboard first if visible. */
-  async screenshot(): Promise<Buffer> {
+  async screenshot(deadlineMs?: number): Promise<Buffer> {
     if (await this.isKeyboardVisible()) {
       await this.grpc.hideKeyboard()
       await this.idle(100, 1000)
     }
-    const result = await this.grpc.screenshot()
+    const result = await this.grpc.screenshot(deadlineMs)
     return Buffer.from(result.jpeg)
   }
 

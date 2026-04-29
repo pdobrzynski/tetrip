@@ -1,5 +1,6 @@
 package com.moblight.daemon.bridge
 
+import android.util.Log
 import com.moblight.daemon.proto.AccessibilityNode
 import com.moblight.daemon.proto.AccessibilityTree
 import com.moblight.daemon.proto.NodeDiff
@@ -59,7 +60,8 @@ class TreeCache(private val bridge: UiAutomationBridge) {
         return try {
             val next = get()  // re-fetches because dirty=true; also reentrant-safe
             computeDiff(prev, next)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.w("moblight", "tree walk failed during invalidateAndDiff", e)
             emptyList()  // emit event without diffs on tree-walk failure
         }
     }

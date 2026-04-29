@@ -1,13 +1,17 @@
 package com.moblight.daemon.bridge
 
 import android.app.UiAutomation
+import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import com.moblight.daemon.proto.NodeDiff
 import com.moblight.daemon.proto.UIEvent
+import java.io.Closeable
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -23,11 +27,28 @@ object AccessibilityStream {
     // Resource-id patterns that identify a "screen" node (same heuristic as the TS client).
     private val SCREEN_ID = Regex("screen|fragment|page|activity|route", RegexOption.IGNORE_CASE)
 
+    // Single-listener guard. UiAutomation only supports one listener at a time, so
+    // a second concurrent attach() would clobber the first. Reject the second caller.
+    private val attached = AtomicBoolean(false)
+
+    class AlreadyAttachedException : IllegalStateException(
+        "AccessibilityStream already attached — only one streamEvents client is supported at a time"
+    )
+
+    /**
+     * Registers an accessibility-event listener and starts coalescing events into
+     * UIEvent emissions. Returns a [Closeable] that cancels the coroutine scope
+     * and clears the listener — caller must invoke [Closeable.close] when the
+     * stream ends, otherwise orphaned scopes keep firing into closed flows.
+     *
+     * Throws [AlreadyAttachedException] if another caller is already attached.
+     */
     fun attach(
         uiAuto: UiAutomation,
         onInvalidate: () -> List<NodeDiff>,
         emit: (UIEvent) -> Unit,
-    ) {
+    ): Closeable {
+        if (!attached.compareAndSet(false, true)) throw AlreadyAttachedException()
         val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
         var debounceJob: Job? = null
         var lastEventTime = 0L
@@ -84,6 +105,12 @@ object AccessibilityStream {
                 }
             }
         }
+
+        return Closeable {
+            uiAuto.setOnAccessibilityEventListener(null)
+            scope.cancel()
+            attached.set(false)
+        }
     }
 
     private fun dispatchEvent(
@@ -102,8 +129,10 @@ object AccessibilityStream {
             if (eventPackage.isNotEmpty()) builder.setEventPackage(eventPackage)
             if (destination != null) builder.setDestination(destination)
             emit(builder.build())
-        } catch (_: Exception) {
-            // Flow channel closed — listener will be GC'd
+        } catch (e: Exception) {
+            // Flow channel closed — listener will be GC'd. Log so `adb logcat -s moblight`
+            // shows when listeners are firing into a closed flow (indicates a leaked scope).
+            Log.w("moblight", "dispatchEvent failed", e)
         }
     }
 

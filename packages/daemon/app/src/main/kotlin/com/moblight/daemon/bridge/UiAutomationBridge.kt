@@ -49,10 +49,10 @@ class UiAutomationBridge(private val uiAuto: UiAutomation) {
         val actions       = node.actionList.map { actionName(it) }
 
         // ── Stable identity key ──────────────────────────────────────────────
-        // Prefer the resource ID (set for all Compose testTags and View IDs).
-        // Fall back to className + tree path. This is far more stable than
-        // className + bounds, which shift on every scroll.
-        val nodeKey = if (resourceId.isNotEmpty()) resourceId
+        // Always include the tree path so repeated resource IDs (Compose list
+        // items sharing a testTag, RecyclerView rows) stay distinguishable in
+        // diff maps. Falls back to className + path for anonymous nodes.
+        val nodeKey = if (resourceId.isNotEmpty()) "$resourceId:$path"
                       else "$className:$path"
 
         // ── Content hash ─────────────────────────────────────────────────────

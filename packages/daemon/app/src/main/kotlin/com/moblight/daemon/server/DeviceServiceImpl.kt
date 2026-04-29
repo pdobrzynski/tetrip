@@ -341,7 +341,7 @@ class DeviceServiceImpl(
             ) {
                 val scrollable = tree.nodesList.find { it.scrollable }
                 if (scrollable != null) {
-                    gestures.scroll(scrollable.nodeKey.ifEmpty { scrollable.resourceId }, forward = true)
+                    gestures.scroll(scrollable.resourceId.ifEmpty { scrollable.nodeKey }, forward = true)
                     withTimeoutOrNull(200L) { eventSignal.first() }
                     continue  // cache.invalidate() at top of loop handles the fresh fetch
                 }
@@ -419,7 +419,7 @@ class DeviceServiceImpl(
     /**
      * Matches a node against a [QueryLocator]. All present fields must match (AND semantics).
      * Matching rules mirror the TS client's LocatorQuery:
-     *  - resource_id: suffix match on node_key
+     *  - resource_id: suffix match on resource_id
      *  - text: exact match
      *  - content_desc: exact match
      *  - class_name: case-insensitive partial match
@@ -428,7 +428,7 @@ class DeviceServiceImpl(
         tree: AccessibilityTree,
         query: QueryLocator,
     ): AccessibilityNode? = tree.nodesList.find { node ->
-        (!query.hasResourceId()  || node.nodeKey.endsWith(query.resourceId))                       &&
+        (!query.hasResourceId()  || node.resourceId.endsWith(query.resourceId))                    &&
         (!query.hasText()        || node.text == query.text)                                       &&
         (!query.hasContentDesc() || node.contentDesc == query.contentDesc)                         &&
         (!query.hasClassName()   || node.className.lowercase().contains(query.className.lowercase())) &&
@@ -473,7 +473,7 @@ class DeviceServiceImpl(
         }
 
     override fun streamEvents(request: Empty): Flow<UIEvent> = callbackFlow {
-        AccessibilityStream.attach(
+        val streamHandle = AccessibilityStream.attach(
             uiAuto,
             onInvalidate = {
                 eventSignal.tryEmit(Unit)
@@ -512,6 +512,9 @@ class DeviceServiceImpl(
             }
         }
 
-        awaitClose { watchdog.cancel() }
+        awaitClose {
+            watchdog.cancel()
+            streamHandle.close()
+        }
     }
 }

@@ -10,22 +10,23 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import kotlin.math.max
+import kotlinx.coroutines.delay
 
 class GestureExecutor(private val uiAuto: UiAutomation) {
 
-    fun tap(x: Float, y: Float): Boolean {
+    suspend fun tap(x: Float, y: Float): Boolean {
         val downTime = SystemClock.uptimeMillis()
         if (!inject(MotionEvent.ACTION_DOWN, x, y, downTime, downTime)) {
             return clickNodeAt(x.toInt(), y.toInt())
         }
         // 16ms matches one frame — enough for the touch dispatcher to process DOWN
         // before UP arrives, without the 50ms that was padding every tap.
-        Thread.sleep(16)
+        delay(16)
         inject(MotionEvent.ACTION_UP, x, y, downTime, SystemClock.uptimeMillis())
         return true
     }
 
-    fun longPress(x: Float, y: Float): Boolean {
+    suspend fun longPress(x: Float, y: Float): Boolean {
         val downTime = SystemClock.uptimeMillis()
         if (!inject(MotionEvent.ACTION_DOWN, x, y, downTime, downTime)) {
             // Fallback: ACTION_LONG_CLICK via accessibility
@@ -34,7 +35,7 @@ class GestureExecutor(private val uiAuto: UiAutomation) {
                 ?.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK)
                 ?: false
         }
-        Thread.sleep(600)
+        delay(600)
         inject(MotionEvent.ACTION_UP, x, y, downTime, SystemClock.uptimeMillis())
         return true
     }
@@ -73,16 +74,16 @@ class GestureExecutor(private val uiAuto: UiAutomation) {
      * Dismisses the soft keyboard by clearing input focus from the currently
      * focused editable node. Does nothing if no editable has focus.
      */
-    fun hideKeyboard(): Boolean {
+    suspend fun hideKeyboard(): Boolean {
         val root = uiAuto.rootInActiveWindow ?: return true
         val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
             ?: return true  // no input focus → keyboard is already gone
         val cleared = focused.performAction(AccessibilityNodeInfo.ACTION_CLEAR_FOCUS)
-        if (cleared) Thread.sleep(100)  // wait for dismiss animation
+        if (cleared) delay(100)  // wait for dismiss animation
         return cleared
     }
 
-    fun swipe(x1: Float, y1: Float, x2: Float, y2: Float, durationMs: Int): Boolean {
+    suspend fun swipe(x1: Float, y1: Float, x2: Float, y2: Float, durationMs: Int): Boolean {
         val downTime = SystemClock.uptimeMillis()
         val steps    = max(durationMs / 16, 10)   // ~60 fps; at least 10 steps
         val sleepMs  = durationMs.toLong() / steps
@@ -98,7 +99,7 @@ class GestureExecutor(private val uiAuto: UiAutomation) {
                 downTime,
                 downTime + durationMs.toLong() * i / steps
             )
-            Thread.sleep(sleepMs)
+            delay(sleepMs)
         }
 
         inject(MotionEvent.ACTION_UP, x2, y2, downTime, SystemClock.uptimeMillis())
@@ -169,7 +170,7 @@ class GestureExecutor(private val uiAuto: UiAutomation) {
             ?: false
     }
 
-    fun typeIntoNth(index: Int, text: String): Boolean {
+    suspend fun typeIntoNth(index: Int, text: String): Boolean {
         val root = uiAuto.rootInActiveWindow ?: return false
         val editables = mutableListOf<AccessibilityNodeInfo>()
         collectEditable(root, editables)
@@ -185,7 +186,7 @@ class GestureExecutor(private val uiAuto: UiAutomation) {
         node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "")
         })
-        Thread.sleep(50)
+        delay(50)
 
         val args = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)

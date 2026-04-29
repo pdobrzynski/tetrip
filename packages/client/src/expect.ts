@@ -281,11 +281,7 @@ class DeviceAssert {
     let actualRgba: Uint8Array
 
     try {
-      const screenshotPromise = this.device.screenshot()
-      const timeoutPromise = new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error(`toHaveView("${name}"): screenshot timed out after ${DEFAULT_VISUAL_TIMEOUT}ms`)), DEFAULT_VISUAL_TIMEOUT)
-      )
-      jpegBuf = await Promise.race([screenshotPromise, timeoutPromise])
+      jpegBuf = await this.device.screenshot(DEFAULT_VISUAL_TIMEOUT)
       ;({ data: actualRgba, width, height } = jpeg.decode(jpegBuf, { useTArray: true }))
     } catch (err) {
       if (err instanceof Error) err.stack = `${err.message}\n${stack}`

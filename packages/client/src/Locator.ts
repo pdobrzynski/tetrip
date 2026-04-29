@@ -257,6 +257,7 @@ export class Locator {
     )
     const target = this.resolveNode()
     if (!target) throw actionError(`type(): ${describeQuery(this.query)} — not found`, stack)
+    if (!target.node_key) throw actionError(`type(): ${describeQuery(this.query)} — node has no key`, stack)
     const res = await this.grpc.interact({ node_key: target.node_key, type_text: text, scroll_into_view: false, wait: undefined })
     this.onAction?.({
       action: 'type',
@@ -351,7 +352,6 @@ export class Locator {
     options: { direction: 'up' | 'down' | 'left' | 'right'; distance?: number } & ActionOptions = { direction: 'down' }
   ): Promise<void> {
     const stack = callerStack()
-    this.onAction?.({ action: 'scroll', target: describeQuery(this.query), direction: options.direction })
     const timeout = options.timeout ?? DEFAULT_TIMEOUT
     const ql = toQueryLocator(this.query, this.nthIndex)
     if (ql) {
@@ -379,6 +379,7 @@ export class Locator {
     this.onAction?.({ action: 'scroll', target: describeQuery(this.query), direction: options.direction })
   }
 
+
   /**
    * Swipes from this element's center in the given direction.
    * `direction` is the finger direction.
@@ -392,7 +393,6 @@ export class Locator {
     options: ActionOptions & { distance?: number } = {}
   ): Promise<void> {
     const stack = callerStack()
-    this.onAction?.({ action: 'swipe', target: describeQuery(this.query), direction })
     const timeout = options.timeout ?? DEFAULT_TIMEOUT
     const ql = toQueryLocator(this.query, this.nthIndex)
     if (ql) {
@@ -562,7 +562,7 @@ export class Locator {
         const scrollable = tree.nodes.find((n) => n.scrollable)
         if (scrollable) {
           await this.grpc.scroll({
-            node_key: scrollable.node_key || scrollable.resource_id,
+            node_key: scrollable.resource_id || scrollable.node_key,
             forward: true,
           })
           await this.waiter.nextChange(200)

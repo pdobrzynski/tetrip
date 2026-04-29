@@ -153,6 +153,11 @@ const PERMISSION_CONTROLLER_PATTERNS = [
   'packageinstaller',
 ]
 
+/** True when any node in the tree carries a permission-controller resource ID. */
+export function isPermissionDialogPresent(tree: { nodes: AccessibilityNode[] }): boolean {
+  return tree.nodes.some((n) => PERMISSION_CONTROLLER_PATTERNS.some((p) => n.resource_id.includes(p)))
+}
+
 const PERMISSION_WINDOW_SUBSTRINGS = ['permissioncontroller', 'packageinstaller', 'grantpermissions']
 
 /**

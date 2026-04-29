@@ -28,6 +28,7 @@ type RawNode = {
   scrollable?: boolean
   password?: boolean
   actions?: string[]
+  role_description?: string
   bounds?: { left: number; top: number; right: number; bottom: number }
   children?: RawNode[]
 }
@@ -162,7 +163,8 @@ function toUINode(n: RawNode, depth = 0, parentId: string | undefined = undefine
     resourceId: n.resource_id || undefined,
     className: n.class_name || undefined,
     packageName: n.package_name || undefined,
-    role: deriveRole(n.class_name ?? ''),
+    role: deriveRole(n.class_name ?? '', n.role_description ?? ''),
+    roleDescription: n.role_description || undefined,
     clickable: n.clickable,
     longClickable: n.long_clickable,
     focusable: n.focusable,
@@ -202,7 +204,17 @@ const ROLE_MAP: Record<string, string> = {
   'android.view.View': 'view',
 }
 
-function deriveRole(className: string): string | undefined {
+// roleDescription values that map cleanly to a Device.getByRole token.
+// Only normalize the known mismatch ('image' is the natural English word, 'img' is the API token).
+const ROLE_DESCRIPTION_ALIASES: Record<string, string> = {
+  image: 'img',
+}
+
+function deriveRole(className: string, roleDescription: string): string | undefined {
+  if (roleDescription) {
+    const r = roleDescription.toLowerCase()
+    return ROLE_DESCRIPTION_ALIASES[r] ?? r
+  }
   if (!className) return undefined
   const exact = ROLE_MAP[className]
   if (exact) return exact

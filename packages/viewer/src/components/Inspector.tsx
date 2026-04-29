@@ -506,6 +506,9 @@ function NodeProperties({ node }: { node: UINode }) {
   const rows: [string, string][] = [
     ['bounds', `${left},${top}  ${right - left}×${bottom - top}`],
     ...(node.role ? [['role', node.role] as [string, string]] : []),
+    ...(node.roleDescription && node.roleDescription.toLowerCase() !== node.role
+      ? [['roleDescription', node.roleDescription] as [string, string]]
+      : []),
     ...(node.resourceId ? [['resourceId', node.resourceId] as [string, string]] : []),
     ...(node.text ? [['text', node.text] as [string, string]] : []),
     ...(node.contentDesc ? [['contentDesc', node.contentDesc] as [string, string]] : []),

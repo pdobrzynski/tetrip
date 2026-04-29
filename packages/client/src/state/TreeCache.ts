@@ -8,6 +8,7 @@ interface NodeIndex {
   byContentDesc: Map<string, AccessibilityNode[]>
   byResourceId: Map<string, AccessibilityNode[]>
   byClassName: Map<string, AccessibilityNode[]>
+  byRoleDescription: Map<string, AccessibilityNode[]>
   editable: AccessibilityNode[]
 }
 
@@ -16,6 +17,7 @@ function buildIndex(nodes: AccessibilityNode[]): NodeIndex {
   const byContentDesc = new Map<string, AccessibilityNode[]>()
   const byResourceId = new Map<string, AccessibilityNode[]>()
   const byClassName = new Map<string, AccessibilityNode[]>()
+  const byRoleDescription = new Map<string, AccessibilityNode[]>()
   const editable: AccessibilityNode[] = []
 
   function index(n: AccessibilityNode) {
@@ -23,12 +25,13 @@ function buildIndex(nodes: AccessibilityNode[]): NodeIndex {
     if (n.content_desc) push(byContentDesc, n.content_desc, n)
     if (n.resource_id) push(byResourceId, n.resource_id, n)
     if (n.class_name) push(byClassName, n.class_name.toLowerCase(), n)
+    if (n.role_description) push(byRoleDescription, n.role_description.toLowerCase(), n)
     if (n.editable) editable.push(n)
     for (const child of n.children ?? []) index(child)
   }
 
   for (const n of nodes) index(n)
-  return { byText, byContentDesc, byResourceId, byClassName, editable }
+  return { byText, byContentDesc, byResourceId, byClassName, byRoleDescription, editable }
 }
 
 function push(map: Map<string, AccessibilityNode[]>, key: string, node: AccessibilityNode) {
@@ -168,6 +171,16 @@ export class TreeCache {
         if (cn.includes(lc)) byCn.push(...nodes)
       }
       pool = intersect(pool, byCn)
+    }
+    if (q.role !== undefined) {
+      const lc = q.role.toLowerCase()
+      const byRole: AccessibilityNode[] = []
+      for (const [cn, nodes] of idx.byClassName) {
+        if (cn.includes(lc)) byRole.push(...nodes)
+      }
+      const exact = idx.byRoleDescription.get(lc)
+      if (exact) byRole.push(...exact)
+      pool = intersect(pool, byRole)
     }
 
     if (q.bounds !== undefined) {

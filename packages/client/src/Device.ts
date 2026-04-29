@@ -4,8 +4,8 @@ import { EventEmitter } from 'events'
 import { AdbTunnel } from './transport/AdbTunnel'
 import { GrpcClient } from './transport/GrpcClient'
 import { EventStream, UIEvent } from './session/EventStream'
-import { PermissionDialog, AndroidPermission, detectPermissionDialog } from './session/PermissionDialog'
-import { AnrDialog, detectAnrDialog } from './session/AnrDialog'
+import { PermissionDialog, AndroidPermission, detectPermissionDialog, isPermissionDialogPresent } from './session/PermissionDialog'
+import { AnrDialog, detectAnrDialog, isAnrDialogPresent } from './session/AnrDialog'
 import { StateGraph } from './state/StateGraph'
 import { StateDetector, AccessibilityTree, AccessibilityNode } from './state/StateDetector'
 import { TreeCache } from './state/TreeCache'
@@ -46,7 +46,7 @@ export type KeyCode =
   | 'dpad_right'
   | 'dpad_center'
 
-/** Android widget class names mapped to role identifiers. */
+/** Logical role identifiers — matched against className OR roleDescription. */
 export type Role =
   | 'button' // android.widget.Button / Compose Button
   | 'textbox' // android.widget.EditText / Compose TextField
@@ -55,8 +55,14 @@ export type Role =
   | 'switch' // android.widget.Switch / Compose Switch
   | 'slider' // android.widget.SeekBar / Compose Slider
   | 'img' // android.widget.ImageView / Compose Image
+  | 'tab' // android.widget.Tab / Compose Tab (matches via roleDescription)
 
-const ROLE_CLASS: Record<Role, string> = {
+// The match string the daemon and TreeCache check against
+//   - node.class_name (case-insensitive contains), AND
+//   - node.role_description (case-insensitive equals).
+// A single token covers Compose widgets that surface as android.view.View but
+// carry an explicit roleDescription, plus classic Views with that suffix.
+const ROLE_TOKEN: Record<Role, string> = {
   button: 'Button',
   textbox: 'EditText',
   checkbox: 'CheckBox',
@@ -64,6 +70,7 @@ const ROLE_CLASS: Record<Role, string> = {
   switch: 'Switch',
   slider: 'SeekBar',
   img: 'ImageView',
+  tab: 'Tab',
 }
 
 export class Device {
@@ -73,6 +80,8 @@ export class Device {
   private readonly publicEmitter = new EventEmitter()
   private readonly stateLabels = new Map<string, string>()
   private _currentLabel: string | null = null
+  private _permissionDialogOpen = false
+  private _anrDialogOpen = false
   readonly graph = new StateGraph()
   /** Absolute path of the test file that owns this device instance. Set by the fixture. */
   testFilepath?: string
@@ -99,14 +108,22 @@ export class Device {
       this.publicEmitter.emit(event.type, event)
       this.publicEmitter.emit('*', event)
       const permDialog = detectPermissionDialog(event, this.grpc, this.treeCache)
-      if (permDialog) this.publicEmitter.emit('permission', permDialog)
+      if (permDialog && !this._permissionDialogOpen) {
+        this._permissionDialogOpen = true
+        this.publicEmitter.emit('permission', permDialog)
+      }
       const anrDialog = detectAnrDialog(event, this.grpc, this.treeCache)
-      if (anrDialog) this.publicEmitter.emit('anr', anrDialog)
+      if (anrDialog && !this._anrDialogOpen) {
+        this._anrDialogOpen = true
+        this.publicEmitter.emit('anr', anrDialog)
+      }
       // Capture pre-yield: concurrent async handlers can interleave after the await,
       // so snapshot the "current" state before yielding to avoid stale reads.
       const prevHash = this.graph.currentHash
       const prevLabel = this._currentLabel
       const tree = await this.treeCache.get()
+      if (this._permissionDialogOpen && !isPermissionDialogPresent(tree)) this._permissionDialogOpen = false
+      if (this._anrDialogOpen && !isAnrDialogPresent(tree)) this._anrDialogOpen = false
       const hash = this.detector.hash(tree)
       // Daemon-confirmed destination (from TYPE_WINDOW_STATE_CHANGED + diff scan) wins over
       // the client-side heuristic. Falls back to heuristic when not a screen transition.
@@ -202,7 +219,7 @@ export class Device {
    */
   getByRole(role: Role, options?: { name?: string }): Locator {
     return new Locator(
-      { className: ROLE_CLASS[role], name: options?.name },
+      { role: ROLE_TOKEN[role], name: options?.name },
       this.waiter,
       this.treeCache,
       this.grpc,
@@ -245,11 +262,11 @@ export class Device {
     packageId: string,
     { clearData = true, timeout = 10_000 }: { clearData?: boolean; timeout?: number } = {}
   ): Promise<void> {
-    await this.tunnel.shell(`am force-stop ${packageId}`)
+    await this.tunnel.shell('am', 'force-stop', packageId)
     if (clearData) {
-      await this.tunnel.shell(`pm clear ${packageId}`)
+      await this.tunnel.shell('pm', 'clear', packageId)
     }
-    await this.tunnel.shell(`monkey -p ${packageId} -c android.intent.category.LAUNCHER 1`)
+    await this.tunnel.shell('monkey', '-p', packageId, '-c', 'android.intent.category.LAUNCHER', '1')
     this.treeCache.invalidate()
     await this.waiter.waitUntil((tree) => tree.nodes.length > 0, timeout)
   }
@@ -269,10 +286,13 @@ export class Device {
     { restart = false, timeout = 10_000 }: { restart?: boolean; timeout?: number } = {}
   ): Promise<void> {
     if (restart) {
-      await this.tunnel.shell(`am force-stop ${packageId}`)
+      await this.tunnel.shell('am', 'force-stop', packageId)
     }
     const out = await this.tunnel.shell(
-      `am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p ${packageId}`
+      'am', 'start',
+      '-a', 'android.intent.action.MAIN',
+      '-c', 'android.intent.category.LAUNCHER',
+      '-p', packageId,
     )
     if (out.includes('Error')) throw new Error(`launchApp failed: ${out.trim()}`)
     this.treeCache.invalidate()
@@ -287,7 +307,7 @@ export class Device {
    * await device.stopApp('com.nova.testapp')
    */
   async stopApp(packageId: string): Promise<void> {
-    await this.tunnel.shell(`am force-stop ${packageId}`)
+    await this.tunnel.shell('am', 'force-stop', packageId)
     this.treeCache.invalidate()
   }
 
@@ -298,7 +318,7 @@ export class Device {
    * await device.launchActivity('com.example.app/.LoginActivity')
    */
   async launchActivity(component: string, { timeout = 10_000 }: { timeout?: number } = {}): Promise<void> {
-    const out = await this.tunnel.shell(`am start -n ${component}`)
+    const out = await this.tunnel.shell('am', 'start', '-n', component)
     if (out.includes('Error')) throw new Error(`launchActivity failed: ${out.trim()}`)
     this.treeCache.invalidate()
     await this.waiter.waitUntil((tree) => tree.nodes.length > 0, timeout)
@@ -503,7 +523,7 @@ export class Device {
    * await device.grantPermission('com.example.app', 'android.permission.CAMERA')
    */
   async grantPermission(packageId: string, permission: string): Promise<void> {
-    const out = await this.tunnel.shell(`pm grant ${packageId} ${permission}`)
+    const out = await this.tunnel.shell('pm', 'grant', packageId, permission)
     if (out.trim()) throw new Error(`grantPermission failed: ${out.trim()}`)
   }
 
@@ -514,7 +534,7 @@ export class Device {
    * await device.revokePermission('com.example.app', 'android.permission.CAMERA')
    */
   async revokePermission(packageId: string, permission: string): Promise<void> {
-    const out = await this.tunnel.shell(`pm revoke ${packageId} ${permission}`)
+    const out = await this.tunnel.shell('pm', 'revoke', packageId, permission)
     if (out.trim()) throw new Error(`revokePermission failed: ${out.trim()}`)
   }
 }

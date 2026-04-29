@@ -34,8 +34,7 @@ function mapEvent(raw: GeneratedUIEvent): UIEvent {
     diffs: raw.diffs.map((d) => ({
       kind: NodeDiff_Kind[d.kind] as NodeDiffKind,
       key: d.key,
-      // For REMOVED diffs the daemon omits the node body; supply a safe default.
-      node: (d.node ?? { resource_id: '', class_name: '', text: '', content_desc: '', clickable: false, focused: false, bounds: { left: 0, top: 0, right: 0, bottom: 0 }, children: [], visible: false, enabled: false, checked: false, editable: false, scrollable: false, node_key: d.key, content_hash: 0 }) as AccessibilityNode,
+      node: d.node as AccessibilityNode,
     })),
   }
 }

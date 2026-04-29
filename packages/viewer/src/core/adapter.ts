@@ -9,7 +9,10 @@ export type UINode = {
   resourceId?: string
   className?: string
   packageName?: string
+  /** Categorical role token derived from className/roleDescription — drives getByRole suggestions. */
   role?: string
+  /** Raw setRoleDescription() value (Compose semantics, AppCompat). Free-form, locale-dependent. */
+  roleDescription?: string
   clickable?: boolean
   longClickable?: boolean
   focusable?: boolean

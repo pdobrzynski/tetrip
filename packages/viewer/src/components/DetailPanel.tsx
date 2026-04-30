@@ -97,77 +97,74 @@ export default function DetailPanel({
 }
 
 function StepFields({ step }: { step: Step }) {
-  const e = step.entry
-
-  if (step.type === 'action' && e.action === 'assert') {
-    const pass = e.result === 'pass'
-    return (
-      <Section title="Assertion">
-        <Field k="assertion" v={String(e.assertion)} />
-        <Field k="target" v={formatTarget(String(e.target))} />
-        <Field k="result" v={String(e.result)} highlight={!pass} pass={pass} />
-        <Field k="at" v={`${e.ms}ms`} />
-      </Section>
-    )
-  }
-
-  if (step.type === 'action' && e.action === 'visualAssert') {
-    const pass = e.result === 'pass'
-    return (
-      <Section title="Visual Assertion">
-        <Field k="snapshot" v={String(e.name)} />
-        <Field k="result" v={String(e.result)} highlight={!pass} pass={pass} />
-        {e.numDiff != null && <Field k="pixels" v={`${e.numDiff} differ (${e.diffPct}%)`} highlight />}
-        {typeof e.diffDataUrl === 'string' && (
-          <div style={{ margin: '10px auto 0', width: 'fit-content' }}>
-            <img
-              src={e.diffDataUrl}
-              alt="pixel diff"
-              style={{
-                display: 'block',
-                maxWidth: '100%',
-                maxHeight: 'min(72vh, 760px)',
-                borderRadius: 6,
-                border: '1px solid rgba(244,135,113,.4)',
-                boxShadow: '0 0 16px rgba(244,135,113,.2)',
-              }}
-            />
-          </div>
-        )}
-      </Section>
-    )
-  }
-
   if (step.type === 'action') {
+    const e = step.entry
+    if (e.action === 'assert') {
+      const pass = e.result === 'pass'
+      return (
+        <Section title="Assertion">
+          <Field k="assertion" v={e.assertion} />
+          <Field k="target" v={formatTarget(e.target)} />
+          <Field k="result" v={e.result} highlight={!pass} pass={pass} />
+          <Field k="at" v={`${e.ms}ms`} />
+        </Section>
+      )
+    }
+    if (e.action === 'visualAssert') {
+      const pass = e.result === 'pass'
+      return (
+        <Section title="Visual Assertion">
+          <Field k="snapshot" v={e.name} />
+          <Field k="result" v={e.result} highlight={!pass} pass={pass} />
+          {e.numDiff != null && <Field k="pixels" v={`${e.numDiff} differ (${e.diffPct}%)`} highlight />}
+          {typeof e.diffDataUrl === 'string' && (
+            <div style={{ margin: '10px auto 0', width: 'fit-content' }}>
+              <img
+                src={e.diffDataUrl}
+                alt="pixel diff"
+                style={{
+                  display: 'block',
+                  maxWidth: '100%',
+                  maxHeight: 'min(72vh, 760px)',
+                  borderRadius: 6,
+                  border: '1px solid rgba(244,135,113,.4)',
+                  boxShadow: '0 0 16px rgba(244,135,113,.2)',
+                }}
+              />
+            </div>
+          )}
+        </Section>
+      )
+    }
     return (
       <Section title="Action">
-        <Field k="action" v={String(e.action)} />
-        {e.scrollIntoView ? <Field k="scrolled" v="scrolled into view" highlight /> : null}
-        {e.target ? <Field k="target" v={formatTarget(String(e.target))} /> : null}
-        {e.text ? <Field k="text" v={String(e.text)} /> : null}
-        {e.direction ? <Field k="direction" v={String(e.direction)} /> : null}
-        {e.from ? <Field k="from" v={formatTarget(String(e.from))} /> : null}
-        {e.to ? <Field k="to" v={formatTarget(String(e.to))} /> : null}
-        {e.durationMs != null ? <Field k="duration" v={`${e.durationMs}ms on device`} /> : null}
+        <Field k="action" v={e.action} />
+        {'scrollIntoView' in e && e.scrollIntoView ? <Field k="scrolled" v="scrolled into view" highlight /> : null}
+        {'target' in e && e.target ? <Field k="target" v={formatTarget(e.target)} /> : null}
+        {'text' in e && e.text ? <Field k="text" v={e.text} /> : null}
+        {'direction' in e && e.direction ? <Field k="direction" v={e.direction} /> : null}
+        {'from' in e && e.from ? <Field k="from" v={formatTarget(e.from)} /> : null}
+        {'to' in e && e.to ? <Field k="to" v={formatTarget(e.to)} /> : null}
+        {'durationMs' in e && e.durationMs != null ? <Field k="duration" v={`${e.durationMs}ms on device`} /> : null}
         <Field k="at" v={`${e.ms}ms`} />
       </Section>
     )
   }
   if (step.type === 'nav') {
-    const from = String(e.fromLabel ?? e.from)
-    const to = String(e.toLabel ?? e.to)
+    const e = step.entry
     return (
       <Section title="Navigation">
-        <Field k="from" v={from} />
-        <Field k="to" v={to} />
+        <Field k="from" v={e.fromLabel ?? e.from} />
+        <Field k="to" v={e.toLabel ?? e.to} />
         <Field k="at" v={`${e.ms}ms`} />
       </Section>
     )
   }
   if (step.type === 'perm') {
+    const e = step.entry
     return (
       <Section title="Permission Dialog">
-        <Field k="permission" v={String(e.permission)} />
+        <Field k="permission" v={e.permission} />
         <Field k="at" v={`${e.ms}ms`} />
       </Section>
     )

@@ -323,6 +323,243 @@ export function configureTest(opts: GlobalTestOptions): void {
   _globalDefaults = { ..._globalDefaults, ...opts }
 }
 
+// ── Internal helpers shared between single- and multi-device branches ────────
+
+type TraceState = {
+  entries: TraceEntry[]
+  pendingShots: PendingShot[]
+  t0: number
+  seq: number
+  actionStep: number
+}
+
+type TraceListenerOpts = {
+  verbose: boolean
+  screenshots: 'off' | 'on-failure' | 'on-action'
+}
+
+/** Attach the four trace listeners to a device and return the captured state plus a detach fn. */
+function installTraceListeners(device: Device, opts: TraceListenerOpts): { state: TraceState; detach: () => void } {
+  const state: TraceState = { entries: [], pendingShots: [], t0: Date.now(), seq: 0, actionStep: 0 }
+
+  const uiListener = opts.verbose
+    ? (event: UIEvent) => {
+        state.entries.push({
+          ms: Date.now() - state.t0, seq: state.seq++, kind: 'ui',
+          type: event.type, source_id: event.source_id ?? '', text: event.text ?? '',
+          server_ts: event.timestamp, diff_count: event.diffs?.length ?? 0,
+          diffs: (event.diffs ?? []).map((d) => ({
+            kind: d.kind, key: d.key,
+            node: d.node ? {
+              node_key: d.node.node_key, resource_id: d.node.resource_id,
+              class_name: d.node.class_name, text: d.node.text,
+              content_desc: d.node.content_desc, bounds: d.node.bounds,
+              clickable: d.node.clickable, focused: d.node.focused,
+              visible: d.node.visible, enabled: d.node.enabled,
+              checked: d.node.checked, editable: d.node.editable,
+              scrollable: d.node.scrollable, content_hash: d.node.content_hash,
+            } : null,
+          })),
+        })
+      }
+    : (event: UIEvent) => {
+        state.entries.push({
+          ms: Date.now() - state.t0, kind: 'ui',
+          type: event.type, source_id: event.source_id ?? '', text: event.text ?? '',
+          diffs: event.diffs?.map((d) => ({ kind: d.kind, key: d.key, text: d.node?.text ?? '', visible: d.node?.visible ?? false })) ?? [],
+        })
+      }
+
+  const permissionListener = (dialog: PermissionDialog) => {
+    state.entries.push({ ms: Date.now() - state.t0, kind: 'permission', permission: dialog.permission })
+  }
+  const actionListener = (event: ActionEvent) => {
+    const step = state.actionStep++
+    state.entries.push({ ms: Date.now() - state.t0, kind: 'action', ...event })
+    if (opts.screenshots === 'on-action') {
+      state.pendingShots.push({ step, ms: Date.now() - state.t0, promise: device.screenshot().catch(() => null) })
+    }
+  }
+  const navigationListener = (event: NavigationEvent) => {
+    state.entries.push({ ms: Date.now() - state.t0, kind: 'navigation', ...event })
+  }
+
+  device.on('*', uiListener)
+  device.on('permission', permissionListener)
+  device.on('action', actionListener)
+  device.on('navigation', navigationListener)
+
+  return {
+    state,
+    detach: () => {
+      device.off('*', uiListener)
+      device.off('permission', permissionListener)
+      device.off('action', actionListener)
+      device.off('navigation', navigationListener)
+    },
+  }
+}
+
+function shouldSaveTrace(traceMode: TraceMode, testState: string | undefined, retryCount: number): boolean {
+  if (traceMode === 'on') return true
+  if (traceMode === 'retain-on-failure' && testState === 'fail') return true
+  if (traceMode === 'on-first-retry' && retryCount >= 1) return true
+  return false
+}
+
+/** Capture fail screenshot, prepend meta, resolve pending shots, write the zip. */
+async function finalizeDeviceTrace(
+  device: Device,
+  state: TraceState,
+  opts: {
+    testName: string
+    testState: string | undefined
+    duration: number
+    retryCount: number
+    screenshots: 'off' | 'on-failure' | 'on-action'
+    traceDir: string
+    zipName: string
+  },
+): Promise<void> {
+  if (opts.testState === 'fail' && opts.screenshots !== 'off') {
+    const failMs = Date.now() - state.t0
+    const failBuf = await device.screenshot().catch(() => null)
+    if (failBuf) state.pendingShots.push({ step: -1, ms: failMs, promise: Promise.resolve(failBuf) })
+  }
+  state.entries.unshift({
+    ms: 0, kind: 'meta',
+    test: opts.testName, status: opts.testState, duration: opts.duration, retries: opts.retryCount,
+  } satisfies MetaEntry)
+  const screenshotBuffers = new Map<string, Buffer>()
+  await Promise.all(
+    state.pendingShots.map(({ step, ms, promise }) =>
+      promise.then((buf) => {
+        if (!buf) return
+        const file = `screenshots/${step === -1 ? 'failure' : step}.jpg`
+        state.entries.push({ ms, kind: 'screenshot', step, file })
+        screenshotBuffers.set(file, buf)
+      }),
+    ),
+  )
+  state.entries.sort((a, b) => a.ms - b.ms)
+  const zip = new AdmZip()
+  zip.addFile('trace.json', Buffer.from(JSON.stringify(state.entries, null, 2)))
+  for (const [file, buf] of screenshotBuffers) zip.addFile(file, buf)
+  zip.writeZip(join(opts.traceDir, `${opts.zipName}.zip`))
+}
+
+/** Run stateCheck() and reset() with consistent error wrapping. `arg` is a Device or a Record<name, Device>. */
+async function runGuards<A>(
+  arg: A,
+  opts: {
+    stateCheck?: (arg: A) => Promise<void>
+    reset?: (arg: A) => Promise<void>
+    skipResetIf?: (arg: A) => Promise<boolean>
+  },
+): Promise<void> {
+  if (opts.stateCheck) {
+    try {
+      await opts.stateCheck(arg)
+    } catch (err) {
+      const msg = `stateCheck() failed — previous test may have left bad state: ${(err as Error).message ?? err}`
+      if (err instanceof Error) { err.message = msg; throw err }
+      throw new Error(msg)
+    }
+  }
+  if (opts.reset) {
+    const skip = opts.skipResetIf ? await opts.skipResetIf(arg) : false
+    if (!skip) {
+      try {
+        await opts.reset(arg)
+      } catch (err) {
+        const msg = `reset() failed before test — ${(err as Error).message ?? err}`
+        if (err instanceof Error) { err.message = msg; throw err }
+        throw new Error(msg)
+      }
+    }
+  }
+}
+
+/** Wrap a test body so it retries on transient errors. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function makeRetryBody<F extends (this: unknown, ...args: any[]) => Promise<void>>(
+  fn: F,
+  opts: {
+    retries: number
+    shouldRetry: (err: unknown) => boolean
+    retryState: { count: number }
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    getDevices: (args: Parameters<F>) => { devices: Device[]; resetArg: any }
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    reset?: (arg: any) => Promise<void>
+  },
+): F {
+  return async function (this: unknown, ...args: Parameters<F>) {
+    const { devices, resetArg } = opts.getDevices(args)
+    for (let attempt = 0; ; attempt++) {
+      if (devices.some((d) => d.crashed)) throw new Error(
+        '[moblight] daemon crashed — instrumentation process exited unexpectedly. ' +
+        'Restart the daemon with `pnpm mob:connect` before re-running the suite.',
+      )
+      opts.retryState.count = attempt
+      try {
+        return await fn.apply(this, args)
+      } catch (err) {
+        if (devices.some((d) => d.crashed)) {
+          process.stderr.write('[moblight] daemon crashed — restart with `pnpm mob:connect` before re-running\n')
+          throw err
+        }
+        if (attempt >= opts.retries || !opts.shouldRetry(err)) throw err
+        process.stderr.write(`[moblight] retry ${attempt + 1}/${opts.retries} — ${(err as Error).message}\n`)
+        if (opts.reset) {
+          try { await opts.reset(resetArg) }
+          catch (e) { throw new Error(`reset() failed during retry ${attempt + 1}: ${(e as Error).message}`) }
+        }
+      }
+    }
+  } as F
+}
+
+/**
+ * Wrap the Vitest test object with `helpers` access on property reads and (when retries > 0)
+ * a retry wrapper around direct calls and named variants (`.only`, `.skip`, …).
+ * `.extend` and `.each` are passed through unchanged.
+ */
+function withRetryProxy<T extends object>(
+  t: T,
+  helpers: Record<string, unknown>,
+  retries: number,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  wrap: (fn: any) => any,
+): T {
+  if (!retries) {
+    return new Proxy(t, {
+      get(target, prop: string) {
+        if (prop in helpers) return helpers[prop]
+        return Reflect.get(target, prop)
+      },
+    }) as T
+  }
+  return new Proxy(t, {
+    apply(target, thisArg, [name, fn, opts]) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      return Reflect.apply(target as any, thisArg, [name, wrap(fn), opts])
+    },
+    get(target, prop: string) {
+      if (prop in helpers) return helpers[prop]
+      const val = Reflect.get(target, prop)
+      if (typeof val !== 'function' || prop === 'extend' || prop === 'each') return val
+      return new Proxy(val, {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        apply(subTarget, subThis, args: any[]) {
+          if (typeof args[1] === 'function') args[1] = wrap(args[1])
+          return Reflect.apply(subTarget, subThis, args)
+        },
+      })
+    },
+  }) as T
+}
+
 /**
  * Drop-in replacement for Vitest's `test` that automatically connects a
  * `Device` before each test and disconnects it after.
@@ -460,106 +697,31 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
         for (const d of _devicesMap.values()) d.testFilepath = task.file?.filepath
         if (!traceDir || traceMode === 'off') { await use(); return }
 
-        type DevState = { entries: TraceEntry[]; pendingShots: PendingShot[]; t0: number; seq: number; actionStep: number }
-        const deviceState = new Map<string, DevState>()
-        const cleanups: Array<() => void> = []
-
+        const installations = new Map<string, { state: TraceState; detach: () => void }>()
         for (const [devName, device] of _devicesMap) {
-          const state: DevState = { entries: [], pendingShots: [], t0: Date.now(), seq: 0, actionStep: 0 }
-          deviceState.set(devName, state)
-
-          const uiListener = verbose
-            ? (event: UIEvent) => {
-                state.entries.push({
-                  ms: Date.now() - state.t0, seq: state.seq++, kind: 'ui',
-                  type: event.type, source_id: event.source_id ?? '', text: event.text ?? '',
-                  server_ts: event.timestamp, diff_count: event.diffs?.length ?? 0,
-                  diffs: (event.diffs ?? []).map((d) => ({
-                    kind: d.kind, key: d.key,
-                    node: d.node ? {
-                      node_key: d.node.node_key, resource_id: d.node.resource_id,
-                      class_name: d.node.class_name, text: d.node.text,
-                      content_desc: d.node.content_desc, bounds: d.node.bounds,
-                      clickable: d.node.clickable, focused: d.node.focused,
-                      visible: d.node.visible, enabled: d.node.enabled,
-                      checked: d.node.checked, editable: d.node.editable,
-                      scrollable: d.node.scrollable, content_hash: d.node.content_hash,
-                    } : null,
-                  })),
-                })
-              }
-            : (event: UIEvent) => {
-                state.entries.push({
-                  ms: Date.now() - state.t0, kind: 'ui',
-                  type: event.type, source_id: event.source_id ?? '', text: event.text ?? '',
-                  diffs: event.diffs?.map((d) => ({ kind: d.kind, key: d.key, text: d.node?.text ?? '', visible: d.node?.visible ?? false })) ?? [],
-                })
-              }
-
-          const permissionListener = (dialog: PermissionDialog) => {
-            state.entries.push({ ms: Date.now() - state.t0, kind: 'permission', permission: dialog.permission })
-          }
-          const actionListener = (event: ActionEvent) => {
-            const step = state.actionStep++
-            state.entries.push({ ms: Date.now() - state.t0, kind: 'action', ...event })
-            if (screenshots === 'on-action') {
-              state.pendingShots.push({ step, ms: Date.now() - state.t0, promise: device.screenshot().catch(() => null) })
-            }
-          }
-          const navigationListener = (event: NavigationEvent) => {
-            state.entries.push({ ms: Date.now() - state.t0, kind: 'navigation', ...event })
-          }
-
-          device.on('*', uiListener)
-          device.on('permission', permissionListener)
-          device.on('action', actionListener)
-          device.on('navigation', navigationListener)
-          cleanups.push(() => {
-            device.off('*', uiListener)
-            device.off('permission', permissionListener)
-            device.off('action', actionListener)
-            device.off('navigation', navigationListener)
-          })
+          installations.set(devName, installTraceListeners(device, { verbose, screenshots }))
         }
 
         await use()
-        for (const cleanup of cleanups) cleanup()
+        for (const { detach } of installations.values()) detach()
 
         const testState = task.result?.state
-        const shouldSave =
-          traceMode === 'on' ? true
-          : traceMode === 'retain-on-failure' && testState === 'fail' ? true
-          : traceMode === 'on-first-retry' && retryState.count >= 1 ? true
-          : false
-        if (!shouldSave) return
+        if (!shouldSaveTrace(traceMode, testState, retryState.count)) return
 
         const safeName = task.name.replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '').toLowerCase()
         mkdirSync(traceDir, { recursive: true })
 
-        for (const [devName, state] of deviceState) {
+        for (const [devName, { state }] of installations) {
           const device = _devicesMap.get(devName)!
-          if (testState === 'fail' && screenshots !== 'off') {
-            const failMs = Date.now() - state.t0
-            const failBuf = await device.screenshot().catch(() => null)
-            if (failBuf) state.pendingShots.push({ step: -1, ms: failMs, promise: Promise.resolve(failBuf) })
-          }
-          state.entries.unshift({ ms: 0, kind: 'meta', test: task.name, status: testState, duration: Date.now() - state.t0, retries: retryState.count } satisfies MetaEntry)
-          const screenshotBuffers = new Map<string, Buffer>()
-          await Promise.all(
-            state.pendingShots.map(({ step, ms, promise }) =>
-              promise.then((buf) => {
-                if (!buf) return
-                const file = `screenshots/${step === -1 ? 'failure' : step}.jpg`
-                state.entries.push({ ms, kind: 'screenshot', step, file })
-                screenshotBuffers.set(file, buf)
-              })
-            )
-          )
-          state.entries.sort((a, b) => a.ms - b.ms)
-          const zip = new AdmZip()
-          zip.addFile('trace.json', Buffer.from(JSON.stringify(state.entries, null, 2)))
-          for (const [file, buf] of screenshotBuffers) zip.addFile(file, buf)
-          zip.writeZip(join(traceDir, `${safeName}_${devName}.zip`))
+          await finalizeDeviceTrace(device, state, {
+            testName: task.name,
+            testState,
+            duration: Date.now() - state.t0,
+            retryCount: retryState.count,
+            screenshots,
+            traceDir,
+            zipName: `${safeName}_${devName}`,
+          })
         }
 
         updateTraceIndex(traceDir, {
@@ -575,29 +737,14 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
     fixtureSpec['_reset'] = [
       async ({ _devicesMap }: { _devicesMap: Map<string, Device> }, use: () => Promise<void>) => {
         const devicesRecord = Object.fromEntries(_devicesMap) as Record<string, Device>
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const callFn = (fn: unknown, arg: unknown) => (fn as any)(arg)
-        if (stateCheck) {
-          try {
-            await callFn(stateCheck, devicesRecord)
-          } catch (err) {
-            const msg = `stateCheck() failed — previous test may have left bad state: ${(err as Error).message ?? err}`
-            if (err instanceof Error) { err.message = msg; throw err }
-            throw new Error(msg)
-          }
-        }
-        if (reset) {
-          const skip = skipResetIf ? await callFn(skipResetIf, devicesRecord) as boolean : false
-          if (!skip) {
-            try {
-              await callFn(reset, devicesRecord)
-            } catch (err) {
-              const msg = `reset() failed before test — ${(err as Error).message ?? err}`
-              if (err instanceof Error) { err.message = msg; throw err }
-              throw new Error(msg)
-            }
-          }
-        }
+        await runGuards(devicesRecord, {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          stateCheck: stateCheck as any,
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          reset: reset as any,
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          skipResetIf: skipResetIf as any,
+        })
         await use()
       },
       { auto: true },
@@ -618,60 +765,23 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
       describe,
     } as const
 
-    if (!retries) {
-      return new Proxy(mt, {
-        get(target, prop: string) {
-          if (prop in multiHelpers) return multiHelpers[prop as keyof typeof multiHelpers]
-          return Reflect.get(target, prop)
-        },
-      }) as MultiDeviceTest<readonly string[]>
-    }
-
-    const shouldRetryMulti = retryOn ?? defaultShouldRetry
-
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const makeMultiRetryBody = (fn: (...args: any[]) => Promise<void>) =>
-      async function (this: unknown, ...args: Parameters<typeof fn>) {
-        const fixtureArgs = args[0] as Record<string, unknown>
-        const devices = deviceNames.map((n) => fixtureArgs[n] as Device)
-        for (let attempt = 0; ; attempt++) {
-          if (devices.some((d) => d.crashed)) throw new Error('[moblight] daemon crashed — instrumentation process exited unexpectedly')
-          retryState.count = attempt
-          try {
-            return await fn.apply(this, args)
-          } catch (err) {
-            if (devices.some((d) => d.crashed)) throw err
-            if (attempt >= retries || !shouldRetryMulti(err)) throw err
-            process.stderr.write(`[moblight] retry ${attempt + 1}/${retries} — ${(err as Error).message}\n`)
-            if (reset) {
-              const devicesRecord = Object.fromEntries(deviceNames.map((n, i) => [n, devices[i]!])) as Record<string, Device>
-              try {
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                await (reset as any)(devicesRecord)
-              } catch (e) {
-                throw new Error(`reset() failed during retry ${attempt + 1}: ${(e as Error).message}`)
-              }
-            }
-          }
-        }
-      }
+    const wrapMulti = (fn: (...args: any[]) => Promise<void>) =>
+      makeRetryBody(fn, {
+        retries,
+        shouldRetry: retryOn ?? defaultShouldRetry,
+        retryState,
+        getDevices: (args) => {
+          const fixtureArgs = args[0] as Record<string, unknown>
+          const devices = deviceNames.map((n) => fixtureArgs[n] as Device)
+          const resetArg = Object.fromEntries(deviceNames.map((n, i) => [n, devices[i]!])) as Record<string, Device>
+          return { devices, resetArg }
+        },
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        reset: reset as any,
+      })
 
-    return new Proxy(mt, {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      apply(target, thisArg, [name, fn, opts]) { return Reflect.apply(target as any, thisArg, [name, makeMultiRetryBody(fn), opts]) },
-      get(target, prop: string) {
-        if (prop in multiHelpers) return multiHelpers[prop as keyof typeof multiHelpers]
-        const val = Reflect.get(target, prop)
-        if (typeof val !== 'function' || prop === 'extend' || prop === 'each') return val
-        return new Proxy(val, {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          apply(subTarget, subThis, args: any[]) {
-            if (typeof args[1] === 'function') args[1] = makeMultiRetryBody(args[1])
-            return Reflect.apply(subTarget, subThis, args)
-          },
-        })
-      },
-    }) as MultiDeviceTest<readonly string[]>
+    return withRetryProxy(mt, multiHelpers, retries, wrapMulti) as MultiDeviceTest<readonly string[]>
   }
 
   // ── Single-device branch ─────────────────────────────────────────────────────
@@ -772,157 +882,29 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
           return
         }
 
-        const entries: TraceEntry[] = []
-        const t0 = Date.now()
-        let seq = 0
-        let actionStep = 0
+        const { state, detach } = installTraceListeners(device, { verbose, screenshots })
 
-        const pendingShots: PendingShot[] = []
-
-        const uiListener = verbose
-          ? (event: UIEvent) => {
-              entries.push({
-                ms: Date.now() - t0,
-                seq: seq++,
-                kind: 'ui',
-                type: event.type,
-                source_id: event.source_id ?? '',
-                text: event.text ?? '',
-                server_ts: event.timestamp,
-                diff_count: event.diffs?.length ?? 0,
-                diffs: (event.diffs ?? []).map((d) => ({
-                  kind: d.kind,
-                  key: d.key,
-                  node: d.node
-                    ? {
-                        node_key: d.node.node_key,
-                        resource_id: d.node.resource_id,
-                        class_name: d.node.class_name,
-                        text: d.node.text,
-                        content_desc: d.node.content_desc,
-                        bounds: d.node.bounds,
-                        clickable: d.node.clickable,
-                        focused: d.node.focused,
-                        visible: d.node.visible,
-                        enabled: d.node.enabled,
-                        checked: d.node.checked,
-                        editable: d.node.editable,
-                        scrollable: d.node.scrollable,
-                        content_hash: d.node.content_hash,
-                      }
-                    : null,
-                })),
-              })
-            }
-          : (event: UIEvent) => {
-              entries.push({
-                ms: Date.now() - t0,
-                kind: 'ui',
-                type: event.type,
-                source_id: event.source_id ?? '',
-                text: event.text ?? '',
-                diffs:
-                  event.diffs?.map((d) => ({
-                    kind: d.kind,
-                    key: d.key,
-                    text: d.node?.text ?? '',
-                    visible: d.node?.visible ?? false,
-                  })) ?? [],
-              })
-            }
-
-        const permissionListener = (dialog: PermissionDialog) => {
-          entries.push({
-            ms: Date.now() - t0,
-            kind: 'permission',
-            permission: dialog.permission,
-          })
-        }
-
-        const actionListener = (event: ActionEvent) => {
-          const step = actionStep++
-          entries.push({ ms: Date.now() - t0, kind: 'action', ...event })
-          if (screenshots === 'on-action') {
-            pendingShots.push({
-              step,
-              ms: Date.now() - t0,
-              promise: device.screenshot().catch(() => null),
-            })
-          }
-        }
-
-        const navigationListener = (event: NavigationEvent) => {
-          entries.push({ ms: Date.now() - t0, kind: 'navigation', ...event })
-        }
-
-        device.on('*', uiListener)
-        device.on('permission', permissionListener)
-        device.on('action', actionListener)
-        device.on('navigation', navigationListener)
         await use()
-        device.off('*', uiListener)
-        device.off('permission', permissionListener)
-        device.off('action', actionListener)
-        device.off('navigation', navigationListener)
+        detach()
 
-        // Decide whether to persist based on traceMode.
         const testState = task.result?.state
-        const shouldSave =
-          traceMode === 'on'
-            ? true
-            : traceMode === 'retain-on-failure' && testState === 'fail'
-              ? true
-              : traceMode === 'on-first-retry' && retryState.count >= 1
-                ? true
-                : false
-
-        if (!shouldSave) return
-
-        // Capture a failure screenshot when the test failed, unless screenshots
-        // are fully disabled. 'on-failure' and 'on-action' both get this.
-        if (testState === 'fail' && screenshots !== 'off') {
-          const failMs = Date.now() - t0
-          const failBuf = await device.screenshot().catch(() => null)
-          if (failBuf) {
-            pendingShots.push({ step: -1, ms: failMs, promise: Promise.resolve(failBuf) })
-          }
-        }
+        if (!shouldSaveTrace(traceMode, testState, retryState.count)) return
 
         const safeName = task.name
           .replace(/[^a-z0-9]+/gi, '_')
           .replace(/^_|_$/g, '')
           .toLowerCase()
 
-        // Prepend meta entry so viewers can display test summary without extra bookkeeping.
-        entries.unshift({
-          ms: 0,
-          kind: 'meta',
-          test: task.name,
-          status: testState,
-          duration: Date.now() - t0,
-          retries: retryState.count,
-        } satisfies MetaEntry)
-
-        // Resolve all pending screenshots, then bundle everything into a single zip.
-        const screenshotBuffers = new Map<string, Buffer>()
-        await Promise.all(
-          pendingShots.map(({ step, ms, promise }) =>
-            promise.then((buf) => {
-              if (!buf) return
-              const file = `screenshots/${step === -1 ? 'failure' : step}.jpg`
-              entries.push({ ms, kind: 'screenshot', step, file })
-              screenshotBuffers.set(file, buf)
-            })
-          )
-        )
-        entries.sort((a, b) => a.ms - b.ms)
-
-        const zip = new AdmZip()
-        zip.addFile('trace.json', Buffer.from(JSON.stringify(entries, null, 2)))
-        for (const [file, buf] of screenshotBuffers) zip.addFile(file, buf)
-
         mkdirSync(traceDir, { recursive: true })
-        zip.writeZip(join(traceDir, `${safeName}.zip`))
+        await finalizeDeviceTrace(device, state, {
+          testName: task.name,
+          testState,
+          duration: Date.now() - state.t0,
+          retryCount: retryState.count,
+          screenshots,
+          traceDir,
+          zipName: safeName,
+        })
         updateTraceIndex(traceDir, {
           name: task.name,
           file: task.file?.filepath,
@@ -939,33 +921,7 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
     // Declared after _trace so reset events are captured in the trace file.
     _reset: [
       async ({ device }, use) => {
-        if (stateCheck) {
-          try {
-            await stateCheck(device)
-          } catch (err) {
-            const msg = `stateCheck() failed — previous test may have left bad state: ${(err as Error).message ?? err}`
-            if (err instanceof Error) {
-              err.message = msg
-              throw err
-            }
-            throw new Error(msg)
-          }
-        }
-        if (reset) {
-          const skip = skipResetIf ? await skipResetIf(device) : false
-          if (!skip) {
-            try {
-              await reset(device)
-            } catch (err) {
-              const msg = `reset() failed before test — ${(err as Error).message ?? err}`
-              if (err instanceof Error) {
-                err.message = msg
-                throw err
-              }
-              throw new Error(msg)
-            }
-          }
-        }
+        await runGuards(device, { stateCheck, reset, skipResetIf })
         await use()
       },
       { auto: true },
@@ -987,76 +943,20 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
     describe,
   } as const
 
-  // ── Retry wrapper ───────────────────────────────────────────────────────────
-  // No retries → simple proxy that only adds helpers on property access.
-  if (!retries) {
-    return new Proxy(t, {
-      get(target, prop: string) {
-        if (prop in helpers) return helpers[prop as keyof typeof helpers]
-        return Reflect.get(target, prop)
-      },
-    }) as MoblightTest
-  }
-
-  const shouldRetry = retryOn ?? defaultShouldRetry
-
-  /**
-   * Wraps a test body function so that retryable failures are caught and
-   * the body is re-executed (with a reset) up to `retries` more times.
-   * Fixture args (including `device`) are forwarded unchanged.
-   */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const makeRetryBody = (fn: (...args: any[]) => Promise<void>) =>
-    async function (this: unknown, ...args: Parameters<typeof fn>) {
-      const { device } = args[0] as { device: Device }
-      for (let attempt = 0; ; attempt++) {
-        if (device.crashed) throw new Error(
-          '[moblight] daemon crashed — instrumentation process exited unexpectedly. ' +
-          'Restart the daemon with `pnpm mob:connect` before re-running the suite.'
-        )
-        retryState.count = attempt
-        try {
-          return await fn.apply(this, args)
-        } catch (err) {
-          // Don't retry if the daemon crashed — it won't recover within the test run.
-          if (device.crashed) {
-            process.stderr.write('[moblight] daemon crashed — restart with `pnpm mob:connect` before re-running\n')
-            throw err
-          }
-          if (attempt >= retries || !shouldRetry(err)) throw err
-          process.stderr.write(`[moblight] retry ${attempt + 1}/${retries} — ${(err as Error).message}\n`)
-          if (reset) {
-            try {
-              await reset(device)
-            } catch (e) {
-              throw new Error(`reset() failed during retry ${attempt + 1}: ${(e as Error).message}`)
-            }
-          }
-        }
-      }
-    }
+  const wrapSingle = (fn: (...args: any[]) => Promise<void>) =>
+    makeRetryBody(fn, {
+      retries,
+      shouldRetry: retryOn ?? defaultShouldRetry,
+      retryState,
+      getDevices: (args) => {
+        const { device } = args[0] as { device: Device }
+        return { devices: [device], resetArg: device }
+      },
+      reset,
+    })
 
-  // Proxy intercepts direct calls and named variants (.only, .skip, …).
-  // .extend is left unwrapped (creates new fixtures, not a test body).
-  // .each is left unwrapped (two-call signature; wrap the inner fn there if needed).
-  return new Proxy(t, {
-    apply(target, thisArg, [name, fn, opts]) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      return Reflect.apply(target as any, thisArg, [name, makeRetryBody(fn), opts])
-    },
-    get(target, prop: string) {
-      if (prop in helpers) return helpers[prop as keyof typeof helpers]
-      const val = Reflect.get(target, prop)
-      if (typeof val !== 'function' || prop === 'extend' || prop === 'each') return val
-      return new Proxy(val, {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        apply(subTarget, subThis, args: any[]) {
-          if (typeof args[1] === 'function') args[1] = makeRetryBody(args[1])
-          return Reflect.apply(subTarget, subThis, args)
-        },
-      })
-    },
-  }) as MoblightTest
+  return withRetryProxy(t, helpers, retries, wrapSingle) as MoblightTest
 }
 
 /** Pre-built test with default settings (per-test device, first available serial). */

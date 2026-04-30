@@ -482,12 +482,12 @@ class DeviceServiceImpl(
     override fun streamEvents(request: Empty): Flow<UIEvent> = callbackFlow {
         // Skip the watchdog walk on idle UIs: only re-diff when an accessibility event
         // has fired since the last walk. Avoids ~5 Hz tree walks forever on quiet screens.
-        val eventSinceLastWalk = AtomicBoolean(false)
+        //val eventSinceLastWalk = AtomicBoolean(false)
 
         val streamHandle = AccessibilityStream.attach(
             uiAuto,
             onInvalidate = {
-                eventSinceLastWalk.set(true)
+                //eventSinceLastWalk.set(true)
                 eventSignal.tryEmit(Unit)
                 cache.invalidateAndDiff()
             },
@@ -501,7 +501,7 @@ class DeviceServiceImpl(
         val watchdog = launch {
             while (isActive) {
                 delay(200)
-                if (!eventSinceLastWalk.getAndSet(false)) continue
+                //if (!eventSinceLastWalk.getAndSet(false)) continue
                 val diffs = cache.invalidateAndDiff()
                 if (diffs.isNotEmpty()) {
                     eventSignal.tryEmit(Unit)   // wake any in-flight executeWait

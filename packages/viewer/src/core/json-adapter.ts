@@ -1,5 +1,5 @@
 import type { TraceAdapter, TraceMeta, UINode } from './adapter'
-import type { Step, TraceEntry } from '../types'
+import type { Step } from '../types'
 import { fetchTrace, buildSteps } from '../api'
 
 export class JsonTraceAdapter implements TraceAdapter {
@@ -10,13 +10,13 @@ export class JsonTraceAdapter implements TraceAdapter {
 
   async load(): Promise<void> {
     const entries = await fetchTrace(this.traceName)
-    const metaEntry = entries.find((e) => e.kind === 'meta') as TraceEntry | undefined
-    if (metaEntry) {
+    const metaEntry = entries.find((e) => e.kind === 'meta')
+    if (metaEntry && metaEntry.kind === 'meta') {
       this.meta = {
-        test: metaEntry.test as string,
-        status: metaEntry.status as string | undefined,
-        duration: metaEntry.duration as number | undefined,
-        retries: metaEntry.retries as number,
+        test: metaEntry.test,
+        status: metaEntry.status,
+        duration: metaEntry.duration,
+        retries: metaEntry.retries,
       }
     }
     this.steps = buildSteps(entries, this.traceName)

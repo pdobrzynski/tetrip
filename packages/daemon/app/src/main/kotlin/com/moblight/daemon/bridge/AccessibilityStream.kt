@@ -19,10 +19,10 @@ object AccessibilityStream {
 
     // Idle threshold: if no new accessibility event arrives within this window,
     // the UI is considered settled and a FRAME_STABLE event is emitted.
-    private const val IDLE_MS = 20L
+    private const val IDLE_MS = 10L
 
     // Maximum time to wait for idle before flushing anyway (caps animation storms).
-    private const val MAX_COALESCE_MS = 150L
+    private const val MAX_COALESCE_MS = 50L
 
     // Resource-id patterns that identify a "screen" node (same heuristic as the TS client).
     private val SCREEN_ID = Regex("screen|fragment|page|activity|route", RegexOption.IGNORE_CASE)

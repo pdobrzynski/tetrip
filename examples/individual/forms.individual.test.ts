@@ -11,7 +11,7 @@ const test = makeTest({
   scope: 'session',
   verbose: true,
   skipResetIf: async (device) => {
-    return await device.getById('input_email').isVisible()
+    return await device.getById('input_email').isVisible() || await device.getByDescription('Dashboard screen').isVisible()
   },
   reset: async (device) => {
     if (await device.getById('screen_form_result').isVisible()) {

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { UINode, ActionRequest } from '../core/adapter'
-import type { TraceEntry } from '../types'
+import type { TraceDiff, UITraceEntry } from '../types'
 import { suggestLocators } from '../core/locator-suggest'
 
 type Tab = 'nodes' | 'events'
@@ -11,7 +11,7 @@ type Props = {
   nodes: UINode[]
   selectedNodeId: string | null
   onSelectNode: (id: string) => void
-  events: TraceEntry[]
+  events: UITraceEntry[]
   onAction?: (action: ActionRequest) => void
   hoveredNodeId?: string | null
   onHoverNode?: (id: string | null) => void
@@ -126,7 +126,7 @@ export default function Inspector({
 type AppSourceProps = {
   nodes: UINode[]
   rootNodes?: UINode[]
-  events: TraceEntry[]
+  events: UITraceEntry[]
   selectedNodeId: string | null
   onSelectNode: (id: string) => void
   hoveredNodeId?: string | null
@@ -682,7 +682,7 @@ function eventColor(type: string): string {
   return 'var(--color-text)'
 }
 
-function EventList({ events }: { events: TraceEntry[] }) {
+function EventList({ events }: { events: UITraceEntry[] }) {
   if (!events.length) return <EmptyState>No UI events for this step</EmptyState>
 
   const baseMs = Math.min(...events.map((e) => e.ms))
@@ -691,9 +691,7 @@ function EventList({ events }: { events: TraceEntry[] }) {
     <div style={{ paddingBottom: 8 }}>
       {events.map((ev, i) => {
         const relMs = ev.ms - baseMs
-        const type = String(ev.type ?? '')
-        const source = ev.source_id ? String(ev.source_id) : null
-        const diffs = ev.diffs as TraceEntry[] | undefined
+        const source = ev.source_id || null
 
         return (
           <div
@@ -706,7 +704,7 @@ function EventList({ events }: { events: TraceEntry[] }) {
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '4px 12px' }}>
               <span style={{ color: 'var(--color-muted)', minWidth: 46, flexShrink: 0, fontSize: 10 }}>+{relMs}ms</span>
-              <span style={{ color: eventColor(type), fontWeight: 600 }}>{type}</span>
+              <span style={{ color: eventColor(ev.type), fontWeight: 600 }}>{ev.type}</span>
               {source && (
                 <span
                   style={{
@@ -721,7 +719,7 @@ function EventList({ events }: { events: TraceEntry[] }) {
                 </span>
               )}
             </div>
-            {diffs?.map((d, j) => (
+            {ev.diffs.map((d, j) => (
               <Diff key={j} d={d} />
             ))}
           </div>
@@ -731,33 +729,34 @@ function EventList({ events }: { events: TraceEntry[] }) {
   )
 }
 
-function Diff({ d }: { d: TraceEntry }) {
-  const kind = String(d.kind)
-  const sym = kind === 'ADDED' || kind === 'added' ? '+' : kind === 'REMOVED' || kind === 'removed' ? '−' : '~'
+function Diff({ d }: { d: TraceDiff }) {
+  const sym = d.kind === 'ADDED' || d.kind === 'added' ? '+' : d.kind === 'REMOVED' || d.kind === 'removed' ? '−' : '~'
   const color = sym === '+' ? 'var(--color-pass)' : sym === '−' ? 'var(--color-fail)' : 'var(--color-warn)'
-  const node = d.node as Record<string, unknown> | null | undefined
-  const txt = node ? String(node.text ?? node.content_desc ?? '') : String(d.text ?? '')
-  const key = String(d.key ?? '')
+
+  // Verbose diffs carry the node; lightweight diffs carry flat text/visible.
+  const isVerbose = d.node !== undefined
+  const node = isVerbose ? d.node : null
+  const txt = node ? (node.text ?? node.content_desc ?? '') : (!isVerbose ? d.text : '')
 
   return (
     <div style={{ display: 'flex', gap: 6, alignItems: 'center', padding: '1px 12px 1px 24px', overflowX: 'auto' }}>
       <span style={{ color, fontWeight: 700, width: 10, flexShrink: 0, fontSize: 11 }}>{sym}</span>
-      <span style={{ color: 'var(--color-muted)', fontSize: 10, flexShrink: 0 }}>{key}</span>
+      <span style={{ color: 'var(--color-muted)', fontSize: 10, flexShrink: 0 }}>{d.key}</span>
       {txt ? (
         <span style={{ color: 'var(--color-text)', fontSize: 10, whiteSpace: 'nowrap', flexShrink: 0 }}>"{txt}"</span>
       ) : null}
       {node && (
         <span style={{ display: 'flex', gap: 3, marginLeft: 2, flexShrink: 0 }}>
-          <Pill on={node.visible as boolean} label="vis" />
-          <Pill on={node.enabled as boolean} label="ena" />
-          {node.clickable != null && <Pill on={node.clickable as boolean} label="clk" />}
+          <Pill on={node.visible} label="vis" />
+          <Pill on={node.enabled} label="ena" />
+          {node.clickable != null && <Pill on={node.clickable} label="clk" />}
         </span>
       )}
     </div>
   )
 }
 
-function Pill({ on, label }: { on: boolean; label: string }) {
+function Pill({ on, label }: { on: boolean | undefined; label: string }) {
   if (on == null) return null
   return (
     <span

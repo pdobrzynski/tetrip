@@ -1,4 +1,4 @@
-import type { IndexEntry, TraceEntry, Step } from './types'
+import type { ActionTraceEntry, IndexEntry, Step, TraceEntry } from './types'
 
 export async function fetchTraces(): Promise<IndexEntry[]> {
   const res = await fetch('/api/traces')
@@ -23,44 +23,50 @@ export function buildSteps(entries: TraceEntry[], traceName: string): Step[] {
   let idx = 0
 
   for (const e of entries) {
-    if (e.kind === 'meta') continue
-
-    if (e.kind === 'action') {
-      cur = { type: 'action', index: idx++, entry: e, events: [], ssUrl: null }
-      steps.push(cur)
-    } else if (e.kind === 'navigation') {
-      cur = null
-      steps.push({ type: 'nav', index: idx++, entry: e, events: [], ssUrl: null })
-    } else if (e.kind === 'permission') {
-      cur = null
-      steps.push({ type: 'perm', index: idx++, entry: e, events: [], ssUrl: null })
-    } else if (e.kind === 'screenshot') {
-      const file = e.file as string
-      const url = screenshotUrl(traceName, file)
-      if ((e.step as number) === -1) {
-        steps.push({ type: 'failure', index: idx++, entry: e, events: [], ssUrl: url })
-      } else if (cur) {
-        cur.ssUrl = url
+    switch (e.kind) {
+      case 'meta':
+        continue
+      case 'action':
+        cur = { type: 'action', index: idx++, entry: e, events: [], ssUrl: null }
+        steps.push(cur)
+        break
+      case 'navigation':
+        cur = null
+        steps.push({ type: 'nav', index: idx++, entry: e, events: [], ssUrl: null })
+        break
+      case 'permission':
+        cur = null
+        steps.push({ type: 'perm', index: idx++, entry: e, events: [], ssUrl: null })
+        break
+      case 'screenshot': {
+        const url = screenshotUrl(traceName, e.file)
+        if (e.step === -1) {
+          steps.push({ type: 'failure', index: idx++, entry: e, events: [], ssUrl: url })
+        } else if (cur) {
+          cur.ssUrl = url
+        }
+        break
       }
-    } else if (e.kind === 'ui') {
-      if (cur) cur.events.push(e)
+      case 'ui':
+        if (cur) cur.events.push(e)
+        break
     }
   }
 
   return steps
 }
 
-export function actionLabel(entry: TraceEntry): string {
-  const a = entry.action as string
-  if (a === 'tap') return `tap  ${entry.target}`
-  if (a === 'type') return `type  "${entry.text}"`
-  if (a === 'longPress') return `longPress  ${entry.target}`
-  if (a === 'swipe') return `swipe ${entry.direction}  ${entry.target}`
-  if (a === 'scroll') return `scroll ${entry.direction}  ${entry.target}`
-  if (a === 'dragTo') return `drag  ${entry.from} → ${entry.to}`
-  if (a === 'goBack') return 'goBack'
-  if (a === 'assert') return `assert ${entry.assertion}  ${entry.target}`
-  if (a === 'visualAssert') return `toHaveView("${entry.name}")`
-  if (a === 'batch') return `batch (${(entry.steps as string[])?.length ?? 0} steps)`
-  return a
+export function actionLabel(entry: ActionTraceEntry): string {
+  switch (entry.action) {
+    case 'tap':          return `tap  ${entry.target}`
+    case 'type':         return `type  "${entry.text}"`
+    case 'longPress':    return `longPress  ${entry.target}`
+    case 'swipe':        return `swipe ${entry.direction}  ${entry.target}`
+    case 'scroll':       return `scroll ${entry.direction}  ${entry.target}`
+    case 'dragTo':       return `drag  ${entry.from} → ${entry.to}`
+    case 'goBack':       return 'goBack'
+    case 'assert':       return `assert ${entry.assertion}  ${entry.target}`
+    case 'visualAssert': return `toHaveView("${entry.name}")`
+    case 'batch':        return `batch (${entry.steps.length} steps)`
+  }
 }

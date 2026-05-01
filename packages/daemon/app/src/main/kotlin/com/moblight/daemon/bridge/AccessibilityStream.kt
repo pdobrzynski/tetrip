@@ -22,7 +22,7 @@ object AccessibilityStream {
     private const val IDLE_MS = 10L
 
     // Maximum time to wait for idle before flushing anyway (caps animation storms).
-    private const val MAX_COALESCE_MS = 50L
+    private const val MAX_COALESCE_MS = 20L
 
     // Resource-id patterns that identify a "screen" node (same heuristic as the TS client).
     private val SCREEN_ID = Regex("screen|fragment|page|activity|route", RegexOption.IGNORE_CASE)

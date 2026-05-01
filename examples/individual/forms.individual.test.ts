@@ -26,7 +26,13 @@ const test = makeTest({
   beforeSession: async ({ device }) => {
     device.on('anr', (dialog) => {
       if (dialog.appLabel !== 'Nova Test App') {
-        dialog.wait().catch(() => dialog.close().catch(() => {}))
+        dialog.close().catch((closeErr) =>
+          dialog.wait().catch((waitErr) => {
+            console.warn(
+              `[anr] failed to dismiss ${dialog.type} dialog for "${dialog.appLabel}": close=${closeErr?.message}, wait=${waitErr?.message}`
+            )
+          })
+        )
       }
     })
     await device.resetApp('com.nova.testapp')

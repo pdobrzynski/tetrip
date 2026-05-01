@@ -21,7 +21,7 @@ class TreeCache(private val bridge: UiAutomationBridge) {
     // Safety net: even without an event, re-walk the tree after this many ms.
     // Covers the startup window before streamEvents registers the listener, and
     // any state changes (e.g. button enabled/disabled) that don't fire an event.
-    private val MAX_AGE_MS = 300L
+    private val MAX_AGE_MS = 1000L
 
     @Volatile private var dirty = true
     @Volatile private var cachedAt = 0L

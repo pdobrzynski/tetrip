@@ -17,7 +17,11 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
-    "noUncheckedSideEffectImports": true
+    "noUncheckedSideEffectImports": true,
+    "baseUrl": ".",
+    "paths": {
+      "@moblight/shared/roles": ["../client/src/state/roles.ts"]
+    }
   },
-  "include": ["src"]
+  "include": ["src", "../client/src/state/roles.ts"]
 }

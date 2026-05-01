@@ -1,5 +1,6 @@
 import type { TraceAdapter, TraceMeta, UINode, ActionRequest } from './adapter'
-import type { Step, TraceEntry } from '../types'
+import type { Step, TraceDiff, UITraceEntry } from '../types'
+import { deriveRole } from '@moblight/shared/roles'
 
 // Shape of messages sent by the serve command.
 type ServerMsg =
@@ -33,11 +34,19 @@ type RawNode = {
   children?: RawNode[]
 }
 
+type RawDiff = {
+  kind?: string
+  key?: string
+  text?: string
+  visible?: boolean
+  node?: RawNode | null
+}
+
 type RawEvent = {
-  type: string
+  type?: string
   source_id?: string
-  diffs?: unknown[]
-  [key: string]: unknown
+  text?: string
+  diffs?: RawDiff[]
 }
 
 const MAX_EVENTS = 100
@@ -47,7 +56,7 @@ export class WsLiveAdapter implements TraceAdapter {
   private rootNodes: UINode[] = []
   private nodes: UINode[] = []
   private ssUrl: string | null = null
-  private recentEvents: TraceEntry[] = []
+  private recentEvents: UITraceEntry[] = []
   private lastError: string | null = null
   private listeners: Set<() => void> = new Set()
   private paused: boolean = false
@@ -95,7 +104,7 @@ export class WsLiveAdapter implements TraceAdapter {
     return this.rootNodes
   }
 
-  getRecentEvents(): TraceEntry[] {
+  getRecentEvents(): UITraceEntry[] {
     return this.recentEvents
   }
 
@@ -183,50 +192,6 @@ function toUINode(n: RawNode, depth = 0, parentId: string | undefined = undefine
   }
 }
 
-const ROLE_MAP: Record<string, string> = {
-  'android.widget.Button': 'button',
-  'android.widget.ImageButton': 'button',
-  'android.widget.CheckBox': 'checkbox',
-  'android.widget.RadioButton': 'radio',
-  'android.widget.Switch': 'switch',
-  'android.widget.ToggleButton': 'toggle',
-  'android.widget.EditText': 'textbox',
-  'android.widget.AutoCompleteTextView': 'textbox',
-  'android.widget.TextView': 'text',
-  'android.widget.ImageView': 'image',
-  'android.widget.ListView': 'list',
-  'android.widget.RecyclerView': 'list',
-  'android.widget.ScrollView': 'scrollview',
-  'android.widget.HorizontalScrollView': 'scrollview',
-  'android.widget.ProgressBar': 'progressbar',
-  'android.widget.SeekBar': 'slider',
-  'android.widget.ViewGroup': 'group',
-  'android.view.View': 'view',
-}
-
-// roleDescription values that map cleanly to a Device.getByRole token.
-// Only normalize the known mismatch ('image' is the natural English word, 'img' is the API token).
-const ROLE_DESCRIPTION_ALIASES: Record<string, string> = {
-  image: 'img',
-}
-
-function deriveRole(className: string, roleDescription: string): string | undefined {
-  if (roleDescription) {
-    const r = roleDescription.toLowerCase()
-    return ROLE_DESCRIPTION_ALIASES[r] ?? r
-  }
-  if (!className) return undefined
-  const exact = ROLE_MAP[className]
-  if (exact) return exact
-  const short = className.split('.').pop() ?? ''
-  if (short.endsWith('Button')) return 'button'
-  if (short.endsWith('EditText')) return 'textbox'
-  if (short.endsWith('TextView')) return 'text'
-  if (short.endsWith('CheckBox')) return 'checkbox'
-  if (short.endsWith('RecyclerView') || short.endsWith('ListView')) return 'list'
-  return undefined
-}
-
 function flattenTree(roots: UINode[]): UINode[] {
   const result: UINode[] = []
   function walk(node: UINode) {
@@ -237,6 +202,43 @@ function flattenTree(roots: UINode[]): UINode[] {
   return result
 }
 
-function toTraceEntry(e: RawEvent): TraceEntry {
-  return { ms: Date.now(), kind: 'ui', ...e } as TraceEntry
+function toTraceEntry(e: RawEvent): UITraceEntry {
+  return {
+    ms: Date.now(),
+    kind: 'ui',
+    type: e.type ?? '',
+    source_id: e.source_id ?? '',
+    text: e.text ?? '',
+    diffs: (e.diffs ?? []).map(toTraceDiff),
+  }
+}
+
+function toTraceDiff(d: RawDiff): TraceDiff {
+  if (d.node !== undefined) {
+    return {
+      kind: d.kind ?? '',
+      key: d.key ?? '',
+      node: d.node
+        ? {
+            node_key: d.node.node_key,
+            resource_id: d.node.resource_id,
+            class_name: d.node.class_name,
+            text: d.node.text,
+            content_desc: d.node.content_desc,
+            bounds: d.node.bounds,
+            clickable: d.node.clickable,
+            focused: d.node.focused,
+            enabled: d.node.enabled,
+            checked: d.node.checked,
+            scrollable: d.node.scrollable,
+          }
+        : null,
+    }
+  }
+  return {
+    kind: d.kind ?? '',
+    key: d.key ?? '',
+    text: d.text ?? '',
+    visible: d.visible ?? false,
+  }
 }

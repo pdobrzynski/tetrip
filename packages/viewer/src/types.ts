@@ -7,18 +7,107 @@ export type IndexEntry = {
   file?: string
 }
 
-export type TraceEntry = {
-  ms: number
-  kind: 'meta' | 'ui' | 'action' | 'navigation' | 'permission' | 'screenshot'
-  [key: string]: unknown
+/** Subset of AccessibilityNode fields embedded in a verbose UI diff. */
+export type DiffNodeFields = {
+  node_key?: string
+  resource_id?: string
+  class_name?: string
+  text?: string
+  content_desc?: string
+  bounds?: { left: number; top: number; right: number; bottom: number }
+  clickable?: boolean
+  focused?: boolean
+  visible?: boolean
+  enabled?: boolean
+  checked?: boolean
+  editable?: boolean
+  scrollable?: boolean
+  content_hash?: number
 }
 
-export type Step = {
-  type: 'action' | 'nav' | 'perm' | 'failure'
-  index: number
-  entry: TraceEntry
-  events: TraceEntry[]
-  ssUrl: string | null
+/** Diff payload — verbose mode carries the full node, lightweight mode carries flat text/visible. */
+export type TraceDiff =
+  | { kind: string; key: string; text: string; visible: boolean; node?: undefined }
+  | { kind: string; key: string; node: DiffNodeFields | null; text?: undefined; visible?: undefined }
+
+export type MetaTraceEntry = {
+  ms: number
+  kind: 'meta'
+  test: string
+  status?: string
+  duration?: number
+  retries: number
 }
+
+export type UITraceEntry = {
+  ms: number
+  kind: 'ui'
+  type: string
+  source_id: string
+  text: string
+  diffs: TraceDiff[]
+  // verbose-only fields
+  seq?: number
+  server_ts?: string | number
+  diff_count?: number
+}
+
+export type ActionTraceEntry =
+  | { ms: number; kind: 'action'; action: 'tap'; target: string; scrollIntoView?: boolean; durationMs?: number }
+  | { ms: number; kind: 'action'; action: 'type'; target: string; text: string; scrollIntoView?: boolean; durationMs?: number }
+  | { ms: number; kind: 'action'; action: 'longPress'; target: string; scrollIntoView?: boolean; durationMs?: number }
+  | { ms: number; kind: 'action'; action: 'dragTo'; from: string; to: string; durationMs?: number }
+  | { ms: number; kind: 'action'; action: 'swipe'; target: string; direction: string; durationMs?: number }
+  | { ms: number; kind: 'action'; action: 'scroll'; target: string; direction: string; durationMs?: number }
+  | { ms: number; kind: 'action'; action: 'goBack'; durationMs?: number }
+  | { ms: number; kind: 'action'; action: 'batch'; steps: string[] }
+  | { ms: number; kind: 'action'; action: 'assert'; assertion: string; target: string; result: 'pass' | 'fail' }
+  | {
+      ms: number
+      kind: 'action'
+      action: 'visualAssert'
+      name: string
+      result: 'pass' | 'fail'
+      numDiff?: number
+      diffPct?: string
+      diffDataUrl?: string
+    }
+
+export type NavigationTraceEntry = {
+  ms: number
+  kind: 'navigation'
+  from: string
+  to: string
+  fromLabel: string
+  toLabel: string
+}
+
+export type PermissionTraceEntry = {
+  ms: number
+  kind: 'permission'
+  permission: string
+}
+
+export type ScreenshotTraceEntry = {
+  ms: number
+  kind: 'screenshot'
+  /** Action index this screenshot follows; -1 = failure screenshot at test end. */
+  step: number
+  file: string
+}
+
+export type TraceEntry =
+  | MetaTraceEntry
+  | UITraceEntry
+  | ActionTraceEntry
+  | NavigationTraceEntry
+  | PermissionTraceEntry
+  | ScreenshotTraceEntry
+
+export type Step =
+  | { type: 'action'; index: number; entry: ActionTraceEntry; events: UITraceEntry[]; ssUrl: string | null }
+  | { type: 'nav'; index: number; entry: NavigationTraceEntry; events: UITraceEntry[]; ssUrl: string | null }
+  | { type: 'perm'; index: number; entry: PermissionTraceEntry; events: UITraceEntry[]; ssUrl: string | null }
+  | { type: 'failure'; index: number; entry: ScreenshotTraceEntry; events: UITraceEntry[]; ssUrl: string | null }
 
 export type StepType = Step['type']

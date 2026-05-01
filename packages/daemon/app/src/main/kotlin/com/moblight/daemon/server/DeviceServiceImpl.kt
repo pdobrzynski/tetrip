@@ -16,7 +16,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import java.util.concurrent.atomic.AtomicBoolean
 
 class DeviceServiceImpl(
     private val uiAuto: UiAutomation
@@ -365,7 +364,7 @@ class DeviceServiceImpl(
      */
     private suspend fun waitForIdle(wait: InteractWaitOptions, deadline: Long): String? {
         val shouldWaitIdle  = !wait.hasWaitForIdle() || wait.waitForIdle   // default true
-        val quietWindowMs   = if (wait.quietWindowMs > 0) wait.quietWindowMs.toLong() else 150L
+        val quietWindowMs   = if (wait.quietWindowMs > 0) wait.quietWindowMs.toLong() else 50L
 
         if (shouldWaitIdle) {
             // Collect events; exit as soon as the gap between events reaches quietWindowMs.
@@ -480,28 +479,21 @@ class DeviceServiceImpl(
         }
 
     override fun streamEvents(request: Empty): Flow<UIEvent> = callbackFlow {
-        // Skip the watchdog walk on idle UIs: only re-diff when an accessibility event
-        // has fired since the last walk. Avoids ~5 Hz tree walks forever on quiet screens.
-        //val eventSinceLastWalk = AtomicBoolean(false)
-
         val streamHandle = AccessibilityStream.attach(
             uiAuto,
             onInvalidate = {
-                //eventSinceLastWalk.set(true)
                 eventSignal.tryEmit(Unit)
                 cache.invalidateAndDiff()
             },
             emit = { event -> trySend(event) },
         )
 
-        // Watchdog: catches tree changes that the cache walk on accessibility events
-        // missed (rare edge cases like fast-firing event bursts). Diffs the live tree
-        // every 200 ms only when a real event fired since the last walk; emits a
-        // synthetic event when something changed.
+        // Watchdog: catches tree changes that the event stream missed. Always walks —
+        // gating on "event fired since last walk" couples the safety net to the very
+        // signal it's meant to backstop, so missed events stay missed.
         val watchdog = launch {
             while (isActive) {
                 delay(200)
-                //if (!eventSinceLastWalk.getAndSet(false)) continue
                 val diffs = cache.invalidateAndDiff()
                 if (diffs.isNotEmpty()) {
                     eventSignal.tryEmit(Unit)   // wake any in-flight executeWait

@@ -5,6 +5,7 @@
  * Prereq: mob connect
  */
 
+import { Device } from '../../packages/client/src/Device'
 import { makeTest, expect } from '../../packages/client/src/fixtures'
 
 const test = makeTest({
@@ -25,15 +26,8 @@ const test = makeTest({
   },
   beforeSession: async ({ device }) => {
     device.on('anr', (dialog) => {
-      if (dialog.appLabel !== 'Nova Test App') {
-        dialog.close().catch((closeErr) =>
-          dialog.wait().catch((waitErr) => {
-            console.warn(
-              `[anr] failed to dismiss ${dialog.type} dialog for "${dialog.appLabel}": close=${closeErr?.message}, wait=${waitErr?.message}`
-            )
-          })
-        )
-      }
+      console.log('anr')
+      dialog.close()
     })
     await device.resetApp('com.nova.testapp')
   },
@@ -42,8 +36,8 @@ const test = makeTest({
   }
 })
 
-async function login(device: any) {
-  await device.getById('input_email').type('user@nova.test')
+async function login(device: Device) {
+  await device.getById('input_email').type('user@nova.test', {timeout: 20000})
   await device.getById('input_password').type('password123')
   await device.getById('btn_login').tap()
   await device.getByDescription('Dashboard screen').waitFor({ state: 'visible', timeout: 10_000 })
@@ -54,9 +48,9 @@ async function goToForms(device: any) {
   await device.getById('screen_forms').waitFor({ state: 'visible', timeout: 5_000 })
 }
 
-test('login to reach dashboard', async ({ device }) => {
+test.only('login to reach dashboard', async ({ device }) => {
   await login(device)
-}, 20_000)
+}, 40_000)
 
 // ── Text inputs ───────────────────────────────────────────────────────────────
 

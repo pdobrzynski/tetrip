@@ -48,7 +48,7 @@ async function goToForms(device: any) {
   await device.getById('screen_forms').waitFor({ state: 'visible', timeout: 5_000 })
 }
 
-test.only('login to reach dashboard', async ({ device }) => {
+test('login to reach dashboard', async ({ device }) => {
   await login(device)
 }, 40_000)
 

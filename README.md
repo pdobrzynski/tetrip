@@ -21,9 +21,9 @@ test('user can log in', async ({ device }) => {
 ## Why moblight
 
 - **No polling.** The daemon streams accessibility tree diffs continuously. Locators resolve against a local cache, so `expect(...).toBeVisible()` and auto-wait react the *moment* the UI changes.
-- **Real Vitest.** Fixtures, parallelism, watch mode, snapshots — everything you already know.
-- **One session per run.** No HTTP proxy, no reconnect per test, no server to babysit. Just `moblight connect` once.
-- **Multi-device parallel.** Run a suite across 4 phones and an emulator from a single command.
+- **On top of Vitest.** Fixtures, parallelism, watch mode, snapshots.
+- **One session per run.** No HTTP proxy, no reconnect per test. Just `moblight connect` once.
+- **Multi-device parallel.** Run a suite across devices and an emulator from a single command.
 - **Live inspector + trace viewer.** Drive the device from your browser while you write tests, then replay every action and screenshot from a saved run.
 
 ## Install
@@ -34,13 +34,13 @@ npm install --save-dev moblight @moblight/client
 
 Requirements: **Node ≥ 20**, ADB in `PATH`, an Android device or emulator with USB debugging enabled.
 
-## Quickstart (60 seconds)
+## Quickstart
 
 ```bash
-# 1. Push the daemon APK to every connected device (once per device)
+# 1. Push the daemon APK to every connected device
 npx moblight install
 
-# 2. Start the daemon and open the ADB tunnel (keep running)
+# 2. Start the daemon and open the ADB tunnel
 npx moblight connect
 
 # 3. Scaffold a config + a starter test

@@ -1,6 +1,6 @@
 # moblight
 
-Command-line tool for **moblight** — event-driven Android UI test automation.
+Command-line tool for **moblight** - event-driven Android UI test automation.
 
 This package provides the `moblight` CLI: it installs the bundled daemon APK, opens the ADB tunnel, scaffolds new projects, runs your test suite via Vitest, and serves the live device inspector and trace viewer.
 
@@ -23,4 +23,4 @@ For the full quickstart, locator API, fixtures, and trace-viewer docs see the **
 
 ## License
 
-MIT — see [LICENSE](https://github.com/pdobrzynski/moblight/blob/main/LICENSE).
+MIT - see [LICENSE](https://github.com/pdobrzynski/moblight/blob/main/LICENSE).

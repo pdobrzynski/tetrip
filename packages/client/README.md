@@ -1,6 +1,6 @@
 # @moblight/client
 
-TypeScript test client for **moblight** — event-driven Android UI test automation.
+TypeScript test client for **moblight** - event-driven Android UI test automation.
 
 This package provides the in-test API: `Device`, `Locator`, Vitest fixtures, and assertions. It pairs with the [`moblight`](https://www.npmjs.com/package/moblight) CLI, which runs the daemon and the test runner.
 
@@ -38,4 +38,4 @@ For the full quickstart, locator API, multi-device setup, and trace-viewer docs 
 
 ## License
 
-MIT — see [LICENSE](https://github.com/pdobrzynski/moblight/blob/main/LICENSE).
+MIT - see [LICENSE](https://github.com/pdobrzynski/moblight/blob/main/LICENSE).

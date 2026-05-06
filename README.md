@@ -66,7 +66,7 @@ Locators are lazy: they hold a query, not a node. The action (`.tap()`, `.type()
 
 ## Permission dialogs
 
-Detected automatically from the event stream — no polling loops:
+Detected automatically from the event stream - no polling loops:
 
 ```ts
 // auto-accept any dialog
@@ -112,7 +112,7 @@ npx moblight run            # runs the suite in parallel across both devices
 
 ## License
 
-MIT — see [LICENSE](./LICENSE).
+MIT - see [LICENSE](./LICENSE).
 
 ## Links
 

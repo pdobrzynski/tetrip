@@ -2,7 +2,7 @@
   "name": "moblight",
   "version": "0.1.0",
   "private": false,
-  "description": "Event-driven Android UI test automation CLI — daemon, runner, live inspector, and trace viewer.",
+  "description": "Event-driven Android UI test automation CLI - daemon, runner, live inspector, and trace viewer.",
   "license": "MIT",
   "author": "Patryk Dobrzyński <riadteddy@gmail.com>",
   "homepage": "https://github.com/pdobrzynski/moblight#readme",

@@ -3,6 +3,7 @@ import { TreeCache } from '../state/TreeCache'
 import { LocatorQuery } from '../Locator'
 import { AccessibilityNode } from '../state/StateDetector'
 import { NodeDiff, UIEvent } from './EventStream'
+import { callerStack, userError } from '../utils/userError'
 
 /**
  * Friendly names for Android permission groups.
@@ -77,6 +78,7 @@ export class PermissionDialog {
    * ("While using the app"), then the generic "Allow" fallback.
    */
   async allow(): Promise<void> {
+    const stack = callerStack()
     await this.tapFirst([
       { resourceId: 'permission_allow_button' },
       { text: 'Allow all the time' },
@@ -85,7 +87,7 @@ export class PermissionDialog {
       { text: 'While using the app' },
       { text: 'Allow only while using the app' },
       { text: 'Only while using the app' },
-    ])
+    ], { stack })
   }
 
   /**
@@ -93,6 +95,7 @@ export class PermissionDialog {
    * Falls back to `allow()` if the button isn't present (single-option dialogs).
    */
   async allowWhileUsing(): Promise<void> {
+    const stack = callerStack()
     const hit = await this.tapFirst(
       [
         { resourceId: 'permission_allow_foreground_only_button' },
@@ -100,9 +103,16 @@ export class PermissionDialog {
         { text: 'Allow only while using the app' },
         { text: 'Only while using the app' },
       ],
-      { throws: false }
+      { throws: false, stack }
     )
-    if (!hit) await this.allow()
+    if (!hit) await this.tapFirst(
+      [
+        { resourceId: 'permission_allow_button' },
+        { text: 'Allow all the time' },
+        { text: 'Allow' },
+      ],
+      { stack }
+    )
   }
 
   /**
@@ -110,18 +120,45 @@ export class PermissionDialog {
    * Falls back to `allowWhileUsing()` if the button isn't present.
    */
   async allowOnce(): Promise<void> {
-    const hit = await this.tapFirst([{ resourceId: 'permission_allow_one_time_button' }, { text: 'Only this time' }], {
-      throws: false,
-    })
-    if (!hit) await this.allowWhileUsing()
+    const stack = callerStack()
+    const hit = await this.tapFirst(
+      [{ resourceId: 'permission_allow_one_time_button' }, { text: 'Only this time' }],
+      { throws: false, stack }
+    )
+    if (!hit) {
+      const hit2 = await this.tapFirst(
+        [
+          { resourceId: 'permission_allow_foreground_only_button' },
+          { text: 'While using the app' },
+          { text: 'Allow only while using the app' },
+          { text: 'Only while using the app' },
+        ],
+        { throws: false, stack }
+      )
+      if (!hit2) await this.tapFirst(
+        [
+          { resourceId: 'permission_allow_button' },
+          { text: 'Allow all the time' },
+          { text: 'Allow' },
+        ],
+        { stack }
+      )
+    }
   }
 
   /** Taps "Don't allow" / "Deny". */
   async deny(): Promise<void> {
-    await this.tapFirst([{ resourceId: 'permission_deny_button' }, { text: "Don't allow" }, { text: 'Deny' }])
+    const stack = callerStack()
+    await this.tapFirst(
+      [{ resourceId: 'permission_deny_button' }, { text: "Don't allow" }, { text: 'Deny' }],
+      { stack }
+    )
   }
 
-  private async tapFirst(queries: LocatorQuery[], { throws = true }: { throws?: boolean } = {}): Promise<boolean> {
+  private async tapFirst(
+    queries: LocatorQuery[],
+    { throws = true, stack }: { throws?: boolean; stack: string }
+  ): Promise<boolean> {
     await this.treeCache.get()
     for (const query of queries) {
       const node = this.treeCache.query(query)[0]
@@ -131,8 +168,9 @@ export class PermissionDialog {
       }
     }
     if (throws) {
-      throw new Error(
-        `PermissionDialog: no matching button found.\nTried: ${queries.map((q) => JSON.stringify(q)).join(', ')}`
+      throw userError(
+        `PermissionDialog: no matching button found.\nTried: ${queries.map((q) => JSON.stringify(q)).join(', ')}`,
+        stack
       )
     }
     return false

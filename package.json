@@ -2,7 +2,7 @@
   "name": "moblight",
   "private": true,
   "scripts": {
-    "build": "pnpm -r build",
+    "build": "pnpm --filter @moblight/client build && pnpm --filter @moblight/viewer build && pnpm --filter moblight build",
     "format": "prettier --write \"packages/**/*.{ts,tsx,json}\" \"examples/**/*.ts\" \"*.json\"",
     "format:check": "prettier --check \"packages/**/*.{ts,tsx,json}\" \"examples/**/*.ts\" \"*.json\"",
     "lint": "eslint packages/client/src packages/cli/src",
@@ -11,14 +11,16 @@
     "proto:gen": "bash scripts/gen-proto.sh",
     "daemon:build": "bash scripts/build-daemon.sh",
     "pulse": "ts-node packages/cli/src/index.ts",
-    "mob:install": "node packages/cli/dist/index.js install-daemon",
+    "mob:install": "node packages/cli/dist/index.js install",
     "mob:connect": "node packages/cli/dist/index.js connect",
     "mob:disconnect": "node packages/cli/dist/index.js disconnect",
     "mob:run": "node packages/cli/dist/index.js run",
     "mob:show-trace": "node packages/cli/dist/index.js show-trace",
     "mob:serve": "node packages/cli/dist/index.js serve",
     "build:viewer": "pnpm --filter @moblight/viewer build",
-    "dev:viewer": "pnpm --filter @moblight/viewer dev"
+    "dev:viewer": "pnpm --filter @moblight/viewer dev",
+    "publish:packages": "pnpm --filter @moblight/client --filter moblight publish --access public --no-git-checks",
+    "publish:dry-run": "pnpm --filter @moblight/client --filter moblight publish --access public --no-git-checks --dry-run"
   },
   "engines": {
     "node": ">=20",

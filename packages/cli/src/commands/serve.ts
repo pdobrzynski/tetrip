@@ -4,7 +4,7 @@ import { existsSync, readFileSync, statSync } from 'fs'
 import { join, extname } from 'path'
 import { spawn } from 'child_process'
 import { WebSocketServer, WebSocket } from 'ws'
-import { LiveSession } from '@moblight/client'
+import { LiveSession } from '@moblight/client/internal'
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',

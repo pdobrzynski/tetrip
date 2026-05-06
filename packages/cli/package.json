@@ -2,17 +2,51 @@
   "name": "moblight",
   "version": "0.1.0",
   "private": false,
-  "description": "Event-driven Android test automation CLI",
+  "description": "Event-driven Android UI test automation CLI — daemon, runner, live inspector, and trace viewer.",
+  "license": "MIT",
+  "author": "Patryk Dobrzyński <riadteddy@gmail.com>",
+  "homepage": "https://github.com/pdobrzynski/moblight#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pdobrzynski/moblight.git",
+    "directory": "packages/cli"
+  },
+  "bugs": {
+    "url": "https://github.com/pdobrzynski/moblight/issues"
+  },
+  "keywords": [
+    "android",
+    "android-testing",
+    "ui-testing",
+    "test-automation",
+    "e2e",
+    "vitest",
+    "instrumentation",
+    "uiautomator",
+    "mobile-testing",
+    "qa"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "bin": {
     "moblight": "dist/index.js"
   },
   "files": [
     "dist/",
-    "apks/"
+    "apks/",
+    "viewer-dist/",
+    "templates/",
+    "README.md",
+    "LICENSE"
   ],
   "scripts": {
-    "build": "tsc",
-    "dev": "ts-node src/index.ts"
+    "build": "tsc && node scripts/copy-viewer.mjs",
+    "dev": "ts-node src/index.ts",
+    "prepublishOnly": "pnpm -w build"
   },
   "dependencies": {
     "@grpc/grpc-js": "^1.10.0",

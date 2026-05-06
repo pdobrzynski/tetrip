@@ -2,7 +2,7 @@ import { Command } from 'commander'
 import { execFile, spawn } from 'child_process'
 import { promisify } from 'util'
 import * as grpc from '@grpc/grpc-js'
-import { DEVICE_BASE_PORT } from '@moblight/client'
+import { DEVICE_BASE_PORT } from '@moblight/client/pool'
 import { loadConfig } from '../config'
 import { detectDevices } from '../adb'
 

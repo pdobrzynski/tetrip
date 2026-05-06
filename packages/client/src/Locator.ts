@@ -4,6 +4,7 @@ import { Waiter } from './state/Waiter'
 import { TreeCache } from './state/TreeCache'
 import { GrpcClient, QueryLocator } from './transport/GrpcClient'
 import { AccessibilityNode } from './state/StateDetector'
+import { callerStack, userError as actionError } from './utils/userError'
 
 export type ActionEvent =
   | { action: 'tap'; target: string; scrollIntoView?: boolean; durationMs?: number }
@@ -609,20 +610,12 @@ export class Locator {
   }
 }
 
-export function callerStack(): string {
-  return new Error().stack!.split('\n').slice(3).join('\n')
-}
+export { callerStack } from './utils/userError'
 
 function deviceDuration(res: { started_at?: number; finished_at?: number }): number | undefined {
   const s = res.started_at
   const f = res.finished_at
   return !s || !f ? undefined : f - s
-}
-
-function actionError(message: string, stack: string): Error {
-  const err = new Error(message)
-  err.stack = `${message}\n${stack}`
-  return err
 }
 
 function toQueryLocator(q: LocatorQuery, nthIndex?: number): QueryLocator | null {

@@ -3,6 +3,7 @@ import { TreeCache } from '../state/TreeCache'
 import { LocatorQuery } from '../Locator'
 import { AccessibilityNode } from '../state/StateDetector'
 import { UIEvent } from './EventStream'
+import { callerStack, userError } from '../utils/userError'
 
 export type AnrType = 'anr' | 'crash'
 
@@ -32,20 +33,20 @@ export class AnrDialog {
 
   /** Clicks "Wait" — keeps the app alive. Only present on ANR dialogs, not crashes. */
   async wait(): Promise<void> {
-    await this.tapFirst([{ resourceId: 'aerr_wait' }, { text: 'Wait' }])
+    const stack = callerStack()
+    await this.tapFirst([{ resourceId: 'aerr_wait' }, { text: 'Wait' }], stack)
   }
 
   /** Clicks "Close app" / "Force close". */
   async close(): Promise<void> {
-    await this.tapFirst([
-      { resourceId: 'aerr_close' },
-      { text: 'Close app' },
-      { text: 'Force close' },
-      { text: 'OK' },
-    ])
+    const stack = callerStack()
+    await this.tapFirst(
+      [{ resourceId: 'aerr_close' }, { text: 'Close app' }, { text: 'Force close' }, { text: 'OK' }],
+      stack
+    )
   }
 
-  private async tapFirst(queries: LocatorQuery[]): Promise<void> {
+  private async tapFirst(queries: LocatorQuery[], stack: string): Promise<void> {
     await this.treeCache.get()
     for (const query of queries) {
       const node = this.treeCache.query(query)[0]
@@ -54,8 +55,9 @@ export class AnrDialog {
         return
       }
     }
-    throw new Error(
-      `AnrDialog: no button found. Tried: ${queries.map((q) => JSON.stringify(q)).join(', ')}`
+    throw userError(
+      `AnrDialog: no button found. Tried: ${queries.map((q) => JSON.stringify(q)).join(', ')}`,
+      stack
     )
   }
 

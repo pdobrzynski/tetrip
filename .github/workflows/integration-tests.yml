@@ -29,7 +29,6 @@ jobs:
       - name: Run unit tests
         run: pnpm --filter @moblight/client test:unit
 
-  # integration job is disabled — remove the `if: false` line to re-enable
   integration:
     runs-on: ubuntu-latest
     permissions:
@@ -40,7 +39,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Java 17 matches Gradle 8.6 requirements
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -55,8 +53,6 @@ jobs:
           node-version: '20'
           cache: pnpm
 
-      # Installs Gradle 8.6 (matches gradle-wrapper.properties) and caches it.
-      # gradlew/gradle-wrapper.jar are not committed, so we invoke `gradle` directly.
       - uses: gradle/actions/setup-gradle@v5
         with:
           gradle-version: '8.6'
@@ -68,20 +64,15 @@ jobs:
       - name: Build TypeScript packages
         run: pnpm build
 
-      # Build testapp before the emulator starts to keep emulator boot time isolated
       - name: Build testapp APK
         run: cd apps/testapp && gradle assembleDebug --no-daemon
 
-      # Required on ubuntu-latest — without this the emulator has no KVM access,
-      # runs in pure software mode, and takes 10+ minutes to boot (ADB loops offline).
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      # Cache the AVD so subsequent runs restore a booted snapshot instead of
-      # cold-booting the emulator from scratch (saves ~3-5 minutes per run).
       - name: AVD cache
         uses: actions/cache@v4
         id: avd-cache
@@ -91,7 +82,6 @@ jobs:
             ~/.android/adb*
           key: avd-34-x86_64
 
-      # Only runs on cache miss — boots the emulator once and saves the snapshot.
       - name: Create AVD snapshot
         if: steps.avd-cache.outputs.cache-hit != 'true'
         uses: reactivecircus/android-emulator-runner@v2
@@ -110,8 +100,6 @@ jobs:
         with:
           api-level: 34
           arch: x86_64
-          # 'default' image is faster to download than 'google_apis';
-          # switch to google_apis only if your tests require Play Services
           target: default
           profile: pixel_6
           force-avd-creation: false
@@ -140,7 +128,6 @@ jobs:
           path: results/
           if-no-files-found: ignore
 
-      # Requires reporter: 'junit' in moblight.config.ts (see below)
       - name: Publish test report
         if: always()
         uses: dorny/test-reporter@v1

@@ -38,11 +38,13 @@
   "files": [
     "dist/",
     "apks/",
+    "viewer-dist/",
+    "templates/",
     "README.md",
     "LICENSE"
   ],
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && node scripts/copy-viewer.mjs",
     "dev": "ts-node src/index.ts",
     "prepublishOnly": "pnpm -w build"
   },

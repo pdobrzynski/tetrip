@@ -11,6 +11,7 @@ import { StateDetector, AccessibilityTree, AccessibilityNode } from './state/Sta
 import { TreeCache } from './state/TreeCache'
 import { Waiter } from './state/Waiter'
 import { Locator, LocatorQuery, BoundsQuery, ActionEvent, callerStack } from './Locator'
+import { userError } from './utils/userError'
 import { BatchBuilder } from './BatchBuilder'
 
 export type NavigationEvent = { from: string; to: string; fromLabel: string; toLabel: string }
@@ -277,6 +278,7 @@ export class Device {
     packageId: string,
     { restart = false, timeout = 10_000 }: { restart?: boolean; timeout?: number } = {}
   ): Promise<void> {
+    const stack = callerStack()
     if (restart) {
       await this.tunnel.shell('am', 'force-stop', packageId)
     }
@@ -286,9 +288,9 @@ export class Device {
       '-c', 'android.intent.category.LAUNCHER',
       '-p', packageId,
     )
-    if (out.includes('Error')) throw new Error(`launchApp failed: ${out.trim()}`)
+    if (out.includes('Error')) throw userError(`launchApp(${packageId}) failed: ${out.trim()}`, stack)
     this.treeCache.invalidate()
-    await this.waiter.waitUntil((tree) => tree.nodes.length > 0, timeout)
+    await this.waiter.waitUntil((tree) => tree.nodes.length > 0, timeout, `launchApp(${packageId})`, stack)
   }
 
   /**
@@ -310,10 +312,11 @@ export class Device {
    * await device.launchActivity('com.example.app/.LoginActivity')
    */
   async launchActivity(component: string, { timeout = 10_000 }: { timeout?: number } = {}): Promise<void> {
+    const stack = callerStack()
     const out = await this.tunnel.shell('am', 'start', '-n', component)
-    if (out.includes('Error')) throw new Error(`launchActivity failed: ${out.trim()}`)
+    if (out.includes('Error')) throw userError(`launchActivity(${component}) failed: ${out.trim()}`, stack)
     this.treeCache.invalidate()
-    await this.waiter.waitUntil((tree) => tree.nodes.length > 0, timeout)
+    await this.waiter.waitUntil((tree) => tree.nodes.length > 0, timeout, `launchActivity(${component})`, stack)
   }
 
   /**
@@ -455,10 +458,12 @@ export class Device {
         ? { predicate: optionsOrPredicate, timeout: 30_000 }
         : (optionsOrPredicate ?? {})
 
+    const stack = callerStack()
+
     return new Promise<Parameters<DeviceEventMap[K]>[0]>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.publicEmitter.off(event as string, handler)
-        reject(new Error(`waitForEvent('${String(event)}') timed out after ${timeout}ms`))
+        reject(userError(`waitForEvent('${String(event)}') timed out after ${timeout}ms`, stack))
       }, timeout)
 
       const handler = async (value: Parameters<DeviceEventMap[K]>[0]) => {
@@ -491,11 +496,12 @@ export class Device {
    * await dialog.allowWhileUsing()
    */
   waitForPermission(permission?: AndroidPermission, timeout = 10_000): Promise<PermissionDialog> {
+    const stack = callerStack()
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.publicEmitter.off('permission', handler)
         const what = permission ? `'${permission}' permission` : 'permission dialog'
-        reject(new Error(`waitForPermission: no ${what} appeared within ${timeout}ms`))
+        reject(userError(`waitForPermission: no ${what} appeared within ${timeout}ms`, stack))
       }, timeout)
       const handler = (dialog: PermissionDialog) => {
         if (permission && dialog.permission !== permission) return
@@ -515,8 +521,9 @@ export class Device {
    * await device.grantPermission('com.example.app', 'android.permission.CAMERA')
    */
   async grantPermission(packageId: string, permission: string): Promise<void> {
+    const stack = callerStack()
     const out = await this.tunnel.shell('pm', 'grant', packageId, permission)
-    if (out.trim()) throw new Error(`grantPermission failed: ${out.trim()}`)
+    if (out.trim()) throw userError(`grantPermission(${packageId}, ${permission}) failed: ${out.trim()}`, stack)
   }
 
   /**
@@ -526,7 +533,8 @@ export class Device {
    * await device.revokePermission('com.example.app', 'android.permission.CAMERA')
    */
   async revokePermission(packageId: string, permission: string): Promise<void> {
+    const stack = callerStack()
     const out = await this.tunnel.shell('pm', 'revoke', packageId, permission)
-    if (out.trim()) throw new Error(`revokePermission failed: ${out.trim()}`)
+    if (out.trim()) throw userError(`revokePermission(${packageId}, ${permission}) failed: ${out.trim()}`, stack)
   }
 }

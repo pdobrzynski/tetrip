@@ -1,19 +1,32 @@
+// Public API for @moblight/client.
+//
+// End users construct exactly one value type from this package: `Device`
+// (via fixtures, normally).  Locators, batches, dialogs and events are
+// returned to you by Device — never instantiated directly — so they appear
+// here as TYPES only.
+
 export { defineConfig } from './config'
 export type { MoblightConfig } from './config'
+
 export { Device } from './Device'
 export type { Role, KeyCode, DeviceEventType } from './Device'
-export { PermissionDialog } from './session/PermissionDialog'
-export type { AndroidPermission } from './session/PermissionDialog'
-export { EventStream } from './session/EventStream'
-export { ScreenshotPoller } from './session/ScreenshotPoller'
-export { StateGraph } from './state/StateGraph'
-export { Locator } from './Locator'
-export { BatchBuilder } from './BatchBuilder'
-export type { BatchResult } from './BatchBuilder'
-export type { AccessibilityTree, AccessibilityNode } from './state/StateDetector'
+
+export type {
+  Locator,
+  LocatorQuery,
+  BoundsQuery,
+  ElementState,
+  WaitForOptions,
+  ActionOptions,
+  ActionEvent,
+} from './Locator'
+
+export type { BatchBuilder, BatchResult } from './BatchBuilder'
+
+export type { PermissionDialog, AndroidPermission } from './session/PermissionDialog'
+export type { AnrDialog, AnrType } from './session/AnrDialog'
+
 export type { UIEvent } from './session/EventStream'
-export type { LocatorQuery, BoundsQuery, ElementState, WaitForOptions, ActionOptions, ActionEvent } from './Locator'
+export type { AccessibilityTree, AccessibilityNode } from './state/StateDetector'
+
 export type { AssertOptions, VisualMatchOptions } from './expect'
-export { AllocationServer, POOL_SERVER_DEFAULT_PORT, DEVICE_BASE_PORT } from './pool'
-export type { PoolDevice, ClaimedDevice } from './pool'
-export { LiveSession } from './LiveSession'

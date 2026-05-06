@@ -37,8 +37,8 @@ Requirements: **Node ≥ 20**, ADB in `PATH`, an Android device or emulator with
 ## Quickstart (60 seconds)
 
 ```bash
-# 1. Push the daemon APK to the connected device (once per device)
-npx moblight install-daemon
+# 1. Push the daemon APK to every connected device (once per device)
+npx moblight install
 
 # 2. Start the daemon and open the ADB tunnel (keep running)
 npx moblight connect
@@ -102,7 +102,7 @@ npx moblight run            # runs the suite in parallel across both devices
 
 | Command | What it does |
 |---|---|
-| `moblight install-daemon` | Install the bundled daemon APK on the connected device |
+| `moblight install` | Install the bundled daemon APK on connected devices (all by default; `-s <serial>` for a specific one) |
 | `moblight connect` | Start the daemon and open the ADB tunnel |
 | `moblight disconnect` | Stop the daemon and remove the port forward |
 | `moblight init [--examples]` | Scaffold `moblight.config.ts` and a starter test |

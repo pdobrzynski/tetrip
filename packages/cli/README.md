@@ -13,7 +13,7 @@ npm install --save-dev moblight @moblight/client
 ## Usage
 
 ```bash
-npx moblight install-daemon    # push the daemon APK to the device (once)
+npx moblight install           # push the daemon APK to every connected device
 npx moblight connect           # start the daemon and open the ADB tunnel
 npx moblight init              # scaffold moblight.config.ts and a starter test
 npx moblight run               # run the test suite

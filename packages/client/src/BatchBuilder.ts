@@ -6,6 +6,7 @@ import { WaitCondition_Kind } from './generated/device'
 import { TreeCache } from './state/TreeCache'
 import { Waiter } from './state/Waiter'
 import { Locator, ActionEvent, describeQuery } from './Locator'
+import { callerStack, userError } from './utils/userError'
 
 type PendingAction =
   | { kind: 'tap'; x: number; y: number }
@@ -133,12 +134,13 @@ export class BatchBuilder {
    */
   async run(options: { timeout?: number } = {}): Promise<BatchResult> {
     const perStepTimeout = options.timeout ?? DEFAULT_TIMEOUT
+    const stack = callerStack()
 
     this.onAction?.({ action: 'batch', steps: this.pending.map(describePending) })
 
     const actions: BatchAction[] = []
     for (let i = 0; i < this.pending.length; i++) {
-      actions.push(await this.resolveStep(this.pending[i]!, i, perStepTimeout))
+      actions.push(await this.resolveStep(this.pending[i]!, i, perStepTimeout, stack))
     }
 
     const raw = await this.grpc.batchActions({ actions })
@@ -152,7 +154,7 @@ export class BatchBuilder {
 
     if (!result.success) {
       const step = result.failedAt >= 0 ? ` at step ${result.failedAt}` : ''
-      throw new Error(`Batch failed${step}: ${result.error}`)
+      throw userError(`Batch failed${step}: ${result.error}`, stack)
     }
 
     return result
@@ -163,7 +165,7 @@ export class BatchBuilder {
    * snapshots until `timeout` elapses. Coordinate/text actions resolve
    * immediately — they carry no element reference to wait for.
    */
-  private async resolveStep(p: PendingAction, step: number, timeout: number): Promise<BatchAction> {
+  private async resolveStep(p: PendingAction, step: number, timeout: number, stack: string): Promise<BatchAction> {
     if (
       p.kind === 'tap' ||
       p.kind === 'long_press' ||
@@ -173,7 +175,7 @@ export class BatchBuilder {
       p.kind === 'hide_keyboard' ||
       p.kind === 'delay'
     ) {
-      return this.resolve(p, step)
+      return this.resolve(p, step, stack)
     }
 
     const deadline = Date.now() + timeout
@@ -183,7 +185,7 @@ export class BatchBuilder {
 
     while (true) {
       try {
-        return this.resolve(p, step)
+        return this.resolve(p, step, stack)
       } catch (e: unknown) {
         if (Date.now() >= deadline) throw e
         await this.waiter.nextChange(100)
@@ -191,27 +193,27 @@ export class BatchBuilder {
     }
   }
 
-  private resolve(p: PendingAction, stepIndex: number): BatchAction {
+  private resolve(p: PendingAction, stepIndex: number, stack: string): BatchAction {
     switch (p.kind) {
       case 'tap': {
         return { tap: { x: p.x, y: p.y } }
       }
       case 'tap_loc': {
-        const key = this.nodeKeyOf(p.locator, stepIndex)
+        const key = this.nodeKeyOf(p.locator, stepIndex, stack)
         return { tap_by_key: { node_key: key } }
       }
       case 'long_press': {
         return { long_press: { x: p.x, y: p.y } }
       }
       case 'longpress_loc': {
-        const key = this.nodeKeyOf(p.locator, stepIndex)
+        const key = this.nodeKeyOf(p.locator, stepIndex, stack)
         return { long_press_by_key: { node_key: key } }
       }
       case 'type_text': {
         return { type_text: { text: p.text } }
       }
       case 'type_into': {
-        const index = this.editableIndexOf(p.locator, stepIndex)
+        const index = this.editableIndexOf(p.locator, stepIndex, stack)
         return { type_nth: { index, text: p.text } }
       }
       case 'swipe': {
@@ -224,11 +226,11 @@ export class BatchBuilder {
         return { hide_keyboard: true }
       }
       case 'wait_visible': {
-        const key = this.nodeKeyOf(p.locator, stepIndex)
+        const key = this.nodeKeyOf(p.locator, stepIndex, stack)
         return { wait: { kind: WaitCondition_Kind.NODE_VISIBLE, node_key: key, timeout_ms: p.timeout, delay_ms: 0 } }
       }
       case 'wait_hidden': {
-        const key = this.nodeKeyOf(p.locator, stepIndex)
+        const key = this.nodeKeyOf(p.locator, stepIndex, stack)
         return { wait: { kind: WaitCondition_Kind.NODE_HIDDEN, node_key: key, timeout_ms: p.timeout, delay_ms: 0 } }
       }
       case 'delay': {
@@ -241,13 +243,13 @@ export class BatchBuilder {
    * Returns the nth-editable index of the node matched by `locator`.
    * Used to build a TypeIntoNthRequest for the daemon.
    */
-  private editableIndexOf(locator: Locator, step: number): number {
+  private editableIndexOf(locator: Locator, step: number, stack: string): number {
     const nodes = this.treeCache.query(locator.query)
     const node = nodes[0]
-    if (!node) throw new Error(`Batch step ${step}: element not found — ${describeQuery(locator.query)}`)
+    if (!node) throw userError(`Batch step ${step}: element not found — ${describeQuery(locator.query)}`, stack)
     const editables = this.treeCache.editableNodes()
     const index = editables.indexOf(node)
-    if (index === -1) throw new Error(`Batch step ${step}: element is not editable — ${describeQuery(locator.query)}`)
+    if (index === -1) throw userError(`Batch step ${step}: element is not editable — ${describeQuery(locator.query)}`, stack)
     return index
   }
 
@@ -260,7 +262,7 @@ export class BatchBuilder {
    * to the resourceId suffix — the daemon matches with endsWith so this still resolves
    * correctly once the node appears.
    */
-  private nodeKeyOf(locator: Locator, step: number): string {
+  private nodeKeyOf(locator: Locator, step: number, stack: string): string {
     const nodes = this.treeCache.query(locator.query)
     if (nodes[0]) return nodes[0].node_key || nodes[0].resource_id
 
@@ -268,9 +270,10 @@ export class BatchBuilder {
     if (q.resourceId) return q.resourceId
     if (q.contentDesc) return `@desc:${q.contentDesc}`
     if (q.text) return `@text:${q.text}`
-    throw new Error(
+    throw userError(
       `Batch step ${step}: cannot derive wait key — node not found and query has no ` +
-        `resourceId, contentDesc, or text to fall back on. ${describeQuery(q)}`
+        `resourceId, contentDesc, or text to fall back on. ${describeQuery(q)}`,
+      stack
     )
   }
 }

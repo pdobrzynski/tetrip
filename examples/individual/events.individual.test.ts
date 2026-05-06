@@ -25,7 +25,9 @@ async function login(device: any) {
 
 test('on("*") handler is called during login flow', async ({ device }) => {
   let eventCount = 0
-  const handler = () => { eventCount++ }
+  const handler = () => {
+    eventCount++
+  }
   device.on('*', handler)
 
   await login(device)
@@ -37,7 +39,9 @@ test('on("*") handler is called during login flow', async ({ device }) => {
 
 test('on("action") fires when locator.tap() is called', async ({ device }) => {
   const actions: string[] = []
-  device.on('action', e => { actions.push(e.action) })
+  device.on('action', (e) => {
+    actions.push(e.action)
+  })
 
   await device.getById('input_email').tap()
   device.off('action', () => {})
@@ -48,20 +52,20 @@ test('on("action") fires when locator.tap() is called', async ({ device }) => {
 
 test('on("navigation") fires with fromLabel and toLabel on screen change', async ({ device }) => {
   const navEvents: Array<{ fromLabel: string; toLabel: string }> = []
-  device.on('navigation', e => navEvents.push(e))
+  device.on('navigation', (e) => navEvents.push(e))
 
   await login(device)
 
   device.off('navigation', () => {})
   expect(navEvents.length).toBeGreaterThan(0)
-  expect(navEvents.some(e => e.toLabel.toLowerCase().includes('dashboard'))).toBe(true)
+  expect(navEvents.some((e) => e.toLabel.toLowerCase().includes('dashboard'))).toBe(true)
   await device.goBack()
 }, 25_000)
 
 // ── waitForEvent ─────────────────────────────────────────────────────────────
 
 test('waitForEvent NODE_APPEARED resolves after login navigates to dashboard', async ({ device }) => {
-  const eventPromise = device.waitForEvent('NODE_APPEARED', {timeout: 15_000})
+  const eventPromise = device.waitForEvent('NODE_APPEARED', { timeout: 15_000 })
 
   await login(device)
 
@@ -72,7 +76,7 @@ test('waitForEvent NODE_APPEARED resolves after login navigates to dashboard', a
 test('waitForEvent with predicate resolves only when condition matches', async ({ device }) => {
   const eventPromise = device.waitForEvent(
     'NODE_APPEARED' as any,
-    (e: any) => Array.isArray(e.diffs) && e.diffs.length > 0,
+    (e: any) => Array.isArray(e.diffs) && e.diffs.length > 0
   )
 
   await login(device)
@@ -81,9 +85,7 @@ test('waitForEvent with predicate resolves only when condition matches', async (
 }, 25_000)
 
 test('waitForEvent times out when event never fires', async ({ device }) => {
-  await expect(
-    device.waitForEvent('NODE_APPEARED' as any, { timeout: 500 })
-  ).rejects.toThrow(/timed out/)
+  await expect(device.waitForEvent('NODE_APPEARED' as any, { timeout: 500 })).rejects.toThrow(/timed out/)
   await device.goBack()
 }, 10_000)
 
@@ -122,7 +124,10 @@ test('graph.nodeCount grows as new screens are visited', async ({ device }) => {
   await device.getByDescription('Go to Forms screen').tap()
   await device.getById('screen_forms').waitFor({ state: 'visible', timeout: 5_000 })
 
-  await device.getByDescription('Go to Async screen').waitFor({ state: 'detached', timeout: 3_000 }).catch(() => {})
+  await device
+    .getByDescription('Go to Async screen')
+    .waitFor({ state: 'detached', timeout: 3_000 })
+    .catch(() => {})
   await device.goBack()
 
   expect(device.graph.nodeCount).toBeGreaterThanOrEqual(afterLogin)

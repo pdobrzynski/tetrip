@@ -32,7 +32,7 @@ const test = makeTest({
     await device.resetApp('com.nova.testapp')
   },
   afterSession: async () => {
-    console.log('dupa')
+    console.log('after session')
   }
 })
 

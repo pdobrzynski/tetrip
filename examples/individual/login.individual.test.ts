@@ -45,7 +45,7 @@ test('getByRole textbox nth(0) and nth(1) target distinct fields', async ({ devi
 
 test('first() and last() on textbox role resolve email and password respectively', async ({ device }) => {
   const first = device.getByRole('textbox').first()
-  const last  = await device.getByRole('textbox').last()
+  const last = await device.getByRole('textbox').last()
   await expect(first).toBeVisible()
   await expect(last).toBeVisible()
   await first.type('a@b.com')

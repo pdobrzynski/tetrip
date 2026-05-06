@@ -14,9 +14,6 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT_DIR="$REPO_ROOT/packages/client/src/generated"
 mkdir -p "$OUT_DIR"
 
-# ── Windows (Git Bash / MSYS2) ────────────────────────────────────────────────
-# Windows protoc cannot spawn a plugin whose path contains spaces. We write a
-# tiny .cmd wrapper to a space-free temp dir and point protoc at that instead.
 if [[ "$OSTYPE" == msys* || "$OSTYPE" == cygwin* ]]; then
   PLUGIN_JS="$(cygpath -w "$REPO_ROOT/packages/client/node_modules/ts-proto/build/plugin.js")"
   WRAP_DIR="/c/Temp/moblight-proto-gen"
@@ -28,7 +25,6 @@ if [[ "$OSTYPE" == msys* || "$OSTYPE" == cygwin* ]]; then
   I_ARG="$(cygpath -w "$REPO_ROOT/proto")"
   PROTO_ARG="$(cygpath -w "$REPO_ROOT/proto/device.proto")"
 else
-  # ── Unix ────────────────────────────────────────────────────────────────────
   PLUGIN_ARG="$REPO_ROOT/packages/client/node_modules/.bin/protoc-gen-ts_proto"
   OUT_ARG="$OUT_DIR"
   I_ARG="$REPO_ROOT/proto"

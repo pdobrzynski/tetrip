@@ -7,7 +7,6 @@ import { loadConfig } from '../config'
 
 const execFileAsync = promisify(execFile)
 
-/** Walk up from __dirname until we find the package.json for this CLI package. */
 function findCliPackageRoot(): string {
   let dir = __dirname
   while (true) {
@@ -28,7 +27,6 @@ export const installDaemonCommand = new Command('install-daemon')
   .action(async (opts) => {
     const config = await loadConfig()
 
-    // Resolve APK path: prefer config override, fall back to bundled APK
     let apkPath: string
     if (config.daemon?.apkPath) {
       apkPath = path.resolve(process.cwd(), config.daemon.apkPath)
@@ -44,7 +42,6 @@ export const installDaemonCommand = new Command('install-daemon')
       process.exit(1)
     }
 
-    // Detect device
     const { stdout: devicesOut } = await execFileAsync('adb', ['devices'])
     const deviceLines = devicesOut
       .split('\n')
@@ -59,11 +56,9 @@ export const installDaemonCommand = new Command('install-daemon')
     const serialArgs = opts.serial ? ['-s', opts.serial] : []
     console.log(`Installing daemon on ${target}...`)
 
-    // Install APK (-r = replace existing, -t = allow test packages)
     await execFileAsync('adb', [...serialArgs, 'install', '-r', '-t', apkPath])
     console.log('APK installed.')
 
-    // Grant the required permission so the daemon can disable accessibility suppression
     console.log('Granting WRITE_SECURE_SETTINGS permission...')
     await execFileAsync('adb', [
       ...serialArgs,

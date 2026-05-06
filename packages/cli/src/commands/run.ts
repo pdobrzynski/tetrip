@@ -32,8 +32,6 @@ export const runCommand = new Command('run')
     ) => {
       const config = await loadConfig()
 
-      // ── 1. Resolve device list ─────────────────────────────────────────────
-
       let devices: Array<{ serial: string; name?: string }>
 
       if (opts.serial) {
@@ -60,8 +58,6 @@ export const runCommand = new Command('run')
         const tag = d.name ? ` (${d.name})` : ''
         console.log(`  ${d.serial}${tag}  →  localhost:${d.localPort}`)
       }
-
-      // ── 2. Verify daemons ──────────────────────────────────────────────────
 
       if (!opts.skipCheck) {
         console.log('\nChecking daemons...')
@@ -101,8 +97,6 @@ export const runCommand = new Command('run')
         console.log('All daemons ready.')
       }
 
-      // ── 3. Start pool server ───────────────────────────────────────────────
-
       const workerCount = opts.workers ? parseInt(opts.workers, 10) : pool.length
       const poolPort = parseInt(process.env.MOBLIGHT_POOL_PORT ?? String(POOL_PORT), 10)
       const poolDevices = pool.map((d) => ({ serial: d.serial, port: d.localPort, name: d.name }))
@@ -114,7 +108,6 @@ export const runCommand = new Command('run')
       const names = poolDevices.map((d) => `${d.serial}:${d.port}${d.name ? ` (${d.name})` : ''}`).join(', ')
       console.log(`[moblight] pool ready — ${poolDevices.length} device(s): ${names}`)
 
-      // Propagate config to workers via env vars
       const outDir = config.outputDir ?? './results'
       if (config.trace?.mode) process.env.MOBLIGHT_TRACE_MODE = config.trace.mode
       if (config.trace?.screenshots) process.env.MOBLIGHT_SCREENSHOTS = config.trace.screenshots
@@ -126,8 +119,6 @@ export const runCommand = new Command('run')
       if (config.defaultTimeout?.visualTimeout != null) process.env.MOBLIGHT_VISUAL_TIMEOUT = String(config.defaultTimeout.visualTimeout)
       if (config.visualTesting?.snapshotDir) process.env.MOBLIGHT_SNAPSHOT_DIR = config.visualTesting.snapshotDir
       if (config.visualTesting?.threshold != null) process.env.MOBLIGHT_VISUAL_THRESHOLD = String(config.visualTesting.threshold)
-
-      // ── 4. Run tests ───────────────────────────────────────────────────────
 
       const testPatterns = patterns.length > 0 ? patterns : (config.testMatch ?? [])
 
@@ -165,8 +156,6 @@ export const runCommand = new Command('run')
     }
   )
 
-// ── MoblightConfig → Vitest options ───────────────────────────────────────────
-
 function buildReporters(config: MoblightConfig): string[] {
   const extras = Array.isArray(config.reporter) ? config.reporter : config.reporter ? [config.reporter] : []
   return ['default', ...extras]
@@ -181,8 +170,6 @@ function buildOutputFile(config: MoblightConfig): Record<string, string> | undef
   if (reporters.includes('html')) files.html = path.join(outDir, 'index.html')
   return Object.keys(files).length > 0 ? files : undefined
 }
-
-// ── Helpers ───────────────────────────────────────────────────────────────────
 
 async function checkDaemon(serial: string, localPort: number, timeoutMs: number): Promise<boolean> {
   try {

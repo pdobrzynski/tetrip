@@ -238,13 +238,7 @@ export class AllocationServer {
     )
   }
 
-  /**
-   * Pairs available devices with queued waiters, FIFO.
-   * Batch waiters are drained first (they hold more slots, so serving them
-   * earlier prevents single-slot waiters from starving batch claims).
-   */
   private drainWaiters(): void {
-    // Drain batch waiters first
     let batchProgress = true
     while (batchProgress && this.batchWaiters.length > 0) {
       batchProgress = false
@@ -262,7 +256,6 @@ export class AllocationServer {
       }
     }
 
-    // Drain single waiters
     while (this.waiters.length > 0) {
       const free = this.entries.find((e) => !e.claimed)
       if (!free) break

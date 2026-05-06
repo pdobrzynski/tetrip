@@ -16,8 +16,6 @@ const MIME: Record<string, string> = {
   '.woff2': 'font/woff2',
 }
 
-// ── WS message shapes ────────────────────────────────────────────────────────
-
 type ServerMsg =
   | { kind: 'snapshot'; nodes: object[]; screenshot: string | null }
   | { kind: 'tree'; nodes: object[] }
@@ -25,16 +23,12 @@ type ServerMsg =
   | { kind: 'event'; event: object }
   | { kind: 'error'; message: string }
 
-// Mirror of ActionRequest in adapter.ts — same shape, defined locally to avoid
-// cross-package import of a browser-side type.
 type ClientMsg =
   | { kind: 'tap'; nodeId: string }
   | { kind: 'longPress'; nodeId: string }
   | { kind: 'scroll'; nodeId: string; direction: 'up' | 'down' | 'left' | 'right' }
   | { kind: 'type'; text: string }
   | { kind: 'goBack' }
-
-// ── Command ───────────────────────────────────────────────────────────────────
 
 export const serveCommand = new Command('serve')
   .description('Start the live device inspector (requires moblight connect first)')
@@ -50,8 +44,6 @@ export const serveCommand = new Command('serve')
       process.exit(1)
     }
 
-    // ── Connect to device ─────────────────────────────────────────────────────
-
     console.log(`Connecting to device gRPC at localhost:${grpcPort}...`)
     let session: LiveSession
     try {
@@ -65,13 +57,9 @@ export const serveCommand = new Command('serve')
 
     console.log('Device connected.')
 
-    // ── Fetch initial snapshot ────────────────────────────────────────────────
-
     const { nodes: initNodes, screenshot: initShot } = await session.initialSnapshot()
     let currentNodes: object[] = initNodes
     let currentScreenshot: string | null = initShot ? initShot.toString('base64') : null
-
-    // ── HTTP + WebSocket server ───────────────────────────────────────────────
 
     const httpServer = createServer((req: IncomingMessage, res: ServerResponse) => {
       serveStatic(req, res, dist)
@@ -113,8 +101,6 @@ export const serveCommand = new Command('serve')
       ws.on('error', () => clients.delete(ws))
     })
 
-    // ── Stream gRPC events → WebSocket ────────────────────────────────────────
-
     session.start(
       (event) => {
         currentNodes = session.currentNodes
@@ -126,8 +112,6 @@ export const serveCommand = new Command('serve')
         broadcast({ kind: 'screenshot', data: currentScreenshot })
       }
     )
-
-    // ── Start listening ───────────────────────────────────────────────────────
 
     httpServer.listen(httpPort, 'localhost', () => {
       const url = `http://localhost:${httpPort}/?mode=live`
@@ -154,8 +138,6 @@ export const serveCommand = new Command('serve')
     process.on('SIGTERM', shutdown)
   })
 
-// ── Action dispatch ───────────────────────────────────────────────────────────
-
 async function handleAction(session: LiveSession, msg: ClientMsg): Promise<void> {
   switch (msg.kind) {
     case 'tap':
@@ -170,8 +152,6 @@ async function handleAction(session: LiveSession, msg: ClientMsg): Promise<void>
       return session.goBack()
   }
 }
-
-// ── Static file serving ───────────────────────────────────────────────────────
 
 function serveStatic(req: IncomingMessage, res: ServerResponse, dist: string): void {
   const pathname = new URL(req.url ?? '/', 'http://localhost').pathname

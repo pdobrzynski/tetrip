@@ -10,8 +10,6 @@ import { MoblightConfig, TraceMode } from './config'
 import { PoolClient } from './pool/PoolClient'
 import AdmZip from 'adm-zip'
 
-// ── Device listener helpers ───────────────────────────────────────────────────
-
 /**
  * Event handlers that are registered on a device for the lifetime of the
  * fixture scope they're attached to (test / file / session).
@@ -51,8 +49,6 @@ type IndexEntry = {
   file?: string
 }
 
-// ── Default retry predicate ───────────────────────────────────────────────────
-
 /**
  * Returns true for errors that are worth retrying — transient timing and
  * transport issues that are not caused by a real product bug.
@@ -74,8 +70,6 @@ export function defaultShouldRetry(err: unknown): boolean {
   if (err.message.includes('Could not connect')) return true
   return false
 }
-
-// ── Trace entry types ─────────────────────────────────────────────────────────
 
 type DiffNode = {
   node_key: string
@@ -130,7 +124,7 @@ type NavigationTraceEntry = { ms: number; kind: 'navigation' } & NavigationEvent
 type ScreenshotTraceEntry = {
   ms: number
   kind: 'screenshot'
-  step: number // action index this follows; -1 = failure screenshot at test end
+  step: number
   file: string
 }
 
@@ -154,8 +148,6 @@ type TraceEntry =
   | NavigationTraceEntry
   | ScreenshotTraceEntry
 
-// ── Index helpers ─────────────────────────────────────────────────────────────
-
 function updateTraceIndex(traceDir: string, entry: IndexEntry): void {
   try {
     const indexDir = join(traceDir, '.index')
@@ -169,13 +161,9 @@ function updateTraceIndex(traceDir: string, entry: IndexEntry): void {
   }
 }
 
-// ── Fixture ───────────────────────────────────────────────────────────────────
-
 type DeviceFixtures = {
   device: Device
-  /** Auto fixture — collects all events during the test and saves to traces/<name>.json. */
   _trace: void
-  /** Auto fixture — runs the reset callback before each test (always test-scoped). */
   _reset: void
 }
 
@@ -209,7 +197,6 @@ type MultiDeviceFixtures<Names extends readonly string[]> = {
 export type MultiDeviceTest<Names extends readonly string[]> = TestAPI<MultiDeviceFixtures<Names>> & MoblightExtras
 
 export type MakeTestOptions = {
-  /** Device serial to connect to. Omit to use the first detected device. */
   serial?: string
   /**
    * Device lifetime within the test run.
@@ -600,7 +587,6 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
 
   const merged = { ..._globalDefaults, ...options }
 
-  // ── Multi-device branch ──────────────────────────────────────────────────────
   if (Array.isArray(merged.devices) && merged.devices.length >= 2) {
     const deviceNames = merged.devices as readonly string[]
     const {
@@ -623,9 +609,6 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const fixtureSpec: Record<string, any> = {}
 
-    // _devicesMap: atomically claims all devices and holds connections.
-    // Named device fixtures and auto fixtures all depend on this so teardown
-    // order is correct: trace/reset → named devices → _devicesMap (disconnects).
     fixtureSpec['_devicesMap'] = [
       async ({}, use: (m: Map<string, Device>) => Promise<void>) => {
         if (!poolPortEnv && deviceNames.length > 1) {
@@ -677,9 +660,6 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
       { scope: 'test' },
     ]
 
-    // Named device fixtures — each extracts its device from _devicesMap.
-    // new Function is required so Vitest sees '_devicesMap' in the parameter list
-    // when it parses fn.toString() to resolve fixture dependencies.
     for (const name of deviceNames) {
       fixtureSpec[name] = [
         // eslint-disable-next-line no-new-func
@@ -688,7 +668,6 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
       ]
     }
 
-    // _trace: registers listeners on every device and writes per-device zip files.
     fixtureSpec['_trace'] = [
       async (
         { _devicesMap, task }: { _devicesMap: Map<string, Device>; task: { name: string; file?: { filepath?: string }; result?: { state?: string; duration?: number } } },
@@ -733,7 +712,6 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
       { auto: true },
     ]
 
-    // _reset: runs stateCheck and reset on all devices before each test.
     fixtureSpec['_reset'] = [
       async ({ _devicesMap }: { _devicesMap: Map<string, Device> }, use: () => Promise<void>) => {
         const devicesRecord = Object.fromEntries(_devicesMap) as Record<string, Device>
@@ -784,7 +762,6 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
     return withRetryProxy(mt, multiHelpers, retries, wrapMulti) as MultiDeviceTest<readonly string[]>
   }
 
-  // ── Single-device branch ─────────────────────────────────────────────────────
   const {
     serial,
     scope = 'test',
@@ -803,10 +780,7 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
     afterSession,
   } = merged
 
-  // Mutable so test.beforeSession()/afterSession() can register hooks after makeTest() returns.
   const sessionHooks = { before: beforeSession, after: afterSession }
-
-  // Shared retry counter — updated by makeRetryBody so _trace can read it.
   const retryState = { count: 0 }
 
   const t = base.extend<DeviceFixtures>({
@@ -859,7 +833,6 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
             await client.release(claimed.serial)
           }
         } else {
-          // Single-device mode: connect directly (original behaviour).
           const device = await Device.connect(serial, config)
           if (listeners) attachListeners(device, listeners)
           try {
@@ -873,7 +846,6 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
       { scope: scope === 'session' ? 'worker' : scope },
     ],
 
-    // Runs automatically for every test — no need to declare it as a parameter.
     _trace: [
       async ({ device, task }, use) => {
         device.testFilepath = task.file?.filepath
@@ -917,8 +889,6 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
       { auto: true },
     ],
 
-    // Runs before every individual test, regardless of the device scope.
-    // Declared after _trace so reset events are captured in the trace file.
     _reset: [
       async ({ device }, use) => {
         await runGuards(device, { stateCheck, reset, skipResetIf })
@@ -928,9 +898,6 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
     ],
   })
 
-  // ── Helpers attached to every test object ──────────────────────────────────
-  // These are exposed on the proxy so that `import { test } from '...'` is the
-  // only import users need.
   const helpers = {
     makeTest: (overrides: MakeTestOptions = {}) =>
       makeTest({ serial, scope, config, traceDir, traceMode, verbose, screenshots, listeners, reset, skipResetIf, stateCheck, retries, retryOn, beforeSession, afterSession, ...overrides }),

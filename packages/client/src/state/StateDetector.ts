@@ -50,10 +50,6 @@ export class StateDetector {
 
   label(tree: AccessibilityTree): string {
     const ids = tree.nodes.map((n) => stripPackagePrefix(n.resource_id)).filter((id) => id.length > 0)
-
-    // Prefer the LAST "screen" match: diff-added nodes for the incoming screen are
-    // appended to tree.nodes (Map insertion order), so the last match reliably
-    // identifies the destination even when both screens' nodes overlap during animations.
     const screenIds = ids.filter((id) => SCREEN_PATTERNS.test(id))
     if (screenIds.length > 0) return screenIds[screenIds.length - 1]!
 

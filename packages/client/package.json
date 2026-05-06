@@ -2,7 +2,36 @@
   "name": "@moblight/client",
   "version": "0.1.0",
   "private": false,
-  "description": "TypeScript client for moblight event-driven Android test automation",
+  "description": "TypeScript test client for moblight — Device, Locator, fixtures, and assertions for event-driven Android UI testing.",
+  "license": "MIT",
+  "author": "Patryk Dobrzyński <riadteddy@gmail.com>",
+  "homepage": "https://github.com/pdobrzynski/moblight#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pdobrzynski/moblight.git",
+    "directory": "packages/client"
+  },
+  "bugs": {
+    "url": "https://github.com/pdobrzynski/moblight/issues"
+  },
+  "keywords": [
+    "android",
+    "android-testing",
+    "ui-testing",
+    "test-automation",
+    "e2e",
+    "vitest",
+    "instrumentation",
+    "uiautomator",
+    "mobile-testing",
+    "qa"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "exports": {
@@ -21,12 +50,15 @@
   },
   "files": [
     "dist/",
-    "src/"
+    "src/",
+    "README.md",
+    "LICENSE"
   ],
   "scripts": {
     "build": "tsc",
     "dev": "tsc --watch",
-    "test:unit": "vitest run"
+    "test:unit": "vitest run",
+    "prepublishOnly": "pnpm -w build"
   },
   "dependencies": {
     "@grpc/grpc-js": "^1.10.0",

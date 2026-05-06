@@ -49,7 +49,7 @@ export const connectCommand = new Command('connect')
       if (r.status === 'fulfilled') {
         console.log(`\x1b[32m ${dev.serial}${tag} \x1b[0m`)
       } else {
-        console.error(`\x1b[41m ${dev.serial}${tag} — ${(r as PromiseRejectedResult).reason.message} \x1b[0m`)
+        console.error(`\x1b[41m ${dev.serial}${tag} - ${(r as PromiseRejectedResult).reason.message} \x1b[0m`)
         anyFailed = true
       }
     }
@@ -62,7 +62,7 @@ export const connectCommand = new Command('connect')
  * Opens a port forward for `serial`, starts the daemon process (detached),
  * then waits until the daemon accepts gRPC connections.
  *
- * The port forward is left in place after the call — `moblight run` reuses it.
+ * The port forward is left in place after the call - `moblight run` reuses it.
  */
 export async function connectDevice(serial: string, localPort: number, timeoutMs: number): Promise<void> {
   const serialArgs = ['-s', serial]

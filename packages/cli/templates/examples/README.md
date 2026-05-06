@@ -1,6 +1,6 @@
 # Moblight examples
 
-These tests target the **moblight reference test app** (`com.nova.testapp`) — a small Compose app the moblight team uses to exercise the framework. To run them as-is you need that app installed on your device.
+These tests target the **moblight reference test app** (`com.nova.testapp`) - a small Compose app the moblight team uses to exercise the framework. To run them as-is you need that app installed on your device.
 
 > Get the test app: <https://github.com/pdobrzynski/moblight/tree/main/apps/testapp>
 

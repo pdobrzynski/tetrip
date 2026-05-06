@@ -114,7 +114,7 @@ jobs:
             # Install daemon APK and grant WRITE_SECURE_SETTINGS
             pnpm mob:install
 
-            # Start daemon and forward tcp:7777 — exits once gRPC is ready
+            # Start daemon and forward tcp:7777 - exits once gRPC is ready
             pnpm mob:connect --timeout 30000
 
             # Run the full example suite; exits 1 on any test failure

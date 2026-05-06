@@ -6,7 +6,7 @@ const CONFIG_FILENAMES = ['moblight.config.ts', 'moblight.config.js', 'moblight.
 
 /**
  * Load `moblight.config.ts` (or .js/.mjs) from the current working directory.
- * Returns an empty config object if no file is found — all fields are optional.
+ * Returns an empty config object if no file is found - all fields are optional.
  */
 export async function loadConfig(): Promise<MoblightConfig> {
   const cwd = process.cwd()

@@ -19,12 +19,9 @@ export const connectCommand = new Command('connect')
     const timeout = parseInt(opts.timeout, 10)
     const config = await loadConfig()
 
-    // ── Resolve device list ────────────────────────────────────────────────
-
     let devices: Array<{ serial: string; name?: string }>
 
     if (opts.serial) {
-      // Single-device mode — backward-compatible behaviour.
       devices = [{ serial: opts.serial }]
     } else if (config.devices?.length) {
       devices = config.devices
@@ -38,8 +35,6 @@ export const connectCommand = new Command('connect')
       process.exit(1)
     }
 
-    // ── Connect in parallel ────────────────────────────────────────────────
-
     console.log(`Connecting ${devices.length} device(s)...`)
 
     const results = await Promise.allSettled(
@@ -52,9 +47,9 @@ export const connectCommand = new Command('connect')
       const dev = devices[i]!
       const tag = dev.name ? ` (${dev.name})` : ''
       if (r.status === 'fulfilled') {
-        console.log(`  ✓  ${dev.serial}${tag}`)
+        console.log(`\x1b[32m ${dev.serial}${tag} \x1b[0m`)
       } else {
-        console.error(`  ✗  ${dev.serial}${tag} — ${(r as PromiseRejectedResult).reason.message}`)
+        console.error(`\x1b[41m ${dev.serial}${tag} — ${(r as PromiseRejectedResult).reason.message} \x1b[0m`)
         anyFailed = true
       }
     }
@@ -72,12 +67,8 @@ export const connectCommand = new Command('connect')
 export async function connectDevice(serial: string, localPort: number, timeoutMs: number): Promise<void> {
   const serialArgs = ['-s', serial]
 
-  // Forward host localPort → device port so the readiness check below
-  // (and any subsequent Device.connect()) can reach the daemon.
   await execFileAsync('adb', [...serialArgs, 'forward', `tcp:${localPort}`, `tcp:${DEVICE_BASE_PORT}`])
 
-  // Start daemon detached — -w keeps the adb connection alive, which is
-  // required for the instrumentation to keep running on the device.
   const child = spawn(
     'adb',
     [...serialArgs, 'shell', 'am', 'instrument', '-w', 'com.moblight.daemon/.DaemonInstrumentation'],
@@ -85,7 +76,6 @@ export async function connectDevice(serial: string, localPort: number, timeoutMs
   )
   child.unref()
 
-  // Block until the daemon accepts gRPC or the timeout elapses.
   await waitForGrpc(`localhost:${localPort}`, timeoutMs)
 }
 

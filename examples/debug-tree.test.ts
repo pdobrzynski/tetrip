@@ -10,40 +10,39 @@ import { Device } from '../packages/client/src'
 import { AccessibilityNode } from '../packages/client/src'
 import { describe, it, beforeAll, afterAll, beforeEach, afterEach } from 'vitest'
 
-
 // // ── printer ───────────────────────────────────────────────────────────────────
 
 function printNode(node: AccessibilityNode, depth = 0): void {
   const indent = '  '.repeat(depth)
   const parts: string[] = []
 
-//   // ── text-based locators ───────────────────────────────────────────────────
-  if (node.text)         parts.push(`text:        "${node.text}"`)
+  //   // ── text-based locators ───────────────────────────────────────────────────
+  if (node.text) parts.push(`text:        "${node.text}"`)
   if (node.content_desc) parts.push(`contentDesc: "${node.content_desc}"`)
 
-//   // ── id-based locators ─────────────────────────────────────────────────────
-  if (node.resource_id)  parts.push(`resourceId:  "${node.resource_id}"`)
+  //   // ── id-based locators ─────────────────────────────────────────────────────
+  if (node.resource_id) parts.push(`resourceId:  "${node.resource_id}"`)
 
-//   // ── class (useful for filtering input fields, buttons, etc.) ─────────────
-  if (node.class_name)   parts.push(`className:   "${node.class_name}"`)
+  //   // ── class (useful for filtering input fields, buttons, etc.) ─────────────
+  if (node.class_name) parts.push(`className:   "${node.class_name}"`)
 
-//   // ── state flags ───────────────────────────────────────────────────────────
+  //   // ── state flags ───────────────────────────────────────────────────────────
   const flags: string[] = []
-  if (node.visible)   flags.push('visible')
-  if (!node.visible)  flags.push('HIDDEN')
-  if (node.enabled)   flags.push('enabled')
-  if (!node.enabled)  flags.push('DISABLED')
+  if (node.visible) flags.push('visible')
+  if (!node.visible) flags.push('HIDDEN')
+  if (node.enabled) flags.push('enabled')
+  if (!node.enabled) flags.push('DISABLED')
   if (node.clickable) flags.push('clickable')
-  if (node.focused)   flags.push('focused')
-  if (node.checked)   flags.push('checked')
-  if (flags.length)   parts.push(`flags:       [${flags.join(', ')}]`)
+  if (node.focused) flags.push('focused')
+  if (node.checked) flags.push('checked')
+  if (flags.length) parts.push(`flags:       [${flags.join(', ')}]`)
 
-//   // ── bounds ────────────────────────────────────────────────────────────────
+  //   // ── bounds ────────────────────────────────────────────────────────────────
   const b = node.bounds
   const w = b.right - b.left
   const h = b.bottom - b.top
   parts.push(`bounds:      (${b.left},${b.top}) ${w}×${h}px`)
-//   // Copy-paste ready — paste either form directly into getByBounds()
+  //   // Copy-paste ready — paste either form directly into getByBounds()
   parts.push(`getByBounds: { left: ${b.left}, top: ${b.top}, width: ${w}, height: ${h} }`)
   parts.push(`           | { left: ${b.left}, top: ${b.top}, right: ${b.right}, bottom: ${b.bottom} }`)
 

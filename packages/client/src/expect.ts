@@ -245,9 +245,7 @@ function describePatterns(patterns: Array<string | RegExp>): string {
 }
 
 export interface VisualMatchOptions {
-  /** Per-pixel threshold (0–1). Default: 0.1 */
   threshold?: number
-  /** Override the snapshot directory for this assertion. */
   snapshotDir?: string
 }
 

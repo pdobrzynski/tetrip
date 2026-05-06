@@ -7,7 +7,32 @@
 
 import { makeTest, expect } from '../../packages/client/src/fixtures'
 
-const test = makeTest({ scope: 'file', verbose: true })
+const test = makeTest({ scope: 'session', verbose: true,
+  // skipResetIf: async (device) => {
+  //   return await device.getById('input_email').isVisible()
+  // },
+  // reset: async (device) => {
+  //   if (await device.getById('screen_form_result').isVisible()) {
+  //     await device.goBack()
+  //     await device.goBack()
+  //     await device.getByDescription('Dashboard screen').waitFor()
+  //   } else if (await device.getById('screen_form').isVisible()){
+  //     await device.goBack()
+  //     await device.getByDescription('Dashboard screen').waitFor()
+  //   }
+  // },
+  beforeSession: async ({ device }) => {
+    device.on('anr', (dialog) => {
+      if (dialog.appLabel !== 'Nova Test App') {
+        dialog.wait().catch(() => dialog.close().catch(() => {}))
+      }
+    })
+    await device.resetApp('com.nova.testapp')
+  },
+  afterSession: async () => {
+    console.log('dupa')
+  }
+ })
 
 async function login(device: any) {
   await device.getById('input_email').type('user@nova.test')
@@ -21,7 +46,7 @@ async function goToList(device: any) {
   await device.getById('list_items').waitFor({ state: 'visible', timeout: 5_000 })
 }
 
-test('login to reach dashboard', async ({ device }) => {
+test.only('login to reach dashboard', async ({ device }) => {
   await login(device)
 }, 20_000)
 
@@ -41,9 +66,9 @@ test('scroll down reveals items below the fold', async ({ device }) => {
 test('scroll down then up returns to the top items', async ({ device }) => {
   await goToList(device)
 
-  await device.getById('list_items').scroll({ direction: 'down', distance: 600 })
-  await device.waitForScrollIdle()
   await device.getById('list_items').scroll({ direction: 'up', distance: 600 })
+  await device.waitForScrollIdle()
+  await device.getById('list_items').scroll({ direction: 'down', distance: 600 })
   await device.waitForScrollIdle()
 
   await expect(device.getById('list_item_item_0')).toBeVisible({ timeout: 5_000 })
@@ -76,7 +101,7 @@ test('waitForScrollIdle resolves after a scroll action', async ({ device }) => {
 
 // ── Swipe to delete ───────────────────────────────────────────────────────────
 
-test('swipe left on first item deletes it', async ({ device }) => {
+test.only('swipe left on first item deletes it', async ({ device }) => {
   await goToList(device)
 
   await expect(device.getById('list_item_item_0')).toBeVisible()

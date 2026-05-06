@@ -24,5 +24,11 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".AnrActivity"
+            android:exported="true"
+            android:label="ANR Sim"
+            android:process=":anr"/>
+
     </application>
 </manifest>

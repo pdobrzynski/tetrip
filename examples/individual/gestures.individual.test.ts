@@ -44,7 +44,7 @@ test('longPress activates the hold-me button', async ({ device }) => {
 test('dragTo(Locator) drops box in the drop zone', async ({ device }) => {
   await goToGestures(device)
 
-  const dragBox  = device.getById('draggable_box')
+  const dragBox = device.getById('draggable_box')
   const dropZone = device.getById('drop_zone')
 
   await dragBox.waitFor({ state: 'visible', timeout: 5_000 })
@@ -66,7 +66,12 @@ test('dragTo(BoundsQuery) drops box using absolute coordinates', async ({ device
   const dropBounds = await device.getById('drop_zone').getAttribute('bounds')
   if (!dropBounds) throw new Error('drop_zone bounds not found')
 
-  await dragBox.dragTo({ left: dropBounds.left, top: dropBounds.top, right: dropBounds.right, bottom: dropBounds.bottom })
+  await dragBox.dragTo({
+    left: dropBounds.left,
+    top: dropBounds.top,
+    right: dropBounds.right,
+    bottom: dropBounds.bottom,
+  })
   await expect(device.getById('label_dropped')).toBeVisible({ timeout: 5_000 })
 
   await device.goBack()

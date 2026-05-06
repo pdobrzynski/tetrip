@@ -186,8 +186,6 @@ export class BatchBuilder {
         return this.resolve(p, step)
       } catch (e: unknown) {
         if (Date.now() >= deadline) throw e
-        // Wake on the next event (daemon watchdog fires within 200 ms for any
-        // tree change) rather than spinning with back-to-back RPCs.
         await this.waiter.nextChange(100)
       }
     }
@@ -266,8 +264,6 @@ export class BatchBuilder {
     const nodes = this.treeCache.query(locator.query)
     if (nodes[0]) return nodes[0].node_key || nodes[0].resource_id
 
-    // Node not in snapshot yet — derive a synthetic wait key the daemon can match
-    // against the live tree once the target screen appears.
     const q = locator.query
     if (q.resourceId) return q.resourceId
     if (q.contentDesc) return `@desc:${q.contentDesc}`

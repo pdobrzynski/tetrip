@@ -73,7 +73,7 @@ test('allowWhileUsing grants location permission', async ({ device }) => {
 // ── on('permission') auto-handler ────────────────────────────────────────────
 
 test('device.on permission handler auto-denies camera dialog', async ({ device }) => {
-  device.on('permission', dialog => dialog.deny())
+  device.on('permission', (dialog) => dialog.deny())
 
   await device.getById('btn_request_camera').tap()
   await expect(device.getById('label_camera_state')).toHaveText('denied', { timeout: 10_000 })
@@ -82,7 +82,5 @@ test('device.on permission handler auto-denies camera dialog', async ({ device }
 // ── waitForPermission timeout ─────────────────────────────────────────────────
 
 test('waitForPermission throws when no dialog appears within timeout', async ({ device }) => {
-  await expect(
-    device.waitForPermission('microphone', 1_000)
-  ).rejects.toThrow(/waitForPermission/)
+  await expect(device.waitForPermission('microphone', 1_000)).rejects.toThrow(/waitForPermission/)
 }, 15_000)

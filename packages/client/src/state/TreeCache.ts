@@ -122,7 +122,6 @@ export class TreeCache {
       .then((tree: AccessibilityTree) => {
         this.setSnapshot(tree)
         this.pending = null
-        // setSnapshot sets dirty=false; if invalidate() fired mid-flight, override it back
         if (this.invalidatedDuringFetch) this.dirty = true
         return this.snapshot!
       })

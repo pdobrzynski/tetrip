@@ -19,7 +19,6 @@ import type {
 } from '../generated/device'
 import type { AccessibilityTree } from '../state/StateDetector'
 
-// Re-export all message types so existing consumers need no import changes.
 export type {
   ActionResult,
   QueryLocator,
@@ -98,8 +97,6 @@ export class GrpcClient {
 
   getTree(): Promise<AccessibilityTree> {
     return this._unary<GeneratedTree>((m, o, cb) => this._client.getTree({}, m, o, cb)).then(
-      // The daemon always populates bounds; the generated type marks it
-      // optional only because proto3 message fields can be absent in general.
       (t) => t as unknown as AccessibilityTree,
     )
   }
@@ -121,8 +118,6 @@ export class GrpcClient {
   }
 
   batchActions(req: BatchRequest): Promise<BatchResult> {
-    // Batches can run as long as the sum of their wait-step timeouts; honour that
-    // plus a buffer instead of capping at the default 30s.
     const waitBudget = req.actions.reduce((acc, a) => acc + (a.wait?.timeout_ms ?? 0), 0)
     return this._unary(
       (m, o, cb) => this._client.batchActions(req, m, o, cb),

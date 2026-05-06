@@ -60,7 +60,6 @@ export class EventStream extends EventEmitter {
     })
 
     this.stream.on('error', (err: Error & { code?: number }) => {
-      // CANCELLED (code 1) is expected when stop() is called during disconnect — not an error
       if (err?.code === 1) return
       this._crashed = true
       this.emit('error', err)

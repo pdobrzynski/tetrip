@@ -1,6 +1,7 @@
 package com.nova.testapp
 
 import android.Manifest
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -27,6 +28,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.semantics.contentDescription
@@ -182,6 +184,7 @@ fun LoginScreen(nav: NavHostController) {
 @Composable
 fun DashboardScreen(nav: NavHostController) {
     var counter by remember { mutableStateOf(0) }
+    val context = LocalContext.current
 
     LaunchedEffect(Unit) {
         while (true) { delay(1000); counter++ }
@@ -235,6 +238,17 @@ fun DashboardScreen(nav: NavHostController) {
                             .semantics { contentDescription = "Go to $label" }
                     ) { Text(label) }
                 }
+
+            OutlinedButton(
+                onClick = {
+                    context.startActivity(
+                        Intent().setClassName(context, "com.nova.testapp.AnrActivity")
+                    )
+                },
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                    .testTag("btn_trigger_anr_sim")
+                    .semantics { contentDescription = "Trigger ANR sim" }
+            ) { Text("Trigger ANR sim") }
         }
     }
 }

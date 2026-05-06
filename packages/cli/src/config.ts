@@ -17,13 +17,11 @@ export async function loadConfig(): Promise<MoblightConfig> {
 
     try {
       if (filename.endsWith('.ts')) {
-        // jiti executes TypeScript directly without a separate compile step
         // eslint-disable-next-line @typescript-eslint/no-require-imports
         const jiti = require('jiti')(__filename, { interopDefault: true })
         const mod = jiti(filepath)
         return (mod?.default ?? mod) as MoblightConfig
       } else {
-        // Plain JS / MJS — require works fine
         // eslint-disable-next-line @typescript-eslint/no-require-imports
         const mod = require(filepath)
         return (mod?.default ?? mod) as MoblightConfig

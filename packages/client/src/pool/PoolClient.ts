@@ -77,10 +77,8 @@ export class PoolClient {
   private startHeartbeat(serial: string): void {
     const timer = setInterval(() => {
       poolRequest<void>(this.serverPort, 'POST', '/heartbeat', { serial }).catch(() => {
-        // Silent — if the server is unreachable the lease will expire on its own.
       })
     }, HEARTBEAT_INTERVAL)
-    // unref() lets the Node.js process exit even if this interval is still pending.
     timer.unref()
     this.heartbeatTimers.set(serial, timer)
   }

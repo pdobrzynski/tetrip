@@ -61,8 +61,6 @@ export const showTraceCommand = new Command('show-trace')
     })
   })
 
-// ── Request handler ───────────────────────────────────────────────────────────
-
 function handleRequest(req: IncomingMessage, res: ServerResponse, traceDir: string, dist: string) {
   const url = new URL(req.url ?? '/', `http://localhost`)
   const pathname = url.pathname
@@ -84,8 +82,6 @@ function handleRequest(req: IncomingMessage, res: ServerResponse, traceDir: stri
     res.writeHead(500).end(String(err))
   }
 }
-
-// ── API routes ────────────────────────────────────────────────────────────────
 
 function serveTraceIndex(res: ServerResponse, traceDir: string) {
   const indexDir = join(traceDir, '.index')
@@ -136,7 +132,6 @@ function serveTrace(res: ServerResponse, traceDir: string, name: string) {
 }
 
 function serveScreenshot(res: ServerResponse, traceDir: string, rest: string) {
-  // rest = "<traceName>/<file>" e.g. "my_test/screenshots/0.jpg"
   const slash = rest.indexOf('/')
   if (slash === -1) {
     res.writeHead(400).end('Bad screenshot path')
@@ -166,12 +161,9 @@ function serveScreenshot(res: ServerResponse, traceDir: string, rest: string) {
   res.end(entry.getData())
 }
 
-// ── Static file server ────────────────────────────────────────────────────────
-
 function serveStatic(res: ServerResponse, dist: string, pathname: string) {
   let filePath = join(dist, pathname === '/' ? 'index.html' : pathname)
 
-  // SPA fallback: unknown paths serve index.html so React router handles them.
   if (!existsSync(filePath) || !statSync(filePath).isFile()) {
     filePath = join(dist, 'index.html')
   }
@@ -181,8 +173,6 @@ function serveStatic(res: ServerResponse, dist: string, pathname: string) {
   res.end(readFileSync(filePath))
 }
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
-
 function json(res: ServerResponse, data: unknown) {
   const body = JSON.stringify(data)
   res.writeHead(200, { 'Content-Type': 'application/json' })
@@ -191,8 +181,8 @@ function json(res: ServerResponse, data: unknown) {
 
 function findViewerDist(): string | null {
   const candidates = [
-    join(__dirname, '../../../viewer/dist'), // monorepo: cli/dist/commands → packages/viewer/dist
-    join(__dirname, '../../viewer-dist'), // bundled in published CLI
+    join(__dirname, '../../../viewer/dist'),
+    join(__dirname, '../../viewer-dist'),
   ]
   return candidates.find((p) => existsSync(p) && existsSync(join(p, 'index.html'))) ?? null
 }

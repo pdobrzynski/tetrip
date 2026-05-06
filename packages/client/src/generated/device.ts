@@ -178,10 +178,6 @@ export function waitCondition_KindToJSON(object: WaitCondition_Kind): string {
   }
 }
 
-/**
- * Daemon looks up the node by key at execution time and taps/long-presses its
- * current center — avoids stale coordinates from the pre-batch snapshot.
- */
 export interface TapByKeyRequest {
   node_key: string;
 }
@@ -205,7 +201,6 @@ export interface BatchRequest {
 
 export interface BatchResult {
   success: boolean;
-  /** index of first failed action; -1 if all passed */
   failed_at: number;
   error: string;
   results: ActionResult[];
@@ -213,9 +208,7 @@ export interface BatchResult {
 
 export interface NodeDiff {
   kind: NodeDiff_Kind;
-  /** resource_id, or "className@left,top,right,bottom" for untagged nodes */
   key: string;
-  /** full node state (empty for REMOVED) */
   node: AccessibilityNode | undefined;
 }
 
@@ -258,7 +251,6 @@ export function nodeDiff_KindToJSON(object: NodeDiff_Kind): string {
   }
 }
 
-/** Mirrors LocatorQuery on the TS client — same matching semantics. */
 export interface QueryLocator {
   /** suffix match */
   resource_id?:
@@ -284,10 +276,6 @@ export interface QueryLocator {
   role?: string | undefined;
 }
 
-/**
- * Post-action condition the daemon polls before returning.
- * Used when an action causes a navigation or new element to appear.
- */
 export interface InteractWaitCondition {
   node_visible?: QueryLocator | undefined;
   node_hidden?: QueryLocator | undefined;
@@ -343,13 +331,7 @@ export interface InteractRequest {
     | GestureAction
     | undefined;
   /** swipe in finger direction ('left' = finger moves left) */
-  swipe_finger?:
-    | GestureAction
-    | undefined;
-  /**
-   * If true, scrolls the nearest scrollable container forward during resolution
-   * when the target node is in the tree but not yet visible. Off by default.
-   */
+  swipe_finger?: GestureAction | undefined;
   scroll_into_view: boolean;
   wait: InteractWaitOptions | undefined;
 }
@@ -357,9 +339,7 @@ export interface InteractRequest {
 export interface InteractResult {
   success: boolean;
   error: string;
-  /** epoch ms — when resolution began */
   started_at: number;
-  /** epoch ms — when idle wait resolved */
   finished_at: number;
 }
 
@@ -381,9 +361,7 @@ export enum UIEvent_Type {
   NODE_DISAPPEARED = 1,
   TEXT_CHANGED = 2,
   FOCUS_CHANGED = 3,
-  /** FRAME_STABLE - no diffs + idle period elapsed — UI has settled */
   FRAME_STABLE = 4,
-  /** NAVIGATION - screen transition: TYPE_WINDOW_STATE_CHANGED + a screen-id node added */
   NAVIGATION = 5,
   UNRECOGNIZED = -1,
 }
@@ -3383,10 +3361,6 @@ export const DeviceServiceService = {
     responseSerialize: (value: BatchResult) => Buffer.from(BatchResult.encode(value).finish()),
     responseDeserialize: (value: Buffer) => BatchResult.decode(value),
   },
-  /**
-   * Scrolls a container by one page using AccessibilityNodeInfo.ACTION_SCROLL_FORWARD/BACKWARD.
-   * Returns success=false when already at the end of the scrollable range — use this for stall detection.
-   */
   scroll: {
     path: "/nova.DeviceService/Scroll",
     requestStream: false,
@@ -3396,7 +3370,6 @@ export const DeviceServiceService = {
     responseSerialize: (value: ActionResult) => Buffer.from(ActionResult.encode(value).finish()),
     responseDeserialize: (value: Buffer) => ActionResult.decode(value),
   },
-  /** Injects a hardware key event by name (e.g. "back", "home", "enter", "volume_up"). */
   pressKey: {
     path: "/nova.DeviceService/PressKey",
     requestStream: false,
@@ -3406,7 +3379,6 @@ export const DeviceServiceService = {
     responseSerialize: (value: ActionResult) => Buffer.from(ActionResult.encode(value).finish()),
     responseDeserialize: (value: Buffer) => ActionResult.decode(value),
   },
-  /** Clears the text of the nth editable field via ACTION_SET_TEXT (index matches typeIntoNth). */
   clearText: {
     path: "/nova.DeviceService/ClearText",
     requestStream: false,
@@ -3416,7 +3388,6 @@ export const DeviceServiceService = {
     responseSerialize: (value: ActionResult) => Buffer.from(ActionResult.encode(value).finish()),
     responseDeserialize: (value: Buffer) => ActionResult.decode(value),
   },
-  /** The daemon owns the full loop — no client-side polling needed. */
   interact: {
     path: "/nova.DeviceService/Interact",
     requestStream: false,
@@ -3440,16 +3411,9 @@ export interface DeviceServiceServer extends UntypedServiceImplementation {
   streamEvents: handleServerStreamingCall<Empty, UIEvent>;
   hideKeyboard: handleUnaryCall<Empty, ActionResult>;
   batchActions: handleUnaryCall<BatchRequest, BatchResult>;
-  /**
-   * Scrolls a container by one page using AccessibilityNodeInfo.ACTION_SCROLL_FORWARD/BACKWARD.
-   * Returns success=false when already at the end of the scrollable range — use this for stall detection.
-   */
   scroll: handleUnaryCall<ScrollRequest, ActionResult>;
-  /** Injects a hardware key event by name (e.g. "back", "home", "enter", "volume_up"). */
   pressKey: handleUnaryCall<PressKeyRequest, ActionResult>;
-  /** Clears the text of the nth editable field via ACTION_SET_TEXT (index matches typeIntoNth). */
   clearText: handleUnaryCall<ClearTextRequest, ActionResult>;
-  /** The daemon owns the full loop — no client-side polling needed. */
   interact: handleUnaryCall<InteractRequest, InteractResult>;
 }
 
@@ -3588,10 +3552,6 @@ export interface DeviceServiceClient extends Client {
     options: Partial<CallOptions>,
     callback: (error: ServiceError | null, response: BatchResult) => void,
   ): ClientUnaryCall;
-  /**
-   * Scrolls a container by one page using AccessibilityNodeInfo.ACTION_SCROLL_FORWARD/BACKWARD.
-   * Returns success=false when already at the end of the scrollable range — use this for stall detection.
-   */
   scroll(
     request: ScrollRequest,
     callback: (error: ServiceError | null, response: ActionResult) => void,
@@ -3607,7 +3567,6 @@ export interface DeviceServiceClient extends Client {
     options: Partial<CallOptions>,
     callback: (error: ServiceError | null, response: ActionResult) => void,
   ): ClientUnaryCall;
-  /** Injects a hardware key event by name (e.g. "back", "home", "enter", "volume_up"). */
   pressKey(
     request: PressKeyRequest,
     callback: (error: ServiceError | null, response: ActionResult) => void,
@@ -3623,7 +3582,6 @@ export interface DeviceServiceClient extends Client {
     options: Partial<CallOptions>,
     callback: (error: ServiceError | null, response: ActionResult) => void,
   ): ClientUnaryCall;
-  /** Clears the text of the nth editable field via ACTION_SET_TEXT (index matches typeIntoNth). */
   clearText(
     request: ClearTextRequest,
     callback: (error: ServiceError | null, response: ActionResult) => void,
@@ -3639,7 +3597,6 @@ export interface DeviceServiceClient extends Client {
     options: Partial<CallOptions>,
     callback: (error: ServiceError | null, response: ActionResult) => void,
   ): ClientUnaryCall;
-  /** The daemon owns the full loop — no client-side polling needed. */
   interact(
     request: InteractRequest,
     callback: (error: ServiceError | null, response: InteractResult) => void,

@@ -5,9 +5,7 @@
  * Prereq: mob connect
  */
 
-import { makeTest } from '../../packages/client/src/fixtures'
-import { expect } from '../../packages/client/src'
-import { expect as expectValue } from "vitest"
+import { makeTest, expect } from '../../packages/client/src/fixtures'
 
 const test = makeTest({ scope: 'file', verbose: true })
 
@@ -68,10 +66,7 @@ test('device.waitFor with predicate resolves after success text appears', async 
   await goToAsync(device)
 
   await device.getById('btn_load').tap()
-  await device.waitFor(
-    tree => tree.nodes.some(n => n.text === 'Success'),
-    10_000
-  )
+  await device.waitFor((tree) => tree.nodes.some((n) => n.text === 'Success'), 10_000)
   await expect(device.getById('label_success')).toBeVisible()
 
   await device.goBack()
@@ -131,9 +126,9 @@ test('unchecking force-error and tapping retry reaches success', async ({ device
 test('isChecked snapshot on checkbox_should_fail matches tapped state', async ({ device }) => {
   await goToAsync(device)
 
-  expectValue(await device.getById('checkbox_should_fail').isChecked()).toBe(false)
+  expect(await device.getById('checkbox_should_fail').isChecked()).toBe(false)
   await device.getById('checkbox_should_fail').tap()
-  expectValue(await device.getById('checkbox_should_fail').isChecked()).toBe(true)
+  expect(await device.getById('checkbox_should_fail').isChecked()).toBe(true)
 
   await device.goBack()
   await device.getByDescription('Dashboard screen').waitFor()

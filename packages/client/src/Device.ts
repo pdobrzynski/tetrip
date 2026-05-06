@@ -57,11 +57,6 @@ export type Role =
   | 'img' // android.widget.ImageView / Compose Image
   | 'tab' // android.widget.Tab / Compose Tab (matches via roleDescription)
 
-// The match string the daemon and TreeCache check against
-//   - node.class_name (case-insensitive contains), AND
-//   - node.role_description (case-insensitive equals).
-// A single token covers Compose widgets that surface as android.view.View but
-// carry an explicit roleDescription, plus classic Views with that suffix.
 const ROLE_TOKEN: Record<Role, string> = {
   button: 'Button',
   textbox: 'EditText',
@@ -83,7 +78,6 @@ export class Device {
   private _permissionDialogOpen = false
   private _anrDialogOpen = false
   readonly graph = new StateGraph()
-  /** Absolute path of the test file that owns this device instance. Set by the fixture. */
   testFilepath?: string
 
   private readonly emitAction = (e: ActionEvent) => this.publicEmitter.emit('action', e)
@@ -117,25 +111,23 @@ export class Device {
         this._anrDialogOpen = true
         this.publicEmitter.emit('anr', anrDialog)
       }
-      // Capture pre-yield: concurrent async handlers can interleave after the await,
-      // so snapshot the "current" state before yielding to avoid stale reads.
+
       const prevHash = this.graph.currentHash
       const prevLabel = this._currentLabel
       const tree = await this.treeCache.get()
+
       if (this._permissionDialogOpen && !isPermissionDialogPresent(tree)) this._permissionDialogOpen = false
       if (this._anrDialogOpen && !isAnrDialogPresent(tree)) this._anrDialogOpen = false
+
       const hash = this.detector.hash(tree)
-      // Daemon-confirmed destination (from TYPE_WINDOW_STATE_CHANGED + diff scan) wins over
-      // the client-side heuristic. Falls back to heuristic when not a screen transition.
       const label = event.destination || this.detector.label(tree)
       this.graph.record(hash)
+      
       if (!this.stateLabels.has(hash)) {
         this.stateLabels.set(hash, label)
       }
       this._currentLabel = label
-      // Emit navigation on label change, not on hash novelty:
-      // - scroll state changes (same label, different clickable set) are ignored
-      // - returning to a previously visited screen correctly fires an event
+
       if (prevLabel !== null && label !== prevLabel) {
         this.publicEmitter.emit('navigation', {
           from: prevHash ?? hash,

@@ -2,7 +2,7 @@ import { GrpcClient } from '../transport/GrpcClient.js'
 import { TreeCache } from '../state/TreeCache.js'
 import { LocatorQuery } from '../Locator.js'
 import { AccessibilityNode } from '../state/StateDetector.js'
-import { NodeDiff, UIEvent } from './EventStream.js'
+import { UIEvent } from './EventStream.js'
 import { callerStack, userError } from '../utils/userError.js'
 
 /**

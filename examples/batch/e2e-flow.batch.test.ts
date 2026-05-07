@@ -48,7 +48,7 @@ test('shows "Invalid credentials" for a bad login', async ({ device }) => {
 test('navigates to dashboard on valid login', async ({ device }) => {
   const loginBtn = device.getById('btn_login')
   const spinner = device.getById('spinner_login')
-  const dashboard = device.getByDescription('Dashboard screen')
+  const dashboard = device.getByContentDesc('Dashboard screen')
 
   await expect(loginBtn).toBeVisible()
 
@@ -89,7 +89,7 @@ test('performs action in gestures', async ({ device }) => {
   await holdMeButton.longPress()
   await expect(longPressLabel).toHaveText('Long pressed!', { timeout: 3_000 })
 
-  await device.batch().goBack().waitVisible(device.getByDescription('Dashboard screen')).run()
+  await device.batch().goBack().waitVisible(device.getByContentDesc('Dashboard screen')).run()
 }, 30_000)
 
 // Navigate to perms screen + trigger camera request + navigate back, two batches.
@@ -101,7 +101,7 @@ test('wait for permission and allow camera', async ({ device }) => {
   await cameraPermissionBtn.tap()
   await expect(device.getByText('granted')).toBeVisible()
 
-  await device.batch().goBack().waitVisible(device.getByDescription('Dashboard screen')).run()
+  await device.batch().goBack().waitVisible(device.getByContentDesc('Dashboard screen')).run()
 }, 30_000)
 
 // Navigate to list screen + scroll to last item.

@@ -13,13 +13,13 @@ test('multi-device login', async ({ sender, receiver }) => {
     await receiver.getById('input_password').type('password123')
   await sender.getById('btn_login').tap()
     await receiver.getById('btn_login').tap()
-  await sender.getByDescription('Dashboard screen').waitFor({ state: 'visible', timeout: 10_000 })
-    await receiver.getByDescription('Dashboard screen').waitFor({ state: 'visible', timeout: 10_000 })
+  await sender.getByContentDesc('Dashboard screen').waitFor({ state: 'visible', timeout: 10_000 })
+    await receiver.getByContentDesc('Dashboard screen').waitFor({ state: 'visible', timeout: 10_000 })
 })
 
 test('multi-device forms screen', async ({ sender, receiver }) => {
-  await sender.getByDescription('Go to Forms screen').tap()
-  await receiver.getByDescription('Go to Forms screen').tap()
+  await sender.getByContentDesc('Go to Forms screen').tap()
+  await receiver.getByContentDesc('Go to Forms screen').tap()
   await sender.getById('screen_forms').waitFor({ state: 'visible', timeout: 5_000 })
   await receiver.getById('screen_forms').waitFor({ state: 'visible', timeout: 5_000 })
 })

@@ -207,7 +207,7 @@ function formatTarget(raw: string): string {
     const [, field, value] = m
     if (field === 'text' || field === 'name') return `getByText('${value}')`
     if (field === 'resourceId') return `getById('${value}')`
-    if (field === 'contentDesc') return `getByDescription('${value}')`
+    if (field === 'contentDesc') return `getByContentDesc('${value}')`
   }
   return raw
 }

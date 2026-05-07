@@ -18,8 +18,8 @@ const test = makeTest({
     await device.getById('input_email').type('user@nova.test')
     await device.getById('input_password').type('password123')
     await device.getById('btn_login').tap()
-    await device.getByDescription('Dashboard screen').waitFor({ state: 'visible', timeout: 10_000 })
-    await device.getByDescription('Navigate to Perms').tap()
+    await device.getByContentDesc('Dashboard screen').waitFor({ state: 'visible', timeout: 10_000 })
+    await device.getByContentDesc('Navigate to Perms').tap()
     await device.getById('screen_permissions').waitFor({ state: 'visible', timeout: 5_000 })
   },
 })

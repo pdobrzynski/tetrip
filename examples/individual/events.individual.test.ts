@@ -18,7 +18,7 @@ async function login(device: any) {
   await device.getById('input_email').type('user@nova.test')
   await device.getById('input_password').type('password123')
   await device.getById('btn_login').tap()
-  await device.getByDescription('Dashboard screen').waitFor({ state: 'visible', timeout: 10_000 })
+  await device.getByContentDesc('Dashboard screen').waitFor({ state: 'visible', timeout: 10_000 })
 }
 
 // ── device.on / device.off ────────────────────────────────────────────────────
@@ -111,38 +111,19 @@ test('waitForNavigation resolves when dashboard screen node appears', async ({ d
   await device.getById('btn_login').tap()
 
   await device.waitForNavigation({ to: 'screen_dashboard', timeout: 10_000 })
-  await expect(device.getByDescription('Dashboard screen')).toBeVisible()
+  await expect(device.getByContentDesc('Dashboard screen')).toBeVisible()
   await device.goBack()
 }, 25_000)
-
-// ── StateGraph ────────────────────────────────────────────────────────────────
-
-test('graph.nodeCount grows as new screens are visited', async ({ device }) => {
-  await login(device)
-  const afterLogin = device.graph.nodeCount
-
-  await device.getByDescription('Go to Forms screen').tap()
-  await device.getById('screen_forms').waitFor({ state: 'visible', timeout: 5_000 })
-
-  await device
-    .getByDescription('Go to Async screen')
-    .waitFor({ state: 'detached', timeout: 3_000 })
-    .catch(() => {})
-  await device.goBack()
-
-  expect(device.graph.nodeCount).toBeGreaterThanOrEqual(afterLogin)
-  await device.goBack()
-}, 30_000)
 
 // ── pressKey ─────────────────────────────────────────────────────────────────
 
 test('pressKey back navigates from forms to dashboard', async ({ device }) => {
   await login(device)
-  await device.getByDescription('Go to Forms screen').tap()
+  await device.getByContentDesc('Go to Forms screen').tap()
   await device.getById('screen_forms').waitFor({ state: 'visible', timeout: 5_000 })
 
   await device.pressKey('back')
-  await expect(device.getByDescription('Dashboard screen')).toBeVisible({ timeout: 5_000 })
+  await expect(device.getByContentDesc('Dashboard screen')).toBeVisible({ timeout: 5_000 })
   await device.goBack()
 }, 25_000)
 

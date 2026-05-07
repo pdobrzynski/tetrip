@@ -51,6 +51,15 @@ describe('AllocationServer lifecycle', () => {
     await server.stop()
   })
 
+  it('binds to an OS-assigned port when given 0 and exposes it via .port', async () => {
+    const server = new AllocationServer()
+    await server.start([{ serial: 'emulator-5554', port: 7777 }], 0)
+    expect(server.port).toBeGreaterThan(0)
+    const { status } = await call(server.port, 'GET', '/status')
+    expect(status).toBe(200)
+    await server.stop()
+  })
+
   it('initialises all devices as unclaimed', async () => {
     const port = await findFreePort()
     const server = new AllocationServer()

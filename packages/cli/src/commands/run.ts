@@ -49,8 +49,8 @@ export const runCommand = new Command('run')
       }
     ) => {
       const config = await loadConfig()
-      const { AllocationServer, POOL_SERVER_DEFAULT_PORT, DEVICE_BASE_PORT } = await loadPool()
-      const POOL_PORT = POOL_SERVER_DEFAULT_PORT
+      const { AllocationServer, DEVICE_BASE_PORT } = await loadPool()
+      const localPortBase = config.daemon?.port ?? DEVICE_BASE_PORT
 
       let devices: Array<{ serial: string; name?: string }>
 
@@ -71,7 +71,7 @@ export const runCommand = new Command('run')
         process.exit(1)
       }
 
-      const pool = devices.map((d, i) => ({ ...d, localPort: DEVICE_BASE_PORT + i }))
+      const pool = devices.map((d, i) => ({ ...d, localPort: localPortBase + i }))
 
       console.log(`\nDevices (${pool.length}):`)
       for (const d of pool) {
@@ -118,12 +118,12 @@ export const runCommand = new Command('run')
       }
 
       const workerCount = opts.workers ? parseInt(opts.workers, 10) : pool.length
-      const poolPort = parseInt(process.env.MOBLIGHT_POOL_PORT ?? String(POOL_PORT), 10)
+      const envPoolPort = process.env.MOBLIGHT_POOL_PORT ? parseInt(process.env.MOBLIGHT_POOL_PORT, 10) : 0
       const poolDevices = pool.map((d) => ({ serial: d.serial, port: d.localPort, name: d.name }))
 
       const server = new AllocationServer()
-      await server.start(poolDevices, poolPort)
-      process.env.MOBLIGHT_POOL_PORT = String(poolPort)
+      await server.start(poolDevices, envPoolPort)
+      process.env.MOBLIGHT_POOL_PORT = String(server.port)
 
       const names = poolDevices.map((d) => `${d.serial}:${d.port}${d.name ? ` (${d.name})` : ''}`).join(', ')
       console.log(`[moblight] pool ready — ${poolDevices.length} device(s): ${names}`)

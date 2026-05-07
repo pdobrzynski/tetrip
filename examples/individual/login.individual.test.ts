@@ -26,8 +26,8 @@ test('getByText resolves the Log in button', async ({ device }) => {
   await expect(device.getByText('Log in')).toBeVisible()
 }, 15_000)
 
-test('getByDescription resolves the login button', async ({ device }) => {
-  await expect(device.getByDescription('Login button')).toBeVisible()
+test('getByContentDesc resolves the login button', async ({ device }) => {
+  await expect(device.getByContentDesc('Login button')).toBeVisible()
 }, 15_000)
 
 test('getByRole textbox resolves both input fields — count returns 2', async ({ device }) => {
@@ -39,8 +39,8 @@ test('getByRole textbox resolves both input fields — count returns 2', async (
 test('getByRole textbox nth(0) and nth(1) target distinct fields', async ({ device }) => {
   await device.getByRole('textbox').nth(0).type('first@test.com')
   await device.getByRole('textbox').nth(1).type('secret')
-  await expect(device.getById('input_email')).toHaveValue('first@test.com')
-  await expect(device.getById('input_password')).toHaveValue('secret')
+  await expect(device.getById('input_email')).toHaveText('first@test.com')
+  await expect(device.getById('input_password')).toHaveText('secret')
 }, 20_000)
 
 test('first() and last() on textbox role resolve email and password respectively', async ({ device }) => {
@@ -50,7 +50,7 @@ test('first() and last() on textbox role resolve email and password respectively
   await expect(last).toBeVisible()
   await first.type('a@b.com')
   await last.type('pw')
-  await expect(device.getById('input_email')).toHaveValue('a@b.com')
+  await expect(device.getById('input_email')).toHaveText('a@b.com')
 }, 20_000)
 
 test('all() on textbox role iterates over both fields', async ({ device }) => {
@@ -58,7 +58,7 @@ test('all() on textbox role iterates over both fields', async ({ device }) => {
   expect(locators.length).toBe(2)
   await locators[0].type('iter@test.com')
   await locators[1].type('pw123')
-  await expect(device.getById('input_email')).toHaveValue('iter@test.com')
+  await expect(device.getById('input_email')).toHaveText('iter@test.com')
 }, 20_000)
 
 test('filter() narrows getByRole button to the Log in button', async ({ device }) => {
@@ -69,21 +69,21 @@ test('filter() narrows getByRole button to the Log in button', async ({ device }
 test('locator() with multiple fields matches after typing', async ({ device }) => {
   await device.getById('input_email').type('user@nova.test')
   const el = device.locator({ resourceId: 'input_email' })
-  await expect(el).toHaveValue('user@nova.test')
+  await expect(el).toHaveText('user@nova.test')
 }, 15_000)
 
 // ── Type, clear, value assertions ─────────────────────────────────────────────
 
 test('toHaveValue reflects typed text', async ({ device }) => {
   await device.getById('input_email').type('user@nova.test')
-  await expect(device.getById('input_email')).toHaveValue('user@nova.test')
+  await expect(device.getById('input_email')).toHaveText('user@nova.test')
 }, 15_000)
 
 test('clearText empties the field', async ({ device }) => {
   const email = device.getById('input_email')
   await email.type('user@nova.test')
   await email.clearText()
-  await expect(email).toHaveValue('')
+  await expect(email).toHaveText('')
 }, 20_000)
 
 test('wrong credentials shows Invalid credentials error', async ({ device }) => {

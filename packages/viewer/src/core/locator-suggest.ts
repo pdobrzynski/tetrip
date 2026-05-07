@@ -16,7 +16,7 @@ const GET_BY_ROLE_TOKENS = new Set(['button', 'textbox', 'checkbox', 'radio', 's
  * Maps to Device API methods:
  *   resourceId  → device.getById()
  *   text        → device.getByText()
- *   contentDesc → device.getByDescription()
+ *   contentDesc → device.getByContentDesc()
  *   role        → device.getByRole()
  *   combo       → device.locator({ ... })
  */
@@ -50,11 +50,11 @@ export function suggestLocators(node: UINode, allNodes: UINode[]): Suggestion[] 
     })
   }
 
-  // ── contentDesc → getByDescription (only if distinct from text) ──────────
+  // ── contentDesc → getByContentDesc (only if distinct from text) ──────────
   if (node.contentDesc && node.contentDesc !== node.text) {
     const matches = allNodes.filter((n) => n.contentDesc === node.contentDesc).length
     suggestions.push({
-      code: `getByDescription('${escape(node.contentDesc)}')`,
+      code: `getByContentDesc('${escape(node.contentDesc)}')`,
       field: 'contentDesc',
       unique: matches === 1,
       matches,

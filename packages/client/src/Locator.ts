@@ -543,8 +543,6 @@ export class Locator {
     const deadline = Date.now() + timeout
     const startTime = Date.now()
 
-    this.treeCache.invalidate()
-
     while (true) {
       await this.treeCache.get()
 

@@ -22,6 +22,7 @@ export const connectCommand = new Command('connect')
     const timeout = parseInt(opts.timeout, 10)
     const config = await loadConfig()
     const { DEVICE_BASE_PORT } = await loadPool()
+    const localPortBase = config.daemon?.port ?? DEVICE_BASE_PORT
 
     let devices: Array<{ serial: string; name?: string }>
 
@@ -42,7 +43,7 @@ export const connectCommand = new Command('connect')
     console.log(`Connecting ${devices.length} device(s)...`)
 
     const results = await Promise.allSettled(
-      devices.map((d, i) => connectDevice(d.serial, DEVICE_BASE_PORT + i, timeout))
+      devices.map((d, i) => connectDevice(d.serial, localPortBase + i, timeout))
     )
 
     let anyFailed = false

@@ -457,7 +457,7 @@ class DeviceServiceImpl(
     /**
      * Find a node by key. Resolution order:
      *  1. Synthetic @desc:<value> — match by contentDesc (set when client locator
-     *     used getByDescription and the node wasn't in the snapshot at batch-build time).
+     *     used getByContentDesc and the node wasn't in the snapshot at batch-build time).
      *  2. Synthetic @text:<value> — match by text (same situation for getByText).
      *  3. Exact nodeKey match.
      *  4. Suffix nodeKey match — lets the client pass a short resourceId like

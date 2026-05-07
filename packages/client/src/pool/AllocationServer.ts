@@ -48,10 +48,21 @@ export class AllocationServer {
   private batchWaiters: BatchWaiter[] = []
   private server!: http.Server
   private leaseTimeout = DEFAULT_LEASE_TIMEOUT
+  private listeningPort = 0
 
+  /** Actual TCP port the server is bound to. Valid only after `start()` resolves. */
+  get port(): number {
+    return this.listeningPort
+  }
+
+  /**
+   * Start the allocation server. Pass `listenPort = 0` to let the OS assign a
+   * free port — useful in CI where multiple shards may run in parallel and a
+   * fixed port collides. Read the actual port back from `port` after start.
+   */
   async start(
     devices: PoolDevice[],
-    listenPort = POOL_SERVER_DEFAULT_PORT,
+    listenPort = 0,
     leaseTimeout = DEFAULT_LEASE_TIMEOUT
   ): Promise<void> {
     this.entries = devices.map((d) => ({ ...d, claimed: false }))
@@ -78,7 +89,11 @@ export class AllocationServer {
     })
 
     await new Promise<void>((resolve, reject) => {
-      this.server.listen(listenPort, '127.0.0.1', resolve as () => void)
+      this.server.listen(listenPort, '127.0.0.1', () => {
+        const addr = this.server.address()
+        this.listeningPort = typeof addr === 'object' && addr !== null ? addr.port : listenPort
+        resolve()
+      })
       this.server.on('error', reject)
     })
   }

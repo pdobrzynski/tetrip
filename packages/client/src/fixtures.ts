@@ -456,6 +456,193 @@ async function finalizeDeviceTrace(
   zip.writeZip(join(opts.traceDir, `${opts.zipName}.zip`))
 }
 
+/**
+ * Connect a single device, attach listeners, run the test body, then detach
+ * + disconnect (and release back to the pool if claimed). Covers all four
+ * paths the `device` fixture used to inline: { pool | direct } × { session | not }.
+ *
+ * Session cleanup is best-effort (process is tearing down anyway); non-session
+ * cleanup surfaces errors so a botched disconnect doesn't pass silently.
+ */
+async function withSingleDevice(
+  opts: {
+    serial?: string
+    config?: MoblightConfig
+    listeners?: DeviceListeners
+    sessionHooks?: { before?: (ctx: { device: Device }) => Promise<void>; after?: (ctx: { device: Device }) => Promise<void> }
+  },
+  use: (device: Device) => Promise<void>
+): Promise<void> {
+  const poolPortEnv = process.env.MOBLIGHT_POOL_PORT
+  const isSession = !!opts.sessionHooks
+
+  let device: Device
+  let releasePool: (() => Promise<void>) | undefined
+  if (poolPortEnv) {
+    const client = new PoolClient(parseInt(poolPortEnv, 10))
+    const claimed = await client.claim()
+    device = await Device.connect(claimed.serial, connectOptions(opts.config, claimed.port))
+    releasePool = () => client.release(claimed.serial)
+  } else {
+    device = await Device.connect(opts.serial, connectOptions(opts.config))
+  }
+
+  if (opts.listeners) attachListeners(device, opts.listeners)
+  if (isSession) await opts.sessionHooks!.before?.({ device })
+
+  try {
+    await use(device)
+  } finally {
+    if (opts.listeners) detachListeners(device, opts.listeners)
+    if (isSession) await opts.sessionHooks!.after?.({ device }).catch(() => {})
+
+    if (isSession) {
+      await device.disconnect().catch(() => {})
+      if (releasePool) await releasePool().catch(() => {})
+    } else {
+      await device.disconnect()
+      if (releasePool) await releasePool()
+    }
+  }
+}
+
+/**
+ * Multi-device version: claim a batch from the pool (or use static serials in
+ * non-pool mode), connect all, attach listeners, run the test body, then
+ * detach + disconnect + release. All cleanup is best-effort, matching the
+ * legacy inline behavior.
+ */
+async function withDevicesMap(
+  opts: {
+    deviceNames: readonly string[]
+    serialsOption: Record<string, string>
+    config?: MoblightConfig
+    listeners?: DeviceListeners
+  },
+  use: (devicesMap: Map<string, Device>) => Promise<void>
+): Promise<void> {
+  const poolPortEnv = process.env.MOBLIGHT_POOL_PORT
+  if (!poolPortEnv && opts.deviceNames.length > 1) {
+    throw new Error(
+      '[moblight] Multi-device requires a running AllocationServer. ' +
+        'Start it in globalSetup and set MOBLIGHT_POOL_PORT.'
+    )
+  }
+
+  const devicesMap = new Map<string, Device>()
+  let releasePool: (() => Promise<void>) | undefined
+
+  if (poolPortEnv) {
+    const client = new PoolClient(parseInt(poolPortEnv, 10))
+    const poolStatus = await client.status()
+    if (poolStatus.length < opts.deviceNames.length) {
+      const err = new Error(
+        `[moblight] Multi-device test needs ${opts.deviceNames.length} devices but the pool only has ` +
+          `${poolStatus.length} registered. Add more devices to your setup.`
+      )
+      err.stack = err.message
+      throw err
+    }
+    const claimed = await client.claimBatch(opts.deviceNames.length)
+    for (let i = 0; i < opts.deviceNames.length; i++) {
+      const c = claimed[i]!
+      const d = await Device.connect(c.serial, connectOptions(opts.config, c.port))
+      devicesMap.set(opts.deviceNames[i]!, d)
+    }
+    releasePool = async () => {
+      for (const c of claimed) await client.release(c.serial).catch(() => {})
+    }
+  } else {
+    for (const name of opts.deviceNames) {
+      const d = await Device.connect(opts.serialsOption[name], connectOptions(opts.config))
+      devicesMap.set(name, d)
+    }
+  }
+
+  if (opts.listeners) {
+    for (const d of devicesMap.values()) attachListeners(d, opts.listeners)
+  }
+
+  try {
+    await use(devicesMap)
+  } finally {
+    if (opts.listeners) {
+      for (const d of devicesMap.values()) detachListeners(d, opts.listeners)
+    }
+    for (const d of devicesMap.values()) await d.disconnect().catch(() => {})
+    if (releasePool) await releasePool()
+  }
+}
+
+/** Vitest hooks re-exported from every test object (single- and multi-device). */
+const vitestHooks = { beforeAll, beforeEach, afterAll, afterEach, describe } as const
+
+type TaskInfo = {
+  name: string
+  file?: { filepath?: string }
+  result?: { state?: string; duration?: number }
+}
+
+/**
+ * Runs the trace lifecycle for one or more devices keyed by name. The
+ * single-device fixture passes `Map([['', device]])` (empty-string key → no
+ * `_<name>` suffix on the zip), the multi-device fixture passes one entry
+ * per named device.
+ */
+async function runTraceFixture(opts: {
+  devicesByName: Map<string, Device>
+  task: TaskInfo
+  use: () => Promise<void>
+  traceDir: string | false
+  traceMode: TraceMode
+  verbose: boolean
+  screenshots: 'off' | 'on-failure' | 'on-action'
+  retryState: { count: number }
+}): Promise<void> {
+  for (const d of opts.devicesByName.values()) d._testFilepath = opts.task.file?.filepath
+  if (!opts.traceDir || opts.traceMode === 'off') {
+    await opts.use()
+    return
+  }
+
+  const installations = new Map<string, { state: TraceState; detach: () => void }>()
+  for (const [key, device] of opts.devicesByName) {
+    installations.set(key, installTraceListeners(device, { verbose: opts.verbose, screenshots: opts.screenshots }))
+  }
+
+  await opts.use()
+  for (const { detach } of installations.values()) detach()
+
+  const testState = opts.task.result?.state
+  if (!shouldSaveTrace(opts.traceMode, testState, opts.retryState.count)) return
+
+  const safeName = opts.task.name.replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '').toLowerCase()
+  mkdirSync(opts.traceDir, { recursive: true })
+
+  for (const [key, { state }] of installations) {
+    const device = opts.devicesByName.get(key)!
+    const zipName = key ? `${safeName}_${key}` : safeName
+    await finalizeDeviceTrace(device, state, {
+      testName: opts.task.name,
+      testState,
+      duration: Date.now() - state.t0,
+      retryCount: opts.retryState.count,
+      screenshots: opts.screenshots,
+      traceDir: opts.traceDir,
+      zipName,
+    })
+  }
+
+  updateTraceIndex(opts.traceDir, {
+    name: opts.task.name,
+    file: opts.task.file?.filepath,
+    status: testState,
+    duration: opts.task.result?.duration,
+    retries: opts.retryState.count,
+    savedAt: Date.now(),
+  })
+}
+
 /** Run stateCheck() and reset() with consistent error wrapping. `arg` is a Device or a Record<name, Device>. */
 async function runGuards<A>(
   arg: A,
@@ -624,126 +811,49 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
       retries = envRetries ?? 0,
       retryOn,
     } = merged
-    const poolPortEnv = process.env.MOBLIGHT_POOL_PORT
     const retryState = { count: 0 }
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const fixtureSpec: Record<string, any> = {}
 
     fixtureSpec['_devicesMap'] = [
-      async ({}, use: (m: Map<string, Device>) => Promise<void>) => {
-        if (!poolPortEnv && deviceNames.length > 1) {
-          throw new Error(
-            '[moblight] Multi-device requires a running AllocationServer. ' +
-              'Start it in globalSetup and set MOBLIGHT_POOL_PORT.'
-          )
-        }
-        const devicesMap = new Map<string, Device>()
-        if (poolPortEnv) {
-          const client = new PoolClient(parseInt(poolPortEnv, 10))
-          const poolStatus = await client.status()
-          if (poolStatus.length < deviceNames.length) {
-            const err = new Error(
-              `[moblight] Multi-device test needs ${deviceNames.length} devices but the pool only has ` +
-                `${poolStatus.length} registered. Add more devices to your setup.`
-            )
-            err.stack = err.message
-            throw err
-          }
-          const claimed = await client.claimBatch(deviceNames.length)
-          try {
-            for (let i = 0; i < deviceNames.length; i++) {
-              const c = claimed[i]!
-              const d = await Device.connect(c.serial, connectOptions(config, c.port))
-              devicesMap.set(deviceNames[i]!, d)
-            }
-            if (listeners) for (const d of devicesMap.values()) attachListeners(d, listeners)
-            await use(devicesMap)
-          } finally {
-            if (listeners) for (const d of devicesMap.values()) detachListeners(d, listeners)
-            for (const d of devicesMap.values()) await d.disconnect().catch(() => {})
-            for (const c of claimed) await client.release(c.serial).catch(() => {})
-          }
-        } else {
-          try {
-            for (const name of deviceNames) {
-              const d = await Device.connect(serialsOption[name], connectOptions(config))
-              devicesMap.set(name, d)
-            }
-            if (listeners) for (const d of devicesMap.values()) attachListeners(d, listeners)
-            await use(devicesMap)
-          } finally {
-            if (listeners) for (const d of devicesMap.values()) detachListeners(d, listeners)
-            for (const d of devicesMap.values()) await d.disconnect().catch(() => {})
-          }
-        }
-      },
+      async ({}, use: (m: Map<string, Device>) => Promise<void>) =>
+        withDevicesMap({ deviceNames, serialsOption, config, listeners }, use),
       { scope: 'test' },
     ]
 
     for (const name of deviceNames) {
       fixtureSpec[name] = [
-        // eslint-disable-next-line no-new-func
-        new Function('n', `return async function({ _devicesMap }, use) { await use(_devicesMap.get(n)) }`)(name),
+        async ({ _devicesMap }: { _devicesMap: Map<string, Device> }, use: (d: Device) => Promise<void>) => {
+          await use(_devicesMap.get(name)!)
+        },
         { scope: 'test' },
       ]
     }
 
     fixtureSpec['_trace'] = [
       async (
-        { _devicesMap, task }: { _devicesMap: Map<string, Device>; task: { name: string; file?: { filepath?: string }; result?: { state?: string; duration?: number } } },
+        { _devicesMap, task }: { _devicesMap: Map<string, Device>; task: TaskInfo },
         use: () => Promise<void>
-      ) => {
-        for (const d of _devicesMap.values()) d._testFilepath = task.file?.filepath
-        if (!traceDir || traceMode === 'off') { await use(); return }
-
-        const installations = new Map<string, { state: TraceState; detach: () => void }>()
-        for (const [devName, device] of _devicesMap) {
-          installations.set(devName, installTraceListeners(device, { verbose, screenshots }))
-        }
-
-        await use()
-        for (const { detach } of installations.values()) detach()
-
-        const testState = task.result?.state
-        if (!shouldSaveTrace(traceMode, testState, retryState.count)) return
-
-        const safeName = task.name.replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '').toLowerCase()
-        mkdirSync(traceDir, { recursive: true })
-
-        for (const [devName, { state }] of installations) {
-          const device = _devicesMap.get(devName)!
-          await finalizeDeviceTrace(device, state, {
-            testName: task.name,
-            testState,
-            duration: Date.now() - state.t0,
-            retryCount: retryState.count,
-            screenshots,
-            traceDir,
-            zipName: `${safeName}_${devName}`,
-          })
-        }
-
-        updateTraceIndex(traceDir, {
-          name: task.name, file: task.file?.filepath,
-          status: testState, duration: task.result?.duration,
-          retries: retryState.count, savedAt: Date.now(),
-        })
-      },
+      ) =>
+        runTraceFixture({
+          devicesByName: _devicesMap,
+          task,
+          use,
+          traceDir,
+          traceMode,
+          verbose,
+          screenshots,
+          retryState,
+        }),
       { auto: true },
     ]
 
     fixtureSpec['_reset'] = [
       async ({ _devicesMap }: { _devicesMap: Map<string, Device> }, use: () => Promise<void>) => {
         const devicesRecord = Object.fromEntries(_devicesMap) as Record<string, Device>
-        await runGuards(devicesRecord, {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          stateCheck: stateCheck as any,
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          reset: reset as any,
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          skipResetIf: skipResetIf as any,
-        })
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        await runGuards(devicesRecord, { stateCheck, reset, skipResetIf } as any)
         await use()
       },
       { auto: true },
@@ -755,13 +865,12 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
     const multiHelpers = {
       makeTest: (overrides: MakeTestOptions = {}) =>
         makeTest({ devices: merged.devices, serials: serialsOption, config, traceDir, traceMode, verbose, screenshots, listeners, reset, skipResetIf, stateCheck, retries, retryOn, ...overrides } as MultiDeviceMakeTestOptions<typeof deviceNames>),
+      // Session scope isn't supported with multi-device; these are no-ops so
+      // shared user code that calls them on a multi-device test object doesn't
+      // crash, but they don't actually wire anything.
       beforeSession: (_fn: (ctx: { device: Device }) => Promise<void>) => {},
       afterSession: (_fn: (ctx: { device: Device }) => Promise<void>) => {},
-      beforeAll,
-      beforeEach,
-      afterAll,
-      afterEach,
-      describe,
+      ...vitestHooks,
     } as const
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -806,107 +915,29 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
 
   const t = base.extend<DeviceFixtures>({
     device: [
-      async ({}, use) => {
-        const poolPortEnv = process.env.MOBLIGHT_POOL_PORT
-
-        if (scope === 'session') {
-          // Session scope: one device per worker, shared across all files the worker runs.
-          // scope: 'worker' below makes Vitest initialize this fixture once per worker and
-          // call teardown after all files complete — afterSession fires reliably here.
-          if (poolPortEnv) {
-            const client = new PoolClient(parseInt(poolPortEnv, 10))
-            const claimed = await client.claim()
-            const device = await Device.connect(claimed.serial, connectOptions(config, claimed.port))
-            if (listeners) attachListeners(device, listeners)
-            await sessionHooks.before?.({ device })
-            try {
-              await use(device)
-            } finally {
-              if (listeners) detachListeners(device, listeners)
-              await sessionHooks.after?.({ device }).catch(() => {})
-              await device.disconnect().catch(() => {})
-              await client.release(claimed.serial).catch(() => {})
-            }
-          } else {
-            const device = await Device.connect(serial, connectOptions(config))
-            if (listeners) attachListeners(device, listeners)
-            await sessionHooks.before?.({ device })
-            try {
-              await use(device)
-            } finally {
-              if (listeners) detachListeners(device, listeners)
-              await sessionHooks.after?.({ device }).catch(() => {})
-              await device.disconnect().catch(() => {})
-            }
-          }
-        } else if (poolPortEnv) {
-          // Pool mode: claim a device from the allocation server, connect to it,
-          // then release it after the test so other workers can use it.
-          const client = new PoolClient(parseInt(poolPortEnv, 10))
-          const claimed = await client.claim()
-          const device = await Device.connect(claimed.serial, connectOptions(config, claimed.port))
-          if (listeners) attachListeners(device, listeners)
-          try {
-            await use(device)
-          } finally {
-            if (listeners) detachListeners(device, listeners)
-            await device.disconnect()
-            await client.release(claimed.serial)
-          }
-        } else {
-          const device = await Device.connect(serial, connectOptions(config))
-          if (listeners) attachListeners(device, listeners)
-          try {
-            await use(device)
-          } finally {
-            if (listeners) detachListeners(device, listeners)
-            await device.disconnect()
-          }
-        }
-      },
+      async ({}, use) =>
+        // Session scope: pass session hooks so they fire once per worker (Vitest
+        // calls teardown only after all files complete on `scope: 'worker'`).
+        // Other scopes get no hooks → withSingleDevice skips them.
+        withSingleDevice(
+          { serial, config, listeners, ...(scope === 'session' && { sessionHooks }) },
+          use
+        ),
       { scope: scope === 'session' ? 'worker' : scope },
     ],
 
     _trace: [
-      async ({ device, task }, use) => {
-        device._testFilepath = task.file?.filepath
-        if (!traceDir || traceMode === 'off') {
-          await use()
-          return
-        }
-
-        const { state, detach } = installTraceListeners(device, { verbose, screenshots })
-
-        await use()
-        detach()
-
-        const testState = task.result?.state
-        if (!shouldSaveTrace(traceMode, testState, retryState.count)) return
-
-        const safeName = task.name
-          .replace(/[^a-z0-9]+/gi, '_')
-          .replace(/^_|_$/g, '')
-          .toLowerCase()
-
-        mkdirSync(traceDir, { recursive: true })
-        await finalizeDeviceTrace(device, state, {
-          testName: task.name,
-          testState,
-          duration: Date.now() - state.t0,
-          retryCount: retryState.count,
-          screenshots,
+      async ({ device, task }, use) =>
+        runTraceFixture({
+          devicesByName: new Map([['', device]]),
+          task: task as TaskInfo,
+          use,
           traceDir,
-          zipName: safeName,
-        })
-        updateTraceIndex(traceDir, {
-          name: task.name,
-          file: task.file?.filepath,
-          status: testState,
-          duration: task.result?.duration,
-          retries: retryState.count,
-          savedAt: Date.now(),
-        })
-      },
+          traceMode,
+          verbose,
+          screenshots,
+          retryState,
+        }),
       { auto: true },
     ],
 
@@ -924,11 +955,7 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
       makeTest({ serial, scope, config, traceDir, traceMode, verbose, screenshots, listeners, reset, skipResetIf, stateCheck, retries, retryOn, beforeSession, afterSession, ...overrides }),
     beforeSession: (fn: (ctx: { device: Device }) => Promise<void>) => { sessionHooks.before = fn },
     afterSession: (fn: (ctx: { device: Device }) => Promise<void>) => { sessionHooks.after = fn },
-    beforeAll,
-    beforeEach,
-    afterAll,
-    afterEach,
-    describe,
+    ...vitestHooks,
   } as const
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

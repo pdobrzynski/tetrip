@@ -57,7 +57,7 @@ Want sample tests too? Use `npx moblight init --examples`.
 ```ts
 device.getById('btn_login')                       // testTag or resource ID
 device.getByText('Welcome')                       // visible label
-device.getByDescription('Submit')                 // contentDescription
+device.getByContentDesc('Submit')                 // contentDescription
 device.getByRole('button', { name: 'Log in' })
 device.getByBounds({ left, top, right, bottom })
 ```

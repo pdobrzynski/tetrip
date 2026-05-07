@@ -20,14 +20,14 @@ test('Log in button is found by visible text', async ({ device }) => {
 
 test('typing fills the email field', async ({ device }) => {
   await device.getById('input_email').type('user@nova.test')
-  await expect(device.getById('input_email')).toHaveValue('user@nova.test')
+  await expect(device.getById('input_email')).toHaveText('user@nova.test')
 }, 15_000)
 
 test('clearText empties the field', async ({ device }) => {
   const email = device.getById('input_email')
   await email.type('user@nova.test')
   await email.clearText()
-  await expect(email).toHaveValue('')
+  await expect(email).toHaveText('')
 }, 20_000)
 
 test('wrong credentials shows an error', async ({ device }) => {

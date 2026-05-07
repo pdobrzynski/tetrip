@@ -9,11 +9,11 @@ async function login(device: any) {
   await device.getById('input_email').type('user@nova.test')
   await device.getById('input_password').type('password123')
   await device.getById('btn_login').tap()
-  await device.getByDescription('Dashboard screen').waitFor({ state: 'visible', timeout: 10_000 })
+  await device.getByContentDesc('Dashboard screen').waitFor({ state: 'visible', timeout: 10_000 })
 }
 
 async function goToGestures(device: any) {
-  await device.getByDescription('Go to Gestures screen').tap()
+  await device.getByContentDesc('Go to Gestures screen').tap()
   await device.getById('screen_gestures').waitFor({ state: 'visible', timeout: 5_000 })
 }
 
@@ -29,7 +29,7 @@ test('longPress activates the hold-me button', async ({ device }) => {
   await expect(device.getById('label_long_press_state')).toHaveText('Long pressed!', { timeout: 3_000 })
 
   await device.goBack()
-  await device.getByDescription('Dashboard screen').waitFor()
+  await device.getByContentDesc('Dashboard screen').waitFor()
 }, 20_000)
 
 test('dragTo drops a box in the drop zone', async ({ device }) => {

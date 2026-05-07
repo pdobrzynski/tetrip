@@ -1,4 +1,4 @@
-import { EventStream, UIEvent } from '../session/EventStream.js'
+import { EventStream } from '../session/EventStream.js'
 import { AccessibilityTree } from './StateDetector.js'
 import { TreeCache } from './TreeCache.js'
 
@@ -21,7 +21,8 @@ export class Waiter {
         if (done) return
         done = true
         clearTimeout(timer)
-        clearInterval(poll)
+        clearInterval(fastPoll)
+        clearInterval(freshPoll)
         this.stream.off('event', onEvent)
         if (err) reject(err)
         else resolve()
@@ -34,7 +35,7 @@ export class Waiter {
         finish(err)
       }, timeout)
 
-      const checkCached = async () => {
+      const check = async () => {
         if (done) return
         const tree = await this.treeCache.get()
         if (predicate(tree)) finish()
@@ -47,15 +48,12 @@ export class Waiter {
         if (predicate(tree)) finish()
       }
 
-      const onEvent = (event: UIEvent) => {
-        if (event.diffs !== undefined && event.diffs.length === 0) return
-        checkCached()
-      }
-
-      const poll = setInterval(checkFresh, 500)
+      const onEvent = () => check()
+      const fastPoll = setInterval(check, 100)
+      const freshPoll = setInterval(checkFresh, 1000)
 
       this.stream.on('event', onEvent)
-      checkFresh()
+      check()
     })
   }
 

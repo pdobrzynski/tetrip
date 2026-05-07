@@ -200,7 +200,7 @@ export class Device {
   }
 
   /** Find by accessibility contentDescription. */
-  getByDescription(contentDesc: string): Locator {
+  getByContentDesc(contentDesc: string): Locator {
     return new Locator({ contentDesc }, this.waiter, this.treeCache, this.grpc, undefined, this.emitAction)
   }
 

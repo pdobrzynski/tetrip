@@ -103,30 +103,6 @@ class LocatorAssert {
   }
 
   /**
-   * Retries until the element's text equals the expected value.
-   *
-   * @example
-   * await expect(emailInput).toHaveValue('user@example.com')
-   */
-  toHaveValue(expected: string | number, opts: AssertOptions = {}): Promise<void> {
-    const stack = callerStack()
-    const str = String(expected)
-    const name = this.negated ? `not.toHaveValue(${JSON.stringify(str)})` : `toHaveValue(${JSON.stringify(str)})`
-    return this.assert(name, stack, () =>
-      this.retryNode(
-        (node) => {
-          if (node === undefined) return false
-          const matches = node.text === str
-          return this.negated ? !matches : matches
-        },
-        opts.timeout ?? DEFAULT_TIMEOUT,
-        name,
-        stack
-      )
-    )
-  }
-
-  /**
    * Retries until the element's text or content_desc contains the substring,
    * matches the RegExp, or satisfies every pattern in an array.
    *

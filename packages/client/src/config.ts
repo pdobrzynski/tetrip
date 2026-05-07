@@ -8,7 +8,11 @@ export interface MoblightConfig {
     /** Absolute or project-relative path to a custom daemon APK.
      *  Defaults to the APK bundled with the moblight CLI package. */
     apkPath?: string
-    /** gRPC port forwarded via ADB. Default: 7777 */
+    /**
+     * Local TCP port baseline for the ADB forward. With multiple devices,
+     * sequential ports starting here are used (port, port+1, port+2, ...).
+     * Default: 7777.
+     */
     port?: number
     /** How long (ms) to wait for the daemon to accept connections. Default: 15000 */
     timeout?: number

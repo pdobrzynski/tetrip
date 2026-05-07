@@ -1,29 +1,52 @@
 import { Command } from 'commander'
 import { execFile } from 'child_process'
 import { promisify } from 'util'
+import { loadConfig } from '../config'
+import { detectDevices } from '../adb'
 
 const execFileAsync = promisify(execFile)
+
+async function loadPool(): Promise<typeof import('@moblight/client/pool')> {
+  return await import('@moblight/client/pool')
+}
 
 export const disconnectCommand = new Command('disconnect')
   .description('Stop the moblight daemon and remove the ADB port forward')
   .option('-s, --serial <serial>', 'Target a specific device by serial')
-  .action(async (opts) => {
-    const serial: string | undefined = opts.serial
-    const serialArgs = serial ? ['-s', serial] : []
+  .action(async (opts: { serial?: string }) => {
+    const config = await loadConfig()
+    const { DEVICE_BASE_PORT } = await loadPool()
+    const localPortBase = config.daemon?.port ?? DEVICE_BASE_PORT
 
-    console.log('Stopping daemon...')
-    try {
-      await execFileAsync('adb', [...serialArgs, 'shell', 'am', 'force-stop', 'com.moblight.daemon'])
-      console.log('Daemon stopped.')
-    } catch {
-      console.warn('Could not stop daemon (may not be running).')
+    let devices: Array<{ serial: string; name?: string }>
+    if (opts.serial) {
+      devices = [{ serial: opts.serial }]
+    } else if (config.devices?.length) {
+      devices = config.devices
+    } else {
+      devices = await detectDevices()
     }
 
-    console.log('Removing port forward...')
-    try {
-      await execFileAsync('adb', [...serialArgs, 'forward', '--remove', 'tcp:7777'])
-      console.log('Port forward removed.')
-    } catch {
-      console.warn('Could not remove port forward (may not exist).')
+    if (devices.length === 0) {
+      console.error('No devices found.')
+      process.exit(1)
     }
+
+    await Promise.all(devices.map((d, i) => disconnectOne(d.serial, localPortBase + i)))
   })
+
+async function disconnectOne(serial: string, localPort: number): Promise<void> {
+  const serialArgs = ['-s', serial]
+  try {
+    await execFileAsync('adb', [...serialArgs, 'shell', 'am', 'force-stop', 'com.moblight.daemon'])
+    console.log(`  ${serial}  daemon stopped`)
+  } catch {
+    console.warn(`  ${serial}  daemon was not running`)
+  }
+  try {
+    await execFileAsync('adb', [...serialArgs, 'forward', '--remove', `tcp:${localPort}`])
+    console.log(`  ${serial}  removed forward tcp:${localPort}`)
+  } catch {
+    console.warn(`  ${serial}  no forward at tcp:${localPort}`)
+  }
+}

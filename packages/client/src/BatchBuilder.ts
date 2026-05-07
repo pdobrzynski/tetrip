@@ -1,12 +1,12 @@
 const DEFAULT_TIMEOUT = parseInt(process.env.MOBLIGHT_ACTION_TIMEOUT ?? '5000', 10)
 
-import { GrpcClient } from './transport/GrpcClient'
-import type { BatchAction } from './generated/device'
-import { WaitCondition_Kind } from './generated/device'
-import { TreeCache } from './state/TreeCache'
-import { Waiter } from './state/Waiter'
-import { Locator, ActionEvent, describeQuery } from './Locator'
-import { callerStack, userError } from './utils/userError'
+import { GrpcClient } from './transport/GrpcClient.js'
+import type { BatchAction } from './generated/device.js'
+import { WaitCondition_Kind } from './generated/device.js'
+import { TreeCache } from './state/TreeCache.js'
+import { Waiter } from './state/Waiter.js'
+import { Locator, ActionEvent, describeQuery } from './Locator.js'
+import { callerStack, userError } from './utils/userError.js'
 
 type PendingAction =
   | { kind: 'tap'; x: number; y: number }

@@ -1,52 +1,25 @@
-import Graph from 'graphology'
-
-export interface StateNode {
-  hash: string
-  visitCount: number
-  firstSeen: number
-}
-
-export interface StateEdge {
-  action: string
-  count: number
-}
-
+/**
+ * Tracks the most recent state hash so navigation events can name the
+ * previous screen. Visit counts and edge tracking were unused — kept the
+ * surface minimal until a public consumer exists for them.
+ */
 export class StateGraph {
-  private graph = new Graph<StateNode, StateEdge>({ type: 'directed', multi: false })
   private _currentHash: string | null = null
+  private readonly seen = new Set<string>()
 
   get currentHash(): string | null {
     return this._currentHash
   }
 
-  /**
-   * Records a state visit and returns `true` when `hash` is seen for the
-   * first time (i.e. the transition is a navigation to a brand-new screen).
-   */
-  record(hash: string, action?: string): boolean {
-    const isNew = !this.graph.hasNode(hash)
-    if (isNew) {
-      this.graph.addNode(hash, { hash, visitCount: 0, firstSeen: Date.now() })
-    }
-    this.graph.updateNodeAttribute(hash, 'visitCount', (v) => (v ?? 0) + 1)
-
-    if (this._currentHash && action) {
-      const edgeKey = `${this._currentHash}->${hash}`
-      if (!this.graph.hasEdge(edgeKey)) {
-        this.graph.addEdgeWithKey(edgeKey, this._currentHash, hash, { action, count: 0 })
-      }
-      this.graph.updateEdgeAttribute(edgeKey, 'count', (c) => (c ?? 0) + 1)
-    }
-
+  /** Records a state visit. Returns true the first time `hash` is seen. */
+  record(hash: string): boolean {
+    const isNew = !this.seen.has(hash)
+    this.seen.add(hash)
     this._currentHash = hash
     return isNew
   }
 
-  export(): object {
-    return this.graph.export()
-  }
-
   get nodeCount(): number {
-    return this.graph.order
+    return this.seen.size
   }
 }

@@ -1,10 +1,10 @@
 import { describe, it, expect, vi } from 'vitest'
-import { Locator, normaliseBounds, describeQuery, findNode } from '../Locator'
-import type { LocatorQuery } from '../Locator'
-import type { AccessibilityNode, AccessibilityTree } from '../state/StateDetector'
-import type { TreeCache } from '../state/TreeCache'
-import type { Waiter } from '../state/Waiter'
-import type { GrpcClient } from '../transport/GrpcClient'
+import { Locator, normaliseBounds, describeQuery, findNode } from '../Locator.js'
+import type { LocatorQuery } from '../Locator.js'
+import type { AccessibilityNode, AccessibilityTree } from '../state/StateDetector.js'
+import type { TreeCache } from '../state/TreeCache.js'
+import type { Waiter } from '../state/Waiter.js'
+import type { GrpcClient } from '../transport/GrpcClient.js'
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 

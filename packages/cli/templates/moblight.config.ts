@@ -12,9 +12,9 @@ export default defineConfig({
   daemon: { timeout: 20_000 },
 
   // Trace recording — drives `moblight serve` / `moblight show-trace`.
-  // mode: 'on' | 'off' | 'on-failure'
+  // mode: 'off' | 'on' | 'on-failure' | 'on-retry'
   trace: {
-    mode: 'retain-on-failure',
+    mode: 'on-failure',
     screenshots: 'on-action',
   },
 

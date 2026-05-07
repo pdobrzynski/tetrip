@@ -4,7 +4,11 @@ import { existsSync, readFileSync, statSync } from 'fs'
 import { join, extname } from 'path'
 import { spawn } from 'child_process'
 import { WebSocketServer, WebSocket } from 'ws'
-import { LiveSession } from '@moblight/client/internal'
+import type { LiveSession } from '@moblight/client/internal'
+
+async function loadInternal(): Promise<typeof import('@moblight/client/internal')> {
+  return await import('@moblight/client/internal')
+}
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -45,6 +49,7 @@ export const serveCommand = new Command('serve')
     }
 
     console.log(`Connecting to device gRPC at localhost:${grpcPort}...`)
+    const { LiveSession } = await loadInternal()
     let session: LiveSession
     try {
       session = await LiveSession.connect(grpcPort)

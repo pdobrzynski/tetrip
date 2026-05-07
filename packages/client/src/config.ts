@@ -1,4 +1,4 @@
-export type TraceMode = 'off' | 'on' | 'retain-on-failure' | 'on-first-retry'
+export type TraceMode = 'off' | 'on' | 'on-failure' | 'on-retry'
 
 export interface MoblightConfig {
   /** Connected devices to target. If omitted, uses the first detected device. */
@@ -47,17 +47,16 @@ export interface MoblightConfig {
   /** Directory for generated reports and screenshots. Default: './results' */
   outputDir?: string
 
-  screenshots?: {
-    /** When to capture screenshots. Default: 'failure' */
-    on?: 'always' | 'never' | 'failure'
-    /** Directory for screenshots (relative to outputDir). Default: 'screenshots' */
-    dir?: string
-  }
-
   trace?: {
     /**
      * When to save a trace. Applies to all `makeTest()` calls that don't
      * set `traceMode` explicitly.
+     *
+     * - `'off'`        — never save a trace
+     * - `'on'`         — save every test's trace
+     * - `'on-failure'` — save only failing tests' traces
+     * - `'on-retry'`   — save the trace of each retry attempt
+     *
      * @default 'on'
      */
     mode?: TraceMode

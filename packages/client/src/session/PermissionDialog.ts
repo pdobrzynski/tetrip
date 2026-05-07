@@ -1,9 +1,9 @@
-import { GrpcClient } from '../transport/GrpcClient'
-import { TreeCache } from '../state/TreeCache'
-import { LocatorQuery } from '../Locator'
-import { AccessibilityNode } from '../state/StateDetector'
-import { NodeDiff, UIEvent } from './EventStream'
-import { callerStack, userError } from '../utils/userError'
+import { GrpcClient } from '../transport/GrpcClient.js'
+import { TreeCache } from '../state/TreeCache.js'
+import { LocatorQuery } from '../Locator.js'
+import { AccessibilityNode } from '../state/StateDetector.js'
+import { NodeDiff, UIEvent } from './EventStream.js'
+import { callerStack, userError } from '../utils/userError.js'
 
 /**
  * Friendly names for Android permission groups.

@@ -1,6 +1,6 @@
 import fs from 'fs/promises'
 import path from 'path'
-import { GrpcClient } from '../transport/GrpcClient'
+import { GrpcClient } from '../transport/GrpcClient.js'
 
 /**
  * Takes a screenshot and saves it to screenshots/failure-{timestamp}.jpg

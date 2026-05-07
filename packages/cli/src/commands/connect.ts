@@ -2,9 +2,12 @@ import { Command } from 'commander'
 import { execFile, spawn } from 'child_process'
 import { promisify } from 'util'
 import * as grpc from '@grpc/grpc-js'
-import { DEVICE_BASE_PORT } from '@moblight/client/pool'
 import { loadConfig } from '../config'
 import { detectDevices } from '../adb'
+
+async function loadPool(): Promise<typeof import('@moblight/client/pool')> {
+  return await import('@moblight/client/pool')
+}
 
 const execFileAsync = promisify(execFile)
 
@@ -18,6 +21,7 @@ export const connectCommand = new Command('connect')
   .action(async (opts: { serial?: string; timeout: string }) => {
     const timeout = parseInt(opts.timeout, 10)
     const config = await loadConfig()
+    const { DEVICE_BASE_PORT } = await loadPool()
 
     let devices: Array<{ serial: string; name?: string }>
 
@@ -65,6 +69,7 @@ export const connectCommand = new Command('connect')
  * The port forward is left in place after the call - `moblight run` reuses it.
  */
 export async function connectDevice(serial: string, localPort: number, timeoutMs: number): Promise<void> {
+  const { DEVICE_BASE_PORT } = await loadPool()
   const serialArgs = ['-s', serial]
 
   await execFileAsync('adb', [...serialArgs, 'forward', `tcp:${localPort}`, `tcp:${DEVICE_BASE_PORT}`])

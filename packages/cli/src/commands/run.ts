@@ -3,7 +3,6 @@ import { execFile } from 'child_process'
 import { promisify } from 'util'
 import * as path from 'path'
 import * as grpc from '@grpc/grpc-js'
-import { AllocationServer, POOL_SERVER_DEFAULT_PORT, DEVICE_BASE_PORT } from '@moblight/client/pool'
 import type { MoblightConfig } from '@moblight/client'
 import { loadConfig } from '../config'
 import { detectDevices } from '../adb'
@@ -11,7 +10,26 @@ import { connectDevice } from './connect'
 
 const execFileAsync = promisify(execFile)
 
-const POOL_PORT = POOL_SERVER_DEFAULT_PORT
+async function loadPool(): Promise<typeof import('@moblight/client/pool')> {
+  return await import('@moblight/client/pool')
+}
+
+const SUPPORTED_VITEST = '^4 || ^5'
+async function loadVitestNode(): Promise<typeof import('vitest/node')> {
+  try {
+    return await import('vitest/node')
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code
+    if (code === 'ERR_MODULE_NOT_FOUND' || code === 'MODULE_NOT_FOUND') {
+      console.error(
+        `[moblight] vitest is not installed in this project.\n` +
+          `Install it as a dev dependency:  npm install --save-dev vitest@${SUPPORTED_VITEST}`
+      )
+      process.exit(1)
+    }
+    throw err
+  }
+}
 
 export const runCommand = new Command('run')
   .description('Discover devices, verify daemons, and run the test suite in parallel')
@@ -31,6 +49,8 @@ export const runCommand = new Command('run')
       }
     ) => {
       const config = await loadConfig()
+      const { AllocationServer, POOL_SERVER_DEFAULT_PORT, DEVICE_BASE_PORT } = await loadPool()
+      const POOL_PORT = POOL_SERVER_DEFAULT_PORT
 
       let devices: Array<{ serial: string; name?: string }>
 
@@ -125,8 +145,8 @@ export const runCommand = new Command('run')
       console.log(`\nStarting moblight — ${workerCount} worker(s)\n`)
 
       try {
-        const { startVitest } = await import('vitest/node')
-        const vitest = await startVitest(
+        const vitestNode = await loadVitestNode()
+        const vitest = await vitestNode.startVitest(
           'test',
           testPatterns,
           {
@@ -173,6 +193,7 @@ function buildOutputFile(config: MoblightConfig): Record<string, string> | undef
 
 async function checkDaemon(serial: string, localPort: number, timeoutMs: number): Promise<boolean> {
   try {
+    const { DEVICE_BASE_PORT } = await loadPool()
     await execFileAsync('adb', ['-s', serial, 'forward', `tcp:${localPort}`, `tcp:${DEVICE_BASE_PORT}`])
     return await probeGrpc(`localhost:${localPort}`, timeoutMs)
   } catch {

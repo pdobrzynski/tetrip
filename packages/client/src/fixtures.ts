@@ -2,12 +2,12 @@ import { test as base, beforeAll, beforeEach, afterAll, afterEach, describe } fr
 import type { TestAPI } from 'vitest'
 import { writeFileSync, mkdirSync } from 'fs'
 import { join } from 'path'
-import { Device, NavigationEvent } from './Device'
-import { UIEvent } from './session/EventStream'
-import { PermissionDialog } from './session/PermissionDialog'
-import { ActionEvent } from './Locator'
-import { MoblightConfig, TraceMode } from './config'
-import { PoolClient } from './pool/PoolClient'
+import { Device, NavigationEvent } from './Device.js'
+import { UIEvent } from './session/EventStream.js'
+import { PermissionDialog } from './session/PermissionDialog.js'
+import { ActionEvent } from './Locator.js'
+import { MoblightConfig, TraceMode } from './config.js'
+import { PoolClient } from './pool/PoolClient.js'
 import AdmZip from 'adm-zip'
 
 /**
@@ -206,8 +206,8 @@ export type MakeTestOptions = {
    *   that worker runs. Use with `beforeSession`/`afterSession` for one-time setup.
    */
   scope?: 'test' | 'file' | 'session'
-  /** Moblight or legacy timeout config passed to Device.connect(). */
-  config?: MoblightConfig | { timeout?: number }
+  /** Moblight config — only `daemon.timeout` and `daemon.port` are read. */
+  config?: MoblightConfig
   /**
    * Directory (relative to cwd) where per-test trace files are written.
    * Defaults to `'traces'`. Pass `false` to disable tracing entirely.
@@ -215,6 +215,12 @@ export type MakeTestOptions = {
   traceDir?: string | false
   /**
    * When to save a trace for a test.
+   *
+   * - `'off'`        — never save a trace
+   * - `'on'`         — save every test's trace
+   * - `'on-failure'` — save only failing tests' traces
+   * - `'on-retry'`   — save the trace of each retry attempt
+   *
    * @default 'on'
    */
   traceMode?: TraceMode
@@ -304,13 +310,28 @@ let _globalDefaults: GlobalTestOptions = {}
  * @example
  * // vitest.setup.ts
  * import { configureTest } from '@moblight/client'
- * configureTest({ retries: 2, traceMode: 'retain-on-failure' })
+ * configureTest({ retries: 2, traceMode: 'on-failure' })
  */
 export function configureTest(opts: GlobalTestOptions): void {
   _globalDefaults = { ..._globalDefaults, ...opts }
 }
 
 // ── Internal helpers shared between single- and multi-device branches ────────
+
+/**
+ * Extract the flat `{ timeout, port }` options that `Device.connect` accepts
+ * from a MoblightConfig. `portOverride` lets pool mode supply the per-device
+ * forwarded port without mutating the shared config.
+ */
+function connectOptions(
+  config: MoblightConfig | undefined,
+  portOverride?: number
+): { timeout?: number; port?: number } {
+  return {
+    ...(config?.daemon?.timeout !== undefined && { timeout: config.daemon.timeout }),
+    ...(portOverride !== undefined ? { port: portOverride } : config?.daemon?.port !== undefined ? { port: config.daemon.port } : {}),
+  }
+}
 
 type TraceState = {
   entries: TraceEntry[]
@@ -389,8 +410,8 @@ function installTraceListeners(device: Device, opts: TraceListenerOpts): { state
 
 function shouldSaveTrace(traceMode: TraceMode, testState: string | undefined, retryCount: number): boolean {
   if (traceMode === 'on') return true
-  if (traceMode === 'retain-on-failure' && testState === 'fail') return true
-  if (traceMode === 'on-first-retry' && retryCount >= 1) return true
+  if (traceMode === 'on-failure' && testState === 'fail') return true
+  if (traceMode === 'on-retry' && retryCount >= 1) return true
   return false
 }
 
@@ -556,7 +577,7 @@ function withRetryProxy<T extends object>(
  *
  * @example
  * // my-flow.test.ts
- * import { test, expect } from '../packages/client/src'
+ * import { test, expect } from '../packages/client/src.js'
  *
  * test('login', async ({ device }) => {
  *   await device.getById('btn_login').tap()
@@ -633,7 +654,7 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
           try {
             for (let i = 0; i < deviceNames.length; i++) {
               const c = claimed[i]!
-              const d = await Device.connect(c.serial, { ...(config as object), port: c.port })
+              const d = await Device.connect(c.serial, connectOptions(config, c.port))
               devicesMap.set(deviceNames[i]!, d)
             }
             if (listeners) for (const d of devicesMap.values()) attachListeners(d, listeners)
@@ -646,7 +667,7 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
         } else {
           try {
             for (const name of deviceNames) {
-              const d = await Device.connect(serialsOption[name], config)
+              const d = await Device.connect(serialsOption[name], connectOptions(config))
               devicesMap.set(name, d)
             }
             if (listeners) for (const d of devicesMap.values()) attachListeners(d, listeners)
@@ -673,7 +694,7 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
         { _devicesMap, task }: { _devicesMap: Map<string, Device>; task: { name: string; file?: { filepath?: string }; result?: { state?: string; duration?: number } } },
         use: () => Promise<void>
       ) => {
-        for (const d of _devicesMap.values()) d.testFilepath = task.file?.filepath
+        for (const d of _devicesMap.values()) d._testFilepath = task.file?.filepath
         if (!traceDir || traceMode === 'off') { await use(); return }
 
         const installations = new Map<string, { state: TraceState; detach: () => void }>()
@@ -795,7 +816,7 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
           if (poolPortEnv) {
             const client = new PoolClient(parseInt(poolPortEnv, 10))
             const claimed = await client.claim()
-            const device = await Device.connect(claimed.serial, { ...(config as object), port: claimed.port })
+            const device = await Device.connect(claimed.serial, connectOptions(config, claimed.port))
             if (listeners) attachListeners(device, listeners)
             await sessionHooks.before?.({ device })
             try {
@@ -807,7 +828,7 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
               await client.release(claimed.serial).catch(() => {})
             }
           } else {
-            const device = await Device.connect(serial, config)
+            const device = await Device.connect(serial, connectOptions(config))
             if (listeners) attachListeners(device, listeners)
             await sessionHooks.before?.({ device })
             try {
@@ -823,7 +844,7 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
           // then release it after the test so other workers can use it.
           const client = new PoolClient(parseInt(poolPortEnv, 10))
           const claimed = await client.claim()
-          const device = await Device.connect(claimed.serial, { ...(config as object), port: claimed.port })
+          const device = await Device.connect(claimed.serial, connectOptions(config, claimed.port))
           if (listeners) attachListeners(device, listeners)
           try {
             await use(device)
@@ -833,7 +854,7 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
             await client.release(claimed.serial)
           }
         } else {
-          const device = await Device.connect(serial, config)
+          const device = await Device.connect(serial, connectOptions(config))
           if (listeners) attachListeners(device, listeners)
           try {
             await use(device)
@@ -848,7 +869,7 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
 
     _trace: [
       async ({ device, task }, use) => {
-        device.testFilepath = task.file?.filepath
+        device._testFilepath = task.file?.filepath
         if (!traceDir || traceMode === 'off') {
           await use()
           return
@@ -928,4 +949,4 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
 
 /** Pre-built test with default settings (per-test device, first available serial). */
 export const test = makeTest()
-export { expect } from './expect'
+export { expect } from './expect.js'

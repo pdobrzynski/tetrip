@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { TreeCache } from '../state/TreeCache'
-import type { GrpcClient } from '../transport/GrpcClient'
-import type { AccessibilityNode, AccessibilityTree } from '../state/StateDetector'
+import { TreeCache } from '../state/TreeCache.js'
+import type { GrpcClient } from '../transport/GrpcClient.js'
+import type { AccessibilityNode, AccessibilityTree } from '../state/StateDetector.js'
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 

@@ -1,5 +1,5 @@
 import * as grpc from '@grpc/grpc-js'
-import { DeviceServiceClient as _GeneratedClient } from '../generated/device'
+import { DeviceServiceClient as _GeneratedClient } from '../generated/device.js'
 import type {
   ActionResult,
   TapRequest,
@@ -16,8 +16,8 @@ import type {
   InteractResult,
   UIEvent,
   AccessibilityTree as GeneratedTree,
-} from '../generated/device'
-import type { AccessibilityTree } from '../state/StateDetector'
+} from '../generated/device.js'
+import type { AccessibilityTree } from '../state/StateDetector.js'
 
 export type {
   ActionResult,
@@ -31,7 +31,7 @@ export type {
   TypeRequest,
   SwipeRequest,
   ScreenshotResult,
-} from '../generated/device'
+} from '../generated/device.js'
 
 type _Client = InstanceType<typeof _GeneratedClient>
 type _CB<T> = (err: grpc.ServiceError | null, res: T) => void

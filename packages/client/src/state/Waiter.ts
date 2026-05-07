@@ -1,6 +1,6 @@
-import { EventStream, UIEvent } from '../session/EventStream'
-import { AccessibilityTree } from './StateDetector'
-import { TreeCache } from './TreeCache'
+import { EventStream, UIEvent } from '../session/EventStream.js'
+import { AccessibilityTree } from './StateDetector.js'
+import { TreeCache } from './TreeCache.js'
 
 export class Waiter {
   constructor(

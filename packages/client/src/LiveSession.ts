@@ -1,7 +1,7 @@
-import { GrpcClient } from './transport/GrpcClient'
-import { EventStream, UIEvent, NodeDiff } from './session/EventStream'
-import { ScreenshotPoller } from './session/ScreenshotPoller'
-import { AccessibilityNode } from './state/StateDetector'
+import { GrpcClient } from './transport/GrpcClient.js'
+import { EventStream, UIEvent, NodeDiff } from './session/EventStream.js'
+import { ScreenshotPoller } from './session/ScreenshotPoller.js'
+import { AccessibilityNode } from './state/StateDetector.js'
 
 type EventCallback = (event: UIEvent) => void
 type ScreenshotCallback = (jpegBuf: Buffer) => void

@@ -32,24 +32,29 @@
   "publishConfig": {
     "access": "public"
   },
+  "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "exports": {
     ".": {
-      "require": "./dist/index.js",
-      "types": "./dist/index.d.ts"
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
     },
     "./fixtures": {
-      "require": "./dist/fixtures.js",
-      "types": "./dist/fixtures.d.ts"
+      "types": "./dist/fixtures.d.ts",
+      "import": "./dist/fixtures.js",
+      "default": "./dist/fixtures.js"
     },
     "./pool": {
-      "require": "./dist/pool/index.js",
-      "types": "./dist/pool/index.d.ts"
+      "types": "./dist/pool/index.d.ts",
+      "import": "./dist/pool/index.js",
+      "default": "./dist/pool/index.js"
     },
     "./internal": {
-      "require": "./dist/internal.js",
-      "types": "./dist/internal.d.ts"
+      "types": "./dist/internal.d.ts",
+      "import": "./dist/internal.js",
+      "default": "./dist/internal.js"
     }
   },
   "files": [
@@ -70,7 +75,6 @@
     "@grpc/grpc-js": "^1.10.0",
     "@grpc/proto-loader": "^0.7.0",
     "adm-zip": "^0.5.17",
-    "graphology": "^0.25.0",
     "jpeg-js": "^0.4.4",
     "long": "^5.2.0",
     "pixelmatch": "^5.3.0",
@@ -78,7 +82,7 @@
     "protobufjs": "^7.3.0"
   },
   "peerDependencies": {
-    "vitest": "*"
+    "vitest": "^4 || ^5"
   },
   "devDependencies": {
     "@types/adm-zip": "^0.5.8",

@@ -1,7 +1,7 @@
-import type { AccessibilityNode } from './StateDetector'
-import { deriveRole } from './roles'
+import type { AccessibilityNode } from './StateDetector.js'
+import { deriveRole } from './roles.js'
 
-export { deriveRole } from './roles'
+export { deriveRole } from './roles.js'
 
 export type NodeMeta = {
   role: string | undefined

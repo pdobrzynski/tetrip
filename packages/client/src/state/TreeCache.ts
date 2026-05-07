@@ -1,7 +1,7 @@
-import { GrpcClient } from '../transport/GrpcClient'
-import { AccessibilityNode, AccessibilityTree } from './StateDetector'
-import { LocatorQuery, BoundsQuery, normaliseBounds } from '../Locator'
-import { NodeDiff } from '../session/EventStream'
+import { GrpcClient } from '../transport/GrpcClient.js'
+import { AccessibilityNode, AccessibilityTree } from './StateDetector.js'
+import { LocatorQuery, BoundsQuery, normaliseBounds } from '../Locator.js'
+import { NodeDiff } from '../session/EventStream.js'
 
 interface NodeIndex {
   byText: Map<string, AccessibilityNode[]>

@@ -34,7 +34,7 @@ fi
 protoc \
   "--plugin=protoc-gen-ts_proto=$PLUGIN_ARG" \
   "--ts_proto_out=$OUT_ARG" \
-  "--ts_proto_opt=outputServices=grpc-js,env=node,esModuleInterop=true,snakeToCamel=false,longs=String,enums=String" \
+  "--ts_proto_opt=outputServices=grpc-js,env=node,esModuleInterop=true,snakeToCamel=false,longs=String,enums=String,importSuffix=.js" \
   "-I$I_ARG" \
   "$PROTO_ARG"
 

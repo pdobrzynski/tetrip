@@ -1,9 +1,9 @@
 import { EventEmitter } from 'events'
 import * as grpc from '@grpc/grpc-js'
-import { GrpcClient } from '../transport/GrpcClient'
-import { AccessibilityNode } from '../state/StateDetector'
-import { NodeDiff_Kind, UIEvent_Type } from '../generated/device'
-import type { UIEvent as GeneratedUIEvent } from '../generated/device'
+import { GrpcClient } from '../transport/GrpcClient.js'
+import { AccessibilityNode } from '../state/StateDetector.js'
+import { NodeDiff_Kind, UIEvent_Type } from '../generated/device.js'
+import type { UIEvent as GeneratedUIEvent } from '../generated/device.js'
 
 export type NodeDiffKind = 'ADDED' | 'REMOVED' | 'CHANGED'
 

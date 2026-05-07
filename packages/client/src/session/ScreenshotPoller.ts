@@ -1,4 +1,4 @@
-import { GrpcClient } from '../transport/GrpcClient'
+import { GrpcClient } from '../transport/GrpcClient.js'
 import { EventEmitter } from 'events'
 
 export class ScreenshotPoller extends EventEmitter {

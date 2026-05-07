@@ -5,11 +5,11 @@
 // returned to you by Device — never instantiated directly — so they appear
 // here as TYPES only.
 
-export { defineConfig } from './config'
-export type { MoblightConfig } from './config'
+export { defineConfig } from './config.js'
+export type { MoblightConfig } from './config.js'
 
-export { Device } from './Device'
-export type { Role, KeyCode, DeviceEventType } from './Device'
+export { Device } from './Device.js'
+export type { Role, KeyCode, DeviceEventType } from './Device.js'
 
 export type {
   Locator,
@@ -19,14 +19,14 @@ export type {
   WaitForOptions,
   ActionOptions,
   ActionEvent,
-} from './Locator'
+} from './Locator.js'
 
-export type { BatchBuilder, BatchResult } from './BatchBuilder'
+export type { BatchBuilder, BatchResult } from './BatchBuilder.js'
 
-export type { PermissionDialog, AndroidPermission } from './session/PermissionDialog'
-export type { AnrDialog, AnrType } from './session/AnrDialog'
+export type { PermissionDialog, AndroidPermission } from './session/PermissionDialog.js'
+export type { AnrDialog, AnrType } from './session/AnrDialog.js'
 
-export type { UIEvent } from './session/EventStream'
-export type { AccessibilityTree, AccessibilityNode } from './state/StateDetector'
+export type { UIEvent } from './session/EventStream.js'
+export type { AccessibilityTree, AccessibilityNode } from './state/StateDetector.js'
 
-export type { AssertOptions, VisualMatchOptions } from './expect'
+export type { AssertOptions, VisualMatchOptions } from './expect.js'

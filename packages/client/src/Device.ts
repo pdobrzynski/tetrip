@@ -1,18 +1,18 @@
 const DEFAULT_TIMEOUT = parseInt(process.env.MOBLIGHT_ACTION_TIMEOUT ?? '5000', 10)
 
 import { EventEmitter } from 'events'
-import { AdbTunnel } from './transport/AdbTunnel'
-import { GrpcClient } from './transport/GrpcClient'
-import { EventStream, UIEvent } from './session/EventStream'
-import { PermissionDialog, AndroidPermission, detectPermissionDialog, isPermissionDialogPresent } from './session/PermissionDialog'
-import { AnrDialog, detectAnrDialog, isAnrDialogPresent } from './session/AnrDialog'
-import { StateGraph } from './state/StateGraph'
-import { StateDetector, AccessibilityTree, AccessibilityNode } from './state/StateDetector'
-import { TreeCache } from './state/TreeCache'
-import { Waiter } from './state/Waiter'
-import { Locator, LocatorQuery, BoundsQuery, ActionEvent, callerStack } from './Locator'
-import { userError } from './utils/userError'
-import { BatchBuilder } from './BatchBuilder'
+import { AdbTunnel } from './transport/AdbTunnel.js'
+import { GrpcClient } from './transport/GrpcClient.js'
+import { EventStream, UIEvent } from './session/EventStream.js'
+import { PermissionDialog, AndroidPermission, detectPermissionDialog, isPermissionDialogPresent } from './session/PermissionDialog.js'
+import { AnrDialog, detectAnrDialog, isAnrDialogPresent } from './session/AnrDialog.js'
+import { StateGraph } from './state/StateGraph.js'
+import { StateDetector, AccessibilityTree, AccessibilityNode } from './state/StateDetector.js'
+import { TreeCache } from './state/TreeCache.js'
+import { Waiter } from './state/Waiter.js'
+import { Locator, LocatorQuery, BoundsQuery, ActionEvent, callerStack } from './Locator.js'
+import { userError } from './utils/userError.js'
+import { BatchBuilder } from './BatchBuilder.js'
 
 export type NavigationEvent = { from: string; to: string; fromLabel: string; toLabel: string }
 
@@ -78,12 +78,15 @@ export class Device {
   private _currentLabel: string | null = null
   private _permissionDialogOpen = false
   private _anrDialogOpen = false
-  readonly graph = new StateGraph()
-  testFilepath?: string
+  private readonly graph = new StateGraph()
+
+  /** @internal — set by the trace fixture so `expect(device).toHaveView()` can derive a snapshot dir. */
+  _testFilepath?: string
 
   private readonly emitAction = (e: ActionEvent) => this.publicEmitter.emit('action', e)
 
-  recordAction(e: ActionEvent): void {
+  /** @internal — used by `expect(...)` to emit synthesized assertion events into the trace. */
+  _recordAction(e: ActionEvent): void {
     this.emitAction(e)
   }
 
@@ -95,11 +98,12 @@ export class Device {
     this.treeCache = new TreeCache(grpc)
     this.waiter = new Waiter(events, this.treeCache)
     events.on('event', async (event: UIEvent) => {
-      if (event.diffs?.length > 0) {
-        this.treeCache.applyDiffs(event.diffs)
-      } else {
-        this.treeCache.invalidate()
-      }
+      // Empty-diff events (FRAME_STABLE, no-op FOCUS_CHANGED) carry no tree
+      // change — the cached snapshot is still valid. Invalidating here would
+      // force the next read to issue a full getTree() RPC, defeating the
+      // local-cache design. applyDiffs() self-invalidates when no snapshot
+      // exists yet, so the unpopulated case is handled too.
+      if (event.diffs?.length > 0) this.treeCache.applyDiffs(event.diffs)
       this.publicEmitter.emit(event.type, event)
       this.publicEmitter.emit('*', event)
       const permDialog = detectPermissionDialog(event, this.grpc, this.treeCache)
@@ -140,20 +144,27 @@ export class Device {
     })
   }
 
+  /**
+   * Open a session against a daemon already running on the device. Both
+   * options are optional:
+   *
+   * @param serial   ADB serial. Omit to use the first detected device.
+   * @param timeout  How long to wait for the daemon's gRPC server to accept
+   *                 connections, in ms. Default 15000.
+   * @param port     Local TCP port the gRPC client connects to. Must match
+   *                 the ADB forward set up by `moblight connect`. Default 7777.
+   */
   static async connect(
     serial?: string,
-    { timeout, daemon, port }: { timeout?: number; daemon?: { timeout?: number; port?: number }; port?: number } = {}
+    { timeout = 15_000, port = 7777 }: { timeout?: number; port?: number } = {}
   ): Promise<Device> {
-    const connectTimeout = daemon?.timeout ?? timeout ?? 15_000
-    const grpcPort = port ?? daemon?.port ?? 7777
-
-    const tunnel = await AdbTunnel.open(serial, grpcPort)
-    const grpc = new GrpcClient(`localhost:${grpcPort}`)
+    const tunnel = await AdbTunnel.open(serial, port)
+    const grpc = new GrpcClient(`localhost:${port}`)
     try {
-      await grpc.waitReady(connectTimeout)
+      await grpc.waitReady(timeout)
     } catch {
       throw new Error(
-        `Could not connect to the moblight daemon on localhost:${grpcPort} within ${connectTimeout}ms.\n` +
+        `Could not connect to the moblight daemon on localhost:${port} within ${timeout}ms.\n` +
           `Make sure you ran: moblight connect`
       )
     }

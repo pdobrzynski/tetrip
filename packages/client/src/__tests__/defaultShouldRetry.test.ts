@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { defaultShouldRetry } from '../fixtures'
+import { defaultShouldRetry } from '../fixtures.js'
 
 // ── non-Error values → never retry ───────────────────────────────────────────
 

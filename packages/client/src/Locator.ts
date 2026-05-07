@@ -1,10 +1,10 @@
 const DEFAULT_TIMEOUT = parseInt(process.env.MOBLIGHT_ACTION_TIMEOUT ?? '5000', 10)
 
-import { Waiter } from './state/Waiter'
-import { TreeCache } from './state/TreeCache'
-import { GrpcClient, QueryLocator } from './transport/GrpcClient'
-import { AccessibilityNode } from './state/StateDetector'
-import { callerStack, userError as actionError } from './utils/userError'
+import { Waiter } from './state/Waiter.js'
+import { TreeCache } from './state/TreeCache.js'
+import { GrpcClient, QueryLocator } from './transport/GrpcClient.js'
+import { AccessibilityNode } from './state/StateDetector.js'
+import { callerStack, userError as actionError } from './utils/userError.js'
 
 export type ActionEvent =
   | { action: 'tap'; target: string; scrollIntoView?: boolean; durationMs?: number }
@@ -99,7 +99,8 @@ export class Locator {
     private readonly onAction?: (e: ActionEvent) => void
   ) {}
 
-  recordAction(e: ActionEvent): void {
+  /** @internal — used by `expect(...)` to emit synthesized assertion events into the trace. */
+  _recordAction(e: ActionEvent): void {
     this.onAction?.(e)
   }
 
@@ -524,7 +525,8 @@ export class Locator {
     }
   }
 
-  waitForNode(
+  /** @internal — used by `expect(...)` retry helpers to wait for a per-node predicate. */
+  _waitForNode(
     predicate: (node: AccessibilityNode | undefined) => boolean,
     timeout: number,
     label: string,
@@ -610,7 +612,7 @@ export class Locator {
   }
 }
 
-export { callerStack } from './utils/userError'
+export { callerStack } from './utils/userError.js'
 
 function deviceDuration(res: { started_at?: number; finished_at?: number }): number | undefined {
   const s = res.started_at

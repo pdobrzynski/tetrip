@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import net from 'net'
-import { AllocationServer } from '../pool/AllocationServer'
+import { AllocationServer } from '../pool/AllocationServer.js'
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 

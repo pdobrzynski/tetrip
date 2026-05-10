@@ -13,8 +13,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 class DeviceServiceImpl(
@@ -485,39 +483,14 @@ class DeviceServiceImpl(
                 eventSignal.tryEmit(Unit)
                 cache.invalidateAndDiff()
             },
+            onPoll = {
+                val diffs = cache.pollAndDiff()
+                if (diffs.isNotEmpty()) eventSignal.tryEmit(Unit)
+                diffs
+            },
             emit = { event -> trySend(event) },
         )
 
-        // Watchdog: catches tree changes that the event stream missed. Always walks —
-        // gating on "event fired since last walk" couples the safety net to the very
-        // signal it's meant to backstop, so missed events stay missed.
-        val watchdog = launch {
-            while (isActive) {
-                delay(200)
-                val diffs = cache.invalidateAndDiff()
-                if (diffs.isNotEmpty()) {
-                    eventSignal.tryEmit(Unit)   // wake any in-flight executeWait
-                    val type = diffs.map { it.kind }.toSet().let { kinds ->
-                        when {
-                            com.moblight.daemon.proto.NodeDiff.Kind.REMOVED in kinds -> UIEvent.Type.NODE_DISAPPEARED
-                            com.moblight.daemon.proto.NodeDiff.Kind.ADDED   in kinds -> UIEvent.Type.NODE_APPEARED
-                            else -> UIEvent.Type.NODE_APPEARED
-                        }
-                    }
-                    trySend(
-                        UIEvent.newBuilder()
-                            .setType(type)
-                            .setTimestamp(System.currentTimeMillis())
-                            .addAllDiffs(diffs)
-                            .build()
-                    )
-                }
-            }
-        }
-
-        awaitClose {
-            watchdog.cancel()
-            streamHandle.close()
-        }
+        awaitClose { streamHandle.close() }
     }
 }

@@ -66,6 +66,34 @@ class TreeCache(private val bridge: UiAutomationBridge) {
         }
     }
 
+    /**
+     * Walks the live tree without flagging the cache dirty up-front, computes
+     * a diff against the previous snapshot, and only commits the new snapshot
+     * when there is something to commit. Returns an empty list when the tree
+     * is unchanged or when no prior snapshot exists.
+     *
+     * Used by the AccessibilityStream watchdog: a real AccessibilityEvent may
+     * arrive concurrently and call invalidateAndDiff(); the softer semantics
+     * here avoid stomping on a fresh event-driven snapshot when our walk
+     * happens to read the same tree state.
+     */
+    @Synchronized fun pollAndDiff(): List<NodeDiff> {
+        val prev = cached ?: return emptyList()
+        return try {
+            val next = bridge.getTree()
+            val diffs = computeDiff(prev, next)
+            if (diffs.isNotEmpty()) {
+                cached = next
+                cachedAt = System.currentTimeMillis()
+                dirty = false
+            }
+            diffs
+        } catch (e: Exception) {
+            Log.w("moblight", "tree walk failed during pollAndDiff", e)
+            emptyList()
+        }
+    }
+
     // ── Diff helpers ──────────────────────────────────────────────────────────
 
     /** Identity key pre-computed by UiAutomationBridge — just read it off. */

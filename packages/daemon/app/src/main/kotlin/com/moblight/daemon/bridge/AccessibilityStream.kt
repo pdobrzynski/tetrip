@@ -24,6 +24,14 @@ object AccessibilityStream {
     // Maximum time to wait for idle before flushing anyway (caps animation storms).
     private const val MAX_COALESCE_MS = 20L
 
+    // Watchdog cadence: catches tree changes that don't fire an AccessibilityEvent
+    // (e.g. Compose contentDescription driven by Modifier.semantics).
+    private const val POLL_INTERVAL_MS = 200L
+
+    // Skip a poll iteration if a real event fired within this window — keeps
+    // the watchdog from racing the event-driven debouncer for the same change.
+    private const val POLL_QUIESCE_MS = 200L
+
     // Resource-id patterns that identify a "screen" node (same heuristic as the TS client).
     private val SCREEN_ID = Regex("screen|fragment|page|activity|route", RegexOption.IGNORE_CASE)
 
@@ -46,6 +54,7 @@ object AccessibilityStream {
     fun attach(
         uiAuto: UiAutomation,
         onInvalidate: () -> List<NodeDiff>,
+        onPoll: () -> List<NodeDiff>,
         emit: (UIEvent) -> Unit,
     ): Closeable {
         if (!attached.compareAndSet(false, true)) throw AlreadyAttachedException()
@@ -103,6 +112,19 @@ object AccessibilityStream {
                     val diffs = onInvalidate()
                     dispatchEvent(diffs, emit)
                 }
+            }
+        }
+
+        // Watchdog: catches tree changes that no AccessibilityEvent fires for
+        // (notably Compose contentDescription driven by Modifier.semantics).
+        // Skips when an event fired recently so it doesn't double-emit with
+        // the debounced event-driven path.
+        scope.launch {
+            while (true) {
+                delay(POLL_INTERVAL_MS)
+                if (System.currentTimeMillis() - lastEventTime < POLL_QUIESCE_MS) continue
+                val diffs = onPoll()
+                if (diffs.isNotEmpty()) dispatchEvent(diffs, emit)
             }
         }
 

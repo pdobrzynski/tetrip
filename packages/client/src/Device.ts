@@ -342,15 +342,33 @@ export class Device {
   }
 
   /**
-   * Waits until a named screen becomes visible.
+   * Resolves on the next `'navigation'` event whose `toLabel` matches `to`.
+   * Returns immediately if `to` is already the current screen label, so a
+   * waitForNavigation issued after the transition has already fired still
+   * settles.
+   *
+   * The label compared against `to` is the daemon's stripped destination
+   * resource_id on `NAVIGATION` events, falling back to `StateDetector.label`
+   * for events without a destination — both sources are populated for
+   * Compose `Modifier.testTag` and native `android:id` screens alike.
    *
    * @example
-   * await device.waitForNavigation({ to: 'dashboard' })
+   * await device.waitForNavigation({ to: 'screen_dashboard' })
    */
-  async waitForNavigation({ to, timeout = DEFAULT_TIMEOUT }: { to: string; timeout?: number }): Promise<void> {
-    return new Locator({ resourceId: `${to}` }, this.waiter, this.treeCache, this.grpc).waitFor({
-      state: 'visible',
-      timeout,
+  waitForNavigation({ to, timeout = DEFAULT_TIMEOUT }: { to: string; timeout?: number }): Promise<void> {
+    if (this._currentLabel === to) return Promise.resolve()
+    return new Promise<void>((resolve, reject) => {
+      const onNav = (event: NavigationEvent) => {
+        if (event.toLabel !== to) return
+        clearTimeout(timer)
+        this.publicEmitter.off('navigation', onNav)
+        resolve()
+      }
+      const timer = setTimeout(() => {
+        this.publicEmitter.off('navigation', onNav)
+        reject(new Error(`Timed out after ${timeout}ms waiting for navigation to "${to}"`))
+      }, timeout)
+      this.publicEmitter.on('navigation', onNav)
     })
   }
 

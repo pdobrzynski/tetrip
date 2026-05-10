@@ -21,8 +21,6 @@ export class Waiter {
         if (done) return
         done = true
         clearTimeout(timer)
-        clearInterval(fastPoll)
-        clearInterval(freshPoll)
         this.stream.off('event', onEvent)
         if (err) reject(err)
         else resolve()
@@ -35,25 +33,14 @@ export class Waiter {
         finish(err)
       }, timeout)
 
-      const check = async () => {
+      const onEvent = async () => {
         if (done) return
         const tree = await this.treeCache.get()
         if (predicate(tree)) finish()
       }
-
-      const checkFresh = async () => {
-        if (done) return
-        this.treeCache.invalidate()
-        const tree = await this.treeCache.get()
-        if (predicate(tree)) finish()
-      }
-
-      const onEvent = () => check()
-      const fastPoll = setInterval(check, 100)
-      const freshPoll = setInterval(checkFresh, 1000)
 
       this.stream.on('event', onEvent)
-      check()
+      onEvent()
     })
   }
 

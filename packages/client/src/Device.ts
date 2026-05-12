@@ -293,13 +293,8 @@ export class Device {
     if (restart) {
       await this.tunnel.shell('am', 'force-stop', packageId)
     }
-    const out = await this.tunnel.shell(
-      'am', 'start',
-      '-a', 'android.intent.action.MAIN',
-      '-c', 'android.intent.category.LAUNCHER',
-      '-p', packageId,
-    )
-    if (out.includes('Error')) throw userError(`launchApp(${packageId}) failed: ${out.trim()}`, stack)
+    const out = await this.tunnel.shell('monkey', '-p', packageId, '-c', 'android.intent.category.LAUNCHER', '1')
+    if (!out.includes('Events injected: 1')) throw userError(`launchApp(${packageId}) failed: ${out.trim()}`, stack)
     this.treeCache.invalidate()
     await this.waiter.waitUntil((tree) => tree.nodes.length > 0, timeout, `launchApp(${packageId})`, stack)
   }

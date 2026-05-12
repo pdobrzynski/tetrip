@@ -29,7 +29,7 @@ const test = makeTest({
       console.log('anr')
       dialog.close()
     })
-    await device.resetApp('com.nova.testapp')
+    await device.launchApp('com.nova.testapp')
   },
   afterSession: async () => {
     console.log('after session')

@@ -22,6 +22,6 @@ export default defineConfig({
   timeout: 30_000,
 
   // Where Vitest writes its reporter output.
-  reporter: 'html',
+  reporter: 'json',
   outputDir: 'results',
 })

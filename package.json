@@ -2,7 +2,7 @@
   "name": "moblight",
   "private": true,
   "scripts": {
-    "build": "pnpm --filter @moblight/client build && pnpm --filter @moblight/viewer build && pnpm --filter moblight build",
+    "build": "pnpm --filter @moblight/client build && pnpm --filter @moblight/viewer build && pnpm --filter moblight build && pnpm --filter create-moblight build",
     "format": "prettier --write \"packages/**/*.{ts,tsx,json}\" \"examples/**/*.ts\" \"*.json\"",
     "format:check": "prettier --check \"packages/**/*.{ts,tsx,json}\" \"examples/**/*.ts\" \"*.json\"",
     "lint": "eslint packages/client/src packages/cli/src",
@@ -19,8 +19,8 @@
     "mob:serve": "node packages/cli/dist/index.js serve",
     "build:viewer": "pnpm --filter @moblight/viewer build",
     "dev:viewer": "pnpm --filter @moblight/viewer dev",
-    "publish:packages": "pnpm --filter @moblight/client --filter moblight publish --access public --no-git-checks",
-    "publish:dry-run": "pnpm --filter @moblight/client --filter moblight publish --access public --no-git-checks --dry-run"
+    "publish:packages": "pnpm --filter @moblight/client --filter moblight --filter create-moblight publish --access public --no-git-checks",
+    "publish:dry-run": "pnpm --filter @moblight/client --filter moblight --filter create-moblight publish --access public --no-git-checks --dry-run"
   },
   "engines": {
     "node": ">=20",

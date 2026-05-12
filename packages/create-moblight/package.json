@@ -1,0 +1,50 @@
+{
+  "name": "create-moblight",
+  "version": "0.1.0",
+  "private": false,
+  "description": "Scaffold a new moblight project — Android UI test automation with Vitest.",
+  "license": "MIT",
+  "author": "Patryk Dobrzyński <riadteddy@gmail.com>",
+  "homepage": "https://github.com/pdobrzynski/moblight#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pdobrzynski/moblight.git",
+    "directory": "packages/create-moblight"
+  },
+  "bugs": {
+    "url": "https://github.com/pdobrzynski/moblight/issues"
+  },
+  "keywords": [
+    "moblight",
+    "android",
+    "ui-testing",
+    "test-automation",
+    "vitest",
+    "create",
+    "scaffold"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "bin": {
+    "create-moblight": "dist/index.js"
+  },
+  "files": [
+    "dist/",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "dev": "ts-node src/index.ts",
+    "prepublishOnly": "pnpm -w build"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.39",
+    "ts-node": "^10.9.0",
+    "typescript": "^5.4.0"
+  }
+}

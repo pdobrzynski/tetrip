@@ -2,12 +2,15 @@ import { test as base, beforeAll, beforeEach, afterAll, afterEach, describe } fr
 import type { TestAPI } from 'vitest'
 import { writeFileSync, mkdirSync } from 'fs'
 import { join } from 'path'
+import { performance } from 'perf_hooks'
 import { Device, NavigationEvent } from './Device.js'
 import { UIEvent } from './session/EventStream.js'
 import { PermissionDialog } from './session/PermissionDialog.js'
 import { ActionEvent } from './Locator.js'
 import { MoblightConfig, TraceMode } from './config.js'
 import { PoolClient } from './pool/PoolClient.js'
+import { Diagnostics } from './diag/Diagnostics.js'
+import type { DiagnosticEvent } from './generated/device.js'
 import AdmZip from 'adm-zip'
 
 /**
@@ -337,8 +340,16 @@ type TraceState = {
   entries: TraceEntry[]
   pendingShots: PendingShot[]
   t0: number
+  /** Client mono ns at trace start — lets the viewer convert any event's mono_ns to ms-since-t0. */
+  t0MonoNs: number
   seq: number
   actionStep: number
+  /** Diagnostic events captured during this trace; written as JSONL into the zip. */
+  diagnostics: DiagnosticEvent[]
+  /** Daemon→client mono offset captured from the diagnostics stream, if any. */
+  daemonMonoOffsetAtStart: number | null
+  /** Unsubscribe from the diagnostics bus (no-op when MOBLIGHT_DIAG is off). */
+  detachDiagnostics: () => void
 }
 
 type TraceListenerOpts = {
@@ -348,7 +359,23 @@ type TraceListenerOpts = {
 
 /** Attach the four trace listeners to a device and return the captured state plus a detach fn. */
 function installTraceListeners(device: Device, opts: TraceListenerOpts): { state: TraceState; detach: () => void } {
-  const state: TraceState = { entries: [], pendingShots: [], t0: Date.now(), seq: 0, actionStep: 0 }
+  const state: TraceState = {
+    entries: [],
+    pendingShots: [],
+    t0: Date.now(),
+    t0MonoNs: Math.round(performance.now() * 1e6),
+    seq: 0,
+    actionStep: 0,
+    diagnostics: [],
+    daemonMonoOffsetAtStart: Diagnostics.daemonMonoOffsetNs,
+    detachDiagnostics: () => {},
+  }
+
+  if (Diagnostics.enabled) {
+    state.detachDiagnostics = Diagnostics.on((event) => {
+      state.diagnostics.push(event)
+    })
+  }
 
   const uiListener = opts.verbose
     ? (event: UIEvent) => {
@@ -404,6 +431,7 @@ function installTraceListeners(device: Device, opts: TraceListenerOpts): { state
       device.off('permission', permissionListener)
       device.off('action', actionListener)
       device.off('navigation', navigationListener)
+      state.detachDiagnostics()
     },
   }
 }
@@ -453,6 +481,34 @@ async function finalizeDeviceTrace(
   const zip = new AdmZip()
   zip.addFile('trace.json', Buffer.from(JSON.stringify(state.entries, null, 2)))
   for (const [file, buf] of screenshotBuffers) zip.addFile(file, buf)
+
+  // Diagnostics JSONL: header line with clock-sync metadata, then one event per
+  // line. Daemon events keep their original mono_ns; the viewer applies
+  // daemonMonoOffsetNs before drawing them on the shared timeline. Only
+  // written when diagnostics were enabled for this test.
+  if (Diagnostics.enabled && state.diagnostics.length > 0) {
+    const header = JSON.stringify({
+      meta: true,
+      // Offset captured when the trace started (may be null if the daemon
+      // stream hadn't anchored yet) — written as a stable record of what
+      // was known at t0, in case the offset is updated later.
+      daemonMonoOffsetAtStartNs: state.daemonMonoOffsetAtStart,
+      // Current offset at finalize time — what the viewer should actually
+      // use to align timelines.
+      daemonMonoOffsetNs: Diagnostics.daemonMonoOffsetNs,
+      // Wall-clock anchor so the viewer can map mono_ns back to absolute
+      // time if it needs to correlate with screenshots (which are wall-stamped).
+      traceStartedAtWallMs: state.t0,
+      // Client-mono anchor — the viewer maps any event's mono_ns to
+      // ms-since-t0 with:
+      //   client_event_ms = (event.mono_ns - traceStartedAtClientMonoNs) / 1e6
+      //   daemon_event_ms = (event.mono_ns + daemonMonoOffsetNs - traceStartedAtClientMonoNs) / 1e6
+      traceStartedAtClientMonoNs: state.t0MonoNs,
+    })
+    const body = state.diagnostics.map((e) => JSON.stringify(e)).join('\n')
+    zip.addFile('diagnostics.jsonl', Buffer.from(header + '\n' + body + '\n'))
+  }
+
   zip.writeZip(join(opts.traceDir, `${opts.zipName}.zip`))
 }
 

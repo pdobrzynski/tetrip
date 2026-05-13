@@ -13,6 +13,8 @@ import { Waiter } from './state/Waiter.js'
 import { Locator, LocatorQuery, BoundsQuery, ActionEvent, callerStack } from './Locator.js'
 import { userError } from './utils/userError.js'
 import { BatchBuilder } from './BatchBuilder.js'
+import { Diagnostics } from './diag/Diagnostics.js'
+import { DiagnosticsStreamConsumer } from './diag/DiagnosticsStream.js'
 
 export type NavigationEvent = { from: string; to: string; fromLabel: string; toLabel: string }
 
@@ -82,6 +84,9 @@ export class Device {
 
   /** @internal — set by the trace fixture so `expect(device).toHaveView()` can derive a snapshot dir. */
   _testFilepath?: string
+
+  /** @internal — diagnostics stream consumer; null when MOBLIGHT_DIAG is off. */
+  private diagnosticsStream: DiagnosticsStreamConsumer | null = null
 
   private readonly emitAction = (e: ActionEvent) => this.publicEmitter.emit('action', e)
 
@@ -171,6 +176,12 @@ export class Device {
     const events = new EventStream(grpc)
     const device = new Device(grpc, events, tunnel)
     events.start()
+
+    if (Diagnostics.enabled) {
+      device.diagnosticsStream = new DiagnosticsStreamConsumer(grpc)
+      device.diagnosticsStream.start()
+    }
+
     return device
   }
 
@@ -439,6 +450,7 @@ export class Device {
   }
 
   async disconnect(): Promise<void> {
+    this.diagnosticsStream?.stop()
     this.events.stop()
     this.grpc.close()
     await this.tunnel.close()

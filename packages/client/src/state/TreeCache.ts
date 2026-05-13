@@ -67,8 +67,18 @@ export class TreeCache {
   private dirty = true
   private pending: Promise<AccessibilityTree> | null = null
   private invalidatedDuringFetch = false
+  private _version = 0
 
   constructor(private readonly grpc: GrpcClient) {}
+
+  /**
+   * Monotonic counter that increments every time the snapshot is replaced
+   * (full re-fetch or diff apply). Used by Diagnostics so each
+   * `LocatorResolved` event records which tree state the query ran against.
+   */
+  get version(): number {
+    return this._version
+  }
 
   /** Mark the cache stale — next get() will re-fetch via RPC. */
   invalidate(): void {
@@ -199,6 +209,7 @@ export class TreeCache {
     this.snapshot = tree
     this.index = buildIndex(tree.nodes)
     this.dirty = false
+    this._version++
   }
 }
 

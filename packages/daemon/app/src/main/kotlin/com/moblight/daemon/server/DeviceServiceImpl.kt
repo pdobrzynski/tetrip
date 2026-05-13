@@ -6,6 +6,8 @@ import com.moblight.daemon.bridge.GestureExecutor
 import com.moblight.daemon.bridge.TreeCache
 import com.moblight.daemon.bridge.UiAutomationBridge
 import com.moblight.daemon.capture.ScreenCapture
+import com.moblight.daemon.diag.Diagnostics
+import com.moblight.daemon.diag.DiagnosticsStream
 import com.moblight.daemon.proto.*
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
@@ -26,52 +28,61 @@ class DeviceServiceImpl(
     // Signals executeWait to re-check immediately instead of sleeping through its poll interval.
     private val eventSignal  = MutableSharedFlow<Unit>(extraBufferCapacity = 64)
 
-    private inline fun timed(block: () -> ActionResult.Builder): ActionResult {
+    private inline fun timed(kind: String, target: String = "", block: () -> ActionResult.Builder): ActionResult {
+        val actionId = if (Diagnostics.enabled) Diagnostics.nextActionId() else ""
+        val t0Ns     = if (Diagnostics.enabled) Diagnostics.monoNs() else 0L
+        if (Diagnostics.enabled) Diagnostics.emitActionStarted(actionId, kind, target)
+
         val t0 = System.currentTimeMillis()
-        return block().setStartedAt(t0).setFinishedAt(System.currentTimeMillis()).build()
+        val result = block().setStartedAt(t0).setFinishedAt(System.currentTimeMillis()).build()
+
+        if (Diagnostics.enabled) {
+            Diagnostics.emitActionFinished(actionId, result.success, result.error, Diagnostics.monoNs() - t0Ns)
+        }
+        return result
     }
 
-    override suspend fun tap(request: TapRequest): ActionResult = timed {
+    override suspend fun tap(request: TapRequest): ActionResult = timed("tap") {
         ActionResult.newBuilder().setSuccess(gestures.tap(request.x, request.y))
     }
 
-    override suspend fun type(request: TypeRequest): ActionResult = timed {
+    override suspend fun type(request: TypeRequest): ActionResult = timed("type") {
         ActionResult.newBuilder().setSuccess(gestures.type(request.text))
     }
 
-    override suspend fun typeIntoNth(request: TypeIntoNthRequest): ActionResult = timed {
+    override suspend fun typeIntoNth(request: TypeIntoNthRequest): ActionResult = timed("type_nth") {
         ActionResult.newBuilder().setSuccess(gestures.typeIntoNth(request.index, request.text))
     }
 
-    override suspend fun longPress(request: TapRequest): ActionResult = timed {
+    override suspend fun longPress(request: TapRequest): ActionResult = timed("long_press") {
         ActionResult.newBuilder().setSuccess(gestures.longPress(request.x, request.y))
     }
 
-    override suspend fun goBack(request: Empty): ActionResult = timed {
+    override suspend fun goBack(request: Empty): ActionResult = timed("go_back") {
         ActionResult.newBuilder().setSuccess(gestures.goBack())
     }
 
-    override suspend fun hideKeyboard(request: Empty): ActionResult = timed {
+    override suspend fun hideKeyboard(request: Empty): ActionResult = timed("hide_keyboard") {
         ActionResult.newBuilder().setSuccess(gestures.hideKeyboard())
     }
 
-    override suspend fun scroll(request: ScrollRequest): ActionResult = timed {
+    override suspend fun scroll(request: ScrollRequest): ActionResult = timed("scroll", request.nodeKey) {
         ActionResult.newBuilder().setSuccess(gestures.scroll(request.nodeKey, request.forward))
     }
 
-    override suspend fun pressKey(request: PressKeyRequest): ActionResult = timed {
+    override suspend fun pressKey(request: PressKeyRequest): ActionResult = timed("press_key", request.key) {
         val ok = gestures.pressKey(request.key)
         ActionResult.newBuilder().setSuccess(ok)
             .apply { if (!ok) setError("Unknown key name: '${request.key}'") }
     }
 
-    override suspend fun clearText(request: ClearTextRequest): ActionResult = timed {
+    override suspend fun clearText(request: ClearTextRequest): ActionResult = timed("clear_text") {
         val ok = gestures.clearText(request.index)
         ActionResult.newBuilder().setSuccess(ok)
             .apply { if (!ok) setError("No editable field at index ${request.index}") }
     }
 
-    override suspend fun swipe(request: SwipeRequest): ActionResult = timed {
+    override suspend fun swipe(request: SwipeRequest): ActionResult = timed("swipe") {
         ActionResult.newBuilder().setSuccess(gestures.swipe(request.x1, request.y1, request.x2, request.y2, request.ms))
     }
 
@@ -83,8 +94,12 @@ class DeviceServiceImpl(
 
     override suspend fun batchActions(request: BatchRequest): BatchResult {
         val results = mutableListOf<ActionResult>()
+        val batchId = if (Diagnostics.enabled) Diagnostics.nextBatchId() else ""
 
         for ((index, action) in request.actionsList.withIndex()) {
+            if (Diagnostics.enabled) {
+                Diagnostics.emitBatchStep(batchId, index, action.kindCase.name.lowercase())
+            }
             val result = when (action.kindCase) {
                 BatchAction.KindCase.TAP          -> ActionResult.newBuilder()
                     .setSuccess(gestures.tap(action.tap.x, action.tap.y)).build()
@@ -130,18 +145,34 @@ class DeviceServiceImpl(
 
     private suspend fun executeWait(wait: WaitCondition): ActionResult {
         val timeoutMs = if (wait.timeoutMs > 0) wait.timeoutMs.toLong() else 5_000L
+        val waitId    = if (Diagnostics.enabled) Diagnostics.nextWaitId() else ""
+        val t0Ns      = if (Diagnostics.enabled) Diagnostics.monoNs() else 0L
+
+        fun finish(success: Boolean, reason: String) {
+            if (Diagnostics.enabled) {
+                Diagnostics.emitWaitResolved(waitId, success, reason, Diagnostics.monoNs() - t0Ns)
+            }
+        }
 
         return when (wait.kind) {
             WaitCondition.Kind.DELAY -> {
+                if (Diagnostics.enabled) {
+                    Diagnostics.emitWaitStarted(waitId, "delay", target = "", timeoutMs = wait.delayMs)
+                }
                 delay(wait.delayMs.toLong().coerceAtLeast(0))
+                finish(true, "matched")
                 ActionResult.newBuilder().setSuccess(true).build()
             }
             WaitCondition.Kind.NODE_VISIBLE -> {
+                if (Diagnostics.enabled) {
+                    Diagnostics.emitWaitStarted(waitId, "node_visible", wait.nodeKey, timeoutMs.toInt())
+                }
                 val deadline = System.currentTimeMillis() + timeoutMs
                 while (System.currentTimeMillis() < deadline) {
                     cache.invalidate()
                     val node = findNode(cache.get(), wait.nodeKey)
                     if (node != null && node.visible) {
+                        finish(true, "matched")
                         return ActionResult.newBuilder().setSuccess(true).build()
                     }
                     // Wait for an accessibility event rather than sleeping a fixed interval.
@@ -150,28 +181,37 @@ class DeviceServiceImpl(
                     if (remaining <= 0) break
                     withTimeoutOrNull(minOf(remaining, 50L)) { eventSignal.first() }
                 }
+                finish(false, "timeout")
                 ActionResult.newBuilder().setSuccess(false)
                     .setError("Timed out after ${timeoutMs}ms waiting for node visible: ${wait.nodeKey}")
                     .build()
             }
             WaitCondition.Kind.NODE_HIDDEN -> {
+                if (Diagnostics.enabled) {
+                    Diagnostics.emitWaitStarted(waitId, "node_hidden", wait.nodeKey, timeoutMs.toInt())
+                }
                 val deadline = System.currentTimeMillis() + timeoutMs
                 while (System.currentTimeMillis() < deadline) {
                     cache.invalidate()
                     val node = findNode(cache.get(), wait.nodeKey)
                     if (node == null || !node.visible) {
+                        finish(true, "matched")
                         return ActionResult.newBuilder().setSuccess(true).build()
                     }
                     val remaining = deadline - System.currentTimeMillis()
                     if (remaining <= 0) break
                     withTimeoutOrNull(minOf(remaining, 50L)) { eventSignal.first() }
                 }
+                finish(false, "timeout")
                 ActionResult.newBuilder().setSuccess(false)
                     .setError("Timed out after ${timeoutMs}ms waiting for node hidden: ${wait.nodeKey}")
                     .build()
             }
-            else -> ActionResult.newBuilder().setSuccess(false)
-                .setError("Unknown wait kind: ${wait.kind}").build()
+            else -> {
+                finish(false, "unknown_kind")
+                ActionResult.newBuilder().setSuccess(false)
+                    .setError("Unknown wait kind: ${wait.kind}").build()
+            }
         }
     }
 
@@ -211,12 +251,27 @@ class DeviceServiceImpl(
         val timeoutMs  = if (request.wait.timeoutMs > 0) request.wait.timeoutMs.toLong() else 5_000L
         val deadline   = startedAt + timeoutMs
 
-        fun fail(msg: String) = InteractResult.newBuilder()
-            .setSuccess(false)
-            .setError(msg)
-            .setStartedAt(startedAt)
-            .setFinishedAt(System.currentTimeMillis())
-            .build()
+        val actionId = if (Diagnostics.enabled) Diagnostics.nextActionId() else ""
+        val t0Ns     = if (Diagnostics.enabled) Diagnostics.monoNs() else 0L
+        if (Diagnostics.enabled) {
+            Diagnostics.emitActionStarted(actionId, "interact", describeInteractTarget(request))
+        }
+
+        fun finishDiag(success: Boolean, error: String) {
+            if (Diagnostics.enabled) {
+                Diagnostics.emitActionFinished(actionId, success, error, Diagnostics.monoNs() - t0Ns)
+            }
+        }
+
+        fun fail(msg: String): InteractResult {
+            finishDiag(false, msg)
+            return InteractResult.newBuilder()
+                .setSuccess(false)
+                .setError(msg)
+                .setStartedAt(startedAt)
+                .setFinishedAt(System.currentTimeMillis())
+                .build()
+        }
 
         // ── 1. Resolve ────────────────────────────────────────────────────────
 
@@ -294,6 +349,8 @@ class DeviceServiceImpl(
 
         val waitError = waitForIdle(request.wait, deadline)
 
+        finishDiag(waitError == null, waitError ?: "")
+
         return InteractResult.newBuilder()
             .setSuccess(waitError == null)
             .apply { if (waitError != null) setError(waitError) }
@@ -365,12 +422,20 @@ class DeviceServiceImpl(
         val quietWindowMs   = if (wait.quietWindowMs > 0) wait.quietWindowMs.toLong() else 50L
 
         if (shouldWaitIdle) {
+            val idleWaitId = if (Diagnostics.enabled) Diagnostics.nextWaitId() else ""
+            val idleT0     = if (Diagnostics.enabled) Diagnostics.monoNs() else 0L
+            if (Diagnostics.enabled) {
+                Diagnostics.emitWaitStarted(idleWaitId, "idle", "", quietWindowMs.toInt())
+            }
             // Collect events; exit as soon as the gap between events reaches quietWindowMs.
             outer@ while (System.currentTimeMillis() < deadline) {
                 val remaining = deadline - System.currentTimeMillis()
                 if (remaining <= 0) break
                 val fired = withTimeoutOrNull(minOf(remaining, quietWindowMs)) { eventSignal.first() }
                 if (fired == null) break@outer   // no event during the window — UI is quiet
+            }
+            if (Diagnostics.enabled) {
+                Diagnostics.emitWaitResolved(idleWaitId, true, "matched", Diagnostics.monoNs() - idleT0)
             }
         }
 
@@ -387,32 +452,58 @@ class DeviceServiceImpl(
         condition: InteractWaitCondition,
         deadline: Long,
     ): String? {
+        val waitId = if (Diagnostics.enabled) Diagnostics.nextWaitId() else ""
+        val t0Ns   = if (Diagnostics.enabled) Diagnostics.monoNs() else 0L
+
+        fun finish(success: Boolean, reason: String) {
+            if (Diagnostics.enabled) {
+                Diagnostics.emitWaitResolved(waitId, success, reason, Diagnostics.monoNs() - t0Ns)
+            }
+        }
+
         return when (condition.kindCase) {
             InteractWaitCondition.KindCase.NODE_VISIBLE -> {
+                if (Diagnostics.enabled) {
+                    Diagnostics.emitWaitStarted(waitId, "post_condition_visible", describeQuery(condition.nodeVisible))
+                }
                 while (System.currentTimeMillis() < deadline) {
                     cache.invalidate()
                     val node = findNodeByQuery(cache.get(), condition.nodeVisible)
-                    if (node != null && node.visible) return null
+                    if (node != null && node.visible) { finish(true, "matched"); return null }
                     val remaining = deadline - System.currentTimeMillis()
                     if (remaining <= 0) break
                     withTimeoutOrNull(minOf(remaining, 50L)) { eventSignal.first() }
                 }
+                finish(false, "timeout")
                 "Timed out waiting for node to become visible"
             }
             InteractWaitCondition.KindCase.NODE_HIDDEN -> {
+                if (Diagnostics.enabled) {
+                    Diagnostics.emitWaitStarted(waitId, "post_condition_hidden", describeQuery(condition.nodeHidden))
+                }
                 while (System.currentTimeMillis() < deadline) {
                     cache.invalidate()
                     val node = findNodeByQuery(cache.get(), condition.nodeHidden)
-                    if (node == null || !node.visible) return null
+                    if (node == null || !node.visible) { finish(true, "matched"); return null }
                     val remaining = deadline - System.currentTimeMillis()
                     if (remaining <= 0) break
                     withTimeoutOrNull(minOf(remaining, 50L)) { eventSignal.first() }
                 }
+                finish(false, "timeout")
                 "Timed out waiting for node to become hidden"
             }
             else -> null
         }
     }
+
+    private fun describeQuery(q: QueryLocator): String = buildList {
+        if (q.hasResourceId())  add("resourceId='${q.resourceId}'")
+        if (q.hasText())        add("text='${q.text}'")
+        if (q.hasContentDesc()) add("contentDesc='${q.contentDesc}'")
+        if (q.hasClassName())   add("className='${q.className}'")
+        if (q.hasName())        add("name='${q.name}'")
+        if (q.hasRole())        add("role='${q.role}'")
+    }.joinToString(", ")
 
     /**
      * Matches a node against a [QueryLocator]. All present fields must match (AND semantics).
@@ -475,6 +566,9 @@ class DeviceServiceImpl(
                 tree.nodesList.find { it.nodeKey == key }
                     ?: tree.nodesList.find { it.nodeKey.endsWith("/$key") }
         }
+
+    override fun streamDiagnostics(request: DiagnosticsRequest): Flow<DiagnosticEvent> =
+        DiagnosticsStream.stream(request)
 
     override fun streamEvents(request: Empty): Flow<UIEvent> = callbackFlow {
         val streamHandle = AccessibilityStream.attach(

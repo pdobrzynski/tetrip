@@ -1,4 +1,10 @@
 import type { ActionTraceEntry, IndexEntry, Step, TraceEntry } from './types'
+import type {
+  DiagnosticEvent,
+  DiagnosticEventWithMs,
+  DiagnosticsBundle,
+  DiagnosticsHeader,
+} from './diag-types'
 
 export async function fetchTraces(): Promise<IndexEntry[]> {
   const res = await fetch('/api/traces')
@@ -54,6 +60,44 @@ export function buildSteps(entries: TraceEntry[], traceName: string): Step[] {
   }
 
   return steps
+}
+
+/**
+ * Fetch and parse `diagnostics.jsonl` for a trace. Returns null when the
+ * server replies 204 (diagnostics were disabled for this run). Throws for
+ * any other failure so the caller can surface a real error.
+ *
+ * The first line is the header; subsequent lines are events. Each event's
+ * mono_ns is converted to ms-since-trace-start so it can be plotted on the
+ * same axis as the screenshot/action timeline. Daemon events first cross
+ * the daemon→client mono offset captured during the run.
+ */
+export async function fetchDiagnostics(name: string): Promise<DiagnosticsBundle | null> {
+  const res = await fetch(`/api/diagnostics/${encodeURIComponent(name)}`)
+  if (res.status === 204) return null
+  if (!res.ok) throw new Error(`Failed to load diagnostics: ${name}`)
+  const text = await res.text()
+  const lines = text.split('\n').filter((l) => l.length > 0)
+  if (lines.length === 0) return null
+
+  const header = JSON.parse(lines[0]!) as DiagnosticsHeader
+  if (!('meta' in header) || header.meta !== true) {
+    throw new Error('diagnostics.jsonl missing meta header line')
+  }
+
+  const offsetNs = header.daemonMonoOffsetNs ?? 0
+  const t0 = header.traceStartedAtClientMonoNs
+
+  const events: DiagnosticEventWithMs[] = []
+  for (let i = 1; i < lines.length; i++) {
+    const raw = JSON.parse(lines[i]!) as DiagnosticEvent
+    const clientMono = raw.source === 'daemon' ? raw.mono_ns + offsetNs : raw.mono_ns
+    const ms = (clientMono - t0) / 1e6
+    events.push({ ...raw, ms, _key: `${i}` })
+  }
+
+  events.sort((a, b) => a.ms - b.ms)
+  return { header, events }
 }
 
 export function actionLabel(entry: ActionTraceEntry): string {

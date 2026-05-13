@@ -84,10 +84,10 @@ test('switch toggles on and off, contentDesc reflects state', async ({ device })
   await goToForms(device)
 
   await expect(device.getById('switch_enabled')).toHaveDescription('Enable feature toggle, currently off')
-  await device.getById('switch_enabled').tap()
+  await device.getByContentDesc('Enable feature toggle, currently off').tap()
   await expect(device.getById('switch_enabled')).toHaveDescription('Enable feature toggle, currently on')
 
-  await device.getById('switch_enabled').tap()
+  await device.getByContentDesc('Enable feature toggle, currently on').tap()
   await expect(device.getById('switch_enabled')).toHaveDescription('Enable feature toggle, currently off')
 
   await device.goBack()

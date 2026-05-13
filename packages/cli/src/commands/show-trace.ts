@@ -73,6 +73,10 @@ function handleRequest(req: IncomingMessage, res: ServerResponse, traceDir: stri
       const name = decodeURIComponent(pathname.slice('/api/trace/'.length))
       return serveTrace(res, traceDir, name)
     }
+    if (pathname.startsWith('/api/diagnostics/')) {
+      const name = decodeURIComponent(pathname.slice('/api/diagnostics/'.length))
+      return serveDiagnostics(res, traceDir, name)
+    }
     if (pathname.startsWith('/api/screenshot/')) {
       const rest = decodeURIComponent(pathname.slice('/api/screenshot/'.length))
       return serveScreenshot(res, traceDir, rest)
@@ -128,6 +132,31 @@ function serveTrace(res: ServerResponse, traceDir: string, name: string) {
   }
 
   res.writeHead(200, { 'Content-Type': 'application/json' })
+  res.end(entry.getData())
+}
+
+function serveDiagnostics(res: ServerResponse, traceDir: string, name: string) {
+  const safe = name
+    .replace(/[^a-z0-9]+/gi, '_')
+    .replace(/^_|_$/g, '')
+    .toLowerCase()
+  const zipPath = join(traceDir, `${safe}.zip`)
+
+  if (!existsSync(zipPath)) {
+    res.writeHead(404).end('Trace not found')
+    return
+  }
+
+  // diagnostics.jsonl is written only when MOBLIGHT_DIAG was set during the
+  // run. A 204 (no content) tells the viewer to render the timeline without
+  // the diagnostics swimlanes rather than treating absence as an error.
+  const entry = new AdmZip(zipPath).getEntry('diagnostics.jsonl')
+  if (!entry) {
+    res.writeHead(204).end()
+    return
+  }
+
+  res.writeHead(200, { 'Content-Type': 'application/x-ndjson' })
   res.end(entry.getData())
 }
 

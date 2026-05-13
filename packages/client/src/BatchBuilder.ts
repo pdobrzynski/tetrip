@@ -7,6 +7,7 @@ import { TreeCache } from './state/TreeCache.js'
 import { Waiter } from './state/Waiter.js'
 import { Locator, ActionEvent, describeQuery } from './Locator.js'
 import { callerStack, userError } from './utils/userError.js'
+import { Diagnostics } from './diag/Diagnostics.js'
 
 type PendingAction =
   | { kind: 'tap'; x: number; y: number }
@@ -138,9 +139,18 @@ export class BatchBuilder {
 
     this.onAction?.({ action: 'batch', steps: this.pending.map(describePending) })
 
+    // Mint a client-side batch_id so each BatchStep emission in this run is
+    // grouped together in the viewer. Daemon-side BatchSteps will carry their
+    // own id; the viewer pairs client→daemon batches by temporal proximity.
+    const batchId = Diagnostics.enabled ? Diagnostics.nextBatchId() : ''
+
     const actions: BatchAction[] = []
     for (let i = 0; i < this.pending.length; i++) {
-      actions.push(await this.resolveStep(this.pending[i]!, i, perStepTimeout, stack))
+      const step = this.pending[i]!
+      if (Diagnostics.enabled) {
+        Diagnostics.emitBatchStep({ batch_id: batchId, index: i, kind: step.kind })
+      }
+      actions.push(await this.resolveStep(step, i, perStepTimeout, stack))
     }
 
     const raw = await this.grpc.batchActions({ actions })

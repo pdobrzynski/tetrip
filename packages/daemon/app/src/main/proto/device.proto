@@ -27,6 +27,10 @@ service DeviceService {
   rpc ClearText    (ClearTextRequest)   returns (ActionResult);
   // The daemon owns the full loop — no client-side polling needed.
   rpc Interact     (InteractRequest)    returns (InteractResult);
+  // Low-overhead diagnostics stream (gated behind moblight.diag system property).
+  // Carries a unified, monotonic-timestamped timeline of actions, a11y events,
+  // tree invalidations/diffs, waits, locator resolutions, and batch steps.
+  rpc StreamDiagnostics (DiagnosticsRequest) returns (stream DiagnosticEvent);
 }
 
 message ScrollRequest     { string node_key = 1; bool forward = 2; }
@@ -191,6 +195,107 @@ message InteractResult {
   string error       = 2;
   int64  started_at  = 3;  // epoch ms — when resolution began
   int64  finished_at = 4;  // epoch ms — when idle wait resolved
+}
+
+// ── Diagnostics ──────────────────────────────────────────────────────────────
+//
+// A unified, low-overhead timeline of daemon (and client-side, merged in viewer)
+// events. Daemon emits monotonic timestamps via SystemClock.elapsedRealtimeNanos();
+// one wall_ms baseline is sent at stream start so the client can plot daemon and
+// client events on a shared timeline. Emission is gated behind a debug flag —
+// disabled by default, near-zero overhead when off.
+
+enum DiagnosticCategory {
+  DIAG_ACTION  = 0;
+  DIAG_A11Y    = 1;
+  DIAG_TREE    = 2;
+  DIAG_WAIT    = 3;
+  DIAG_LOCATOR = 4;  // client-side
+  DIAG_BATCH   = 5;
+}
+
+message DiagnosticsRequest {
+  bool replay_buffer = 1;  // if true, drain the ring buffers before streaming live events
+}
+
+// Correlation IDs (action_id, wait_id) thread a single logical operation across
+// many emission sites so the viewer can pair ActionStarted ↔ ActionFinished and
+// WaitStarted ↔ WaitResolved without guessing.
+
+message ActionStarted {
+  string action_id = 1;
+  string kind      = 2;  // tap | long_press | type | swipe | scroll | press_key | clear | interact | go_back | hide_keyboard
+  string target    = 3;  // node_key or human-readable locator description; empty for coord-only actions
+}
+
+message ActionFinished {
+  string action_id   = 1;
+  bool   success     = 2;
+  string error       = 3;
+  int64  duration_ns = 4;
+}
+
+message AccessibilityEventReceived {
+  int32  event_type   = 1;  // android.view.accessibility.AccessibilityEvent#eventType
+  string package_name = 2;
+  string class_name   = 3;
+}
+
+message TreeInvalidated {
+  string reason = 1;  // accessibility_event | poll | manual | interact_resolve
+}
+
+message DiffProduced {
+  int32 added_count    = 1;
+  int32 removed_count  = 2;
+  int32 changed_count  = 3;
+  int64 duration_ns    = 4;
+  int32 node_count     = 5;  // total nodes in the resulting tree
+}
+
+message WaitStarted {
+  string wait_id     = 1;
+  string kind        = 2;  // node_visible | node_hidden | delay | idle | post_condition
+  string target      = 3;  // node_key or query description; empty for delay/idle
+  int32  timeout_ms  = 4;
+}
+
+message WaitResolved {
+  string wait_id     = 1;
+  bool   success     = 2;
+  string reason      = 3;  // matched | timeout | superseded
+  int64  duration_ns = 4;
+}
+
+message LocatorResolved {
+  string query        = 1;  // human-readable locator description
+  bool   matched      = 2;
+  int64  duration_ns  = 3;
+  int32  tree_version = 4;
+}
+
+message BatchStep {
+  string batch_id = 1;
+  int32  index    = 2;
+  string kind     = 3;  // tap | type | wait | ...
+}
+
+message DiagnosticEvent {
+  int64              mono_ns  = 1;  // SystemClock.elapsedRealtimeNanos() on daemon; performance.now()*1e6 on client
+  int64              wall_ms  = 2;  // populated on first event per stream for clock sync; 0 otherwise
+  string             source   = 3;  // "daemon" | "client"
+  DiagnosticCategory category = 4;
+  oneof payload {
+    ActionStarted              action_started   = 10;
+    ActionFinished             action_finished  = 11;
+    AccessibilityEventReceived a11y_received    = 12;
+    TreeInvalidated            tree_invalidated = 13;
+    DiffProduced               diff_produced    = 14;
+    WaitStarted                wait_started     = 15;
+    WaitResolved               wait_resolved    = 16;
+    LocatorResolved            locator_resolved = 17;
+    BatchStep                  batch_step       = 18;
+  }
 }
 
 message UIEvent {

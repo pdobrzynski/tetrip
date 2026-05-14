@@ -1,6 +1,7 @@
 package com.moblight.daemon.bridge
 
 import android.util.Log
+import com.moblight.daemon.diag.Diagnostics
 import com.moblight.daemon.proto.AccessibilityNode
 import com.moblight.daemon.proto.AccessibilityTree
 import com.moblight.daemon.proto.NodeDiff
@@ -30,6 +31,7 @@ class TreeCache(private val bridge: UiAutomationBridge) {
     /** Called from the AccessibilityEvent callback thread. */
     fun invalidate() {
         dirty = true
+        Diagnostics.emitTreeInvalidated("manual")
     }
 
     /**
@@ -57,9 +59,10 @@ class TreeCache(private val bridge: UiAutomationBridge) {
     @Synchronized fun invalidateAndDiff(): List<NodeDiff> {
         val prev = cached
         dirty = true
+        Diagnostics.emitTreeInvalidated("accessibility_event")
         return try {
             val next = get()  // re-fetches because dirty=true; also reentrant-safe
-            computeDiff(prev, next)
+            timedDiff(prev, next)
         } catch (e: Exception) {
             Log.w("moblight", "tree walk failed during invalidateAndDiff", e)
             emptyList()  // emit event without diffs on tree-walk failure
@@ -81,8 +84,9 @@ class TreeCache(private val bridge: UiAutomationBridge) {
         val prev = cached ?: return emptyList()
         return try {
             val next = bridge.getTree()
-            val diffs = computeDiff(prev, next)
+            val diffs = timedDiff(prev, next)
             if (diffs.isNotEmpty()) {
+                Diagnostics.emitTreeInvalidated("poll")
                 cached = next
                 cachedAt = System.currentTimeMillis()
                 dirty = false
@@ -92,6 +96,28 @@ class TreeCache(private val bridge: UiAutomationBridge) {
             Log.w("moblight", "tree walk failed during pollAndDiff", e)
             emptyList()
         }
+    }
+
+    private fun timedDiff(prev: AccessibilityTree?, next: AccessibilityTree): List<NodeDiff> {
+        if (!Diagnostics.enabled) return computeDiff(prev, next)
+        val t0 = Diagnostics.monoNs()
+        val diffs = computeDiff(prev, next)
+        val (a, r, c) = diffs.fold(Triple(0, 0, 0)) { acc, d ->
+            when (d.kind) {
+                NodeDiff.Kind.ADDED   -> Triple(acc.first + 1, acc.second, acc.third)
+                NodeDiff.Kind.REMOVED -> Triple(acc.first, acc.second + 1, acc.third)
+                NodeDiff.Kind.CHANGED -> Triple(acc.first, acc.second, acc.third + 1)
+                else                  -> acc
+            }
+        }
+        Diagnostics.emitDiffProduced(
+            added      = a,
+            removed    = r,
+            changed    = c,
+            durationNs = Diagnostics.monoNs() - t0,
+            nodeCount  = next.nodesList.size,
+        )
+        return diffs
     }
 
     // ── Diff helpers ──────────────────────────────────────────────────────────

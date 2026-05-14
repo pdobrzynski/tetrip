@@ -5,6 +5,7 @@ import { TreeCache } from './state/TreeCache.js'
 import { GrpcClient, QueryLocator } from './transport/GrpcClient.js'
 import { AccessibilityNode } from './state/StateDetector.js'
 import { callerStack, userError as actionError } from './utils/userError.js'
+import { Diagnostics } from './diag/Diagnostics.js'
 
 export type ActionEvent =
   | { action: 'tap'; target: string; scrollIntoView?: boolean; durationMs?: number }
@@ -110,6 +111,22 @@ export class Locator {
   }
 
   /**
+   * Emit a LocatorResolved diagnostic for a single resolution attempt. The
+   * caller captures startedAtNs at the beginning of the attempt; we close it
+   * out here with the outcome and tree state at the moment of resolution.
+   * No-op when diagnostics are disabled — short-circuits on the first read.
+   */
+  private emitResolved(matched: boolean, startedAtNs: number): void {
+    if (!Diagnostics.enabled) return
+    Diagnostics.emitLocatorResolved({
+      query: describeQuery(this.query),
+      matched,
+      duration_ns: Diagnostics.monoNs() - startedAtNs,
+      tree_version: (this.treeCache as { version?: number }).version ?? 0,
+    })
+  }
+
+  /**
    * Returns a new Locator with additional query constraints (AND semantics).
    *
    * @example
@@ -148,8 +165,11 @@ export class Locator {
 
   /** Snapshot: count of nodes currently matching this locator's query. */
   async count(): Promise<number> {
+    const t0 = Diagnostics.enabled ? Diagnostics.monoNs() : 0
     await this.treeCache.get()
-    return this.treeCache.query(this.query).length
+    const n = this.treeCache.query(this.query).length
+    this.emitResolved(n > 0, t0)
+    return n
   }
 
   /**
@@ -440,39 +460,56 @@ export class Locator {
 
   /** Returns the node's text or content_desc, or undefined if not found. */
   async getText(): Promise<string | undefined> {
+    const t0 = Diagnostics.enabled ? Diagnostics.monoNs() : 0
     await this.treeCache.get()
     const node = this.resolveNode()
+    this.emitResolved(!!node, t0)
     return node?.text || node?.content_desc || undefined
   }
 
   /** Snapshot: true if the element exists and is checked. No retrying. */
   async isChecked(): Promise<boolean> {
+    const t0 = Diagnostics.enabled ? Diagnostics.monoNs() : 0
     await this.treeCache.get()
-    return this.resolveNode()?.checked ?? false
+    const node = this.resolveNode()
+    this.emitResolved(!!node, t0)
+    return node?.checked ?? false
   }
 
   /** Snapshot: true if the element exists and is visible. No retrying. */
   async isVisible(): Promise<boolean> {
+    const t0 = Diagnostics.enabled ? Diagnostics.monoNs() : 0
     await this.treeCache.get()
-    return CHECK_FN.visible(this.resolveNode())
+    const node = this.resolveNode()
+    this.emitResolved(!!node, t0)
+    return CHECK_FN.visible(node)
   }
 
   /** Snapshot: true if the element exists and is enabled. No retrying. */
   async isEnabled(): Promise<boolean> {
+    const t0 = Diagnostics.enabled ? Diagnostics.monoNs() : 0
     await this.treeCache.get()
-    return CHECK_FN.enabled(this.resolveNode())
+    const node = this.resolveNode()
+    this.emitResolved(!!node, t0)
+    return CHECK_FN.enabled(node)
   }
 
   /** Snapshot: true if the element exists and is editable. No retrying. */
   async isEditable(): Promise<boolean> {
+    const t0 = Diagnostics.enabled ? Diagnostics.monoNs() : 0
     await this.treeCache.get()
-    return CHECK_FN.editable(this.resolveNode())
+    const node = this.resolveNode()
+    this.emitResolved(!!node, t0)
+    return CHECK_FN.editable(node)
   }
 
   /** Snapshot: true if the element exists and is clickable. No retrying. */
   async isClickable(): Promise<boolean> {
+    const t0 = Diagnostics.enabled ? Diagnostics.monoNs() : 0
     await this.treeCache.get()
-    return CHECK_FN.clickable(this.resolveNode())
+    const node = this.resolveNode()
+    this.emitResolved(!!node, t0)
+    return CHECK_FN.clickable(node)
   }
 
   /**
@@ -543,15 +580,52 @@ export class Locator {
     const deadline = Date.now() + timeout
     const startTime = Date.now()
 
+    const waitId = Diagnostics.enabled ? Diagnostics.nextWaitId() : ''
+    const waitT0 = Diagnostics.enabled ? Diagnostics.monoNs() : 0
+    if (Diagnostics.enabled) {
+      Diagnostics.emitWaitStarted({
+        wait_id: waitId,
+        kind: 'client_actionable',
+        target: describeQuery(this.query),
+        timeout_ms: timeout,
+      })
+    }
+
     while (true) {
+      const iterStartedAt = Diagnostics.enabled ? Diagnostics.monoNs() : 0
       await this.treeCache.get()
 
       const node = this.resolveNode()
       const results = checks.map((check) => ({ check, passed: CHECK_FN[check](node) }))
+      const allPassed = results.every((r) => r.passed)
 
-      if (results.every((r) => r.passed)) return node!
+      // Emit one LocatorResolved per iteration. matched=true only when every
+      // requested check passes — partial matches (e.g. attached but not visible
+      // yet) are visible as matched=false events so the viewer can see how
+      // many waits actually shipped before the element settled.
+      if (Diagnostics.enabled) this.emitResolved(allPassed, iterStartedAt)
+
+      if (allPassed) {
+        if (Diagnostics.enabled) {
+          Diagnostics.emitWaitResolved({
+            wait_id: waitId,
+            success: true,
+            reason: 'matched',
+            duration_ns: Diagnostics.monoNs() - waitT0,
+          })
+        }
+        return node!
+      }
 
       if (Date.now() >= deadline) {
+        if (Diagnostics.enabled) {
+          Diagnostics.emitWaitResolved({
+            wait_id: waitId,
+            success: false,
+            reason: 'timeout',
+            duration_ns: Diagnostics.monoNs() - waitT0,
+          })
+        }
         const lines = results.map((r) => (r.passed ? `  \x1b[32m${r.check}\x1b[0m` : `  \x1b[31m${r.check}\x1b[0m`)).join('\n')
         const err = new Error(`${describeQuery(this.query)} not actionable after ${timeout}ms\n${lines}`)
         Error.captureStackTrace(err, this.waitForActionable)

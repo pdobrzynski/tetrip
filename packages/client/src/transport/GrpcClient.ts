@@ -16,6 +16,8 @@ import type {
   InteractResult,
   UIEvent,
   AccessibilityTree as GeneratedTree,
+  DiagnosticsRequest,
+  DiagnosticEvent,
 } from '../generated/device.js'
 import type { AccessibilityTree } from '../state/StateDetector.js'
 
@@ -103,6 +105,10 @@ export class GrpcClient {
 
   streamEvents(): grpc.ClientReadableStream<UIEvent> {
     return this._client.streamEvents({})
+  }
+
+  streamDiagnostics(req: DiagnosticsRequest): grpc.ClientReadableStream<DiagnosticEvent> {
+    return this._client.streamDiagnostics(req)
   }
 
   scroll(req: ScrollRequest): Promise<ActionResult> {

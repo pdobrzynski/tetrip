@@ -3,6 +3,7 @@ package com.moblight.daemon.bridge
 import android.app.UiAutomation
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
+import com.moblight.daemon.diag.Diagnostics
 import com.moblight.daemon.proto.NodeDiff
 import com.moblight.daemon.proto.UIEvent
 import java.io.Closeable
@@ -64,6 +65,12 @@ object AccessibilityStream {
         var knownWindowIds = emptySet<Int>()
 
         uiAuto.setOnAccessibilityEventListener { event ->
+            Diagnostics.emitA11yReceived(
+                eventType   = event.eventType,
+                packageName = event.packageName?.toString().orEmpty(),
+                className   = event.className?.toString().orEmpty(),
+            )
+
             val isWindowTransition =
                 event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
                 event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED

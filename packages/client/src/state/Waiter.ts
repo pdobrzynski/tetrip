@@ -1,6 +1,7 @@
 import { EventStream } from '../session/EventStream.js'
 import { AccessibilityTree } from './StateDetector.js'
 import { TreeCache } from './TreeCache.js'
+import { Diagnostics } from '../diag/Diagnostics.js'
 
 export class Waiter {
   constructor(
@@ -14,6 +15,17 @@ export class Waiter {
     label?: string,
     stack?: string
   ): Promise<void> {
+    const waitId = Diagnostics.enabled ? Diagnostics.nextWaitId() : ''
+    const t0 = Diagnostics.enabled ? Diagnostics.monoNs() : 0
+    if (Diagnostics.enabled) {
+      Diagnostics.emitWaitStarted({
+        wait_id: waitId,
+        kind: 'client_predicate',
+        target: label ?? '',
+        timeout_ms: timeout,
+      })
+    }
+
     return new Promise((resolve, reject) => {
       let done = false
 
@@ -22,6 +34,14 @@ export class Waiter {
         done = true
         clearTimeout(timer)
         this.stream.off('event', onEvent)
+        if (Diagnostics.enabled) {
+          Diagnostics.emitWaitResolved({
+            wait_id: waitId,
+            success: !err,
+            reason: err ? 'timeout' : 'matched',
+            duration_ns: Diagnostics.monoNs() - t0,
+          })
+        }
         if (err) reject(err)
         else resolve()
       }

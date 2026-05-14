@@ -1,4 +1,5 @@
 import type { Step } from '../types'
+import type { DiagnosticsBundle } from '../diag-types'
 
 export type UINode = {
   id: string
@@ -50,6 +51,12 @@ export interface TraceAdapter {
   getSteps(): Step[]
   getScreenshotUrl(stepIndex: number): string | null
   getNodes(stepIndex: number): UINode[]
+  /**
+   * Returns the diagnostics bundle for this trace, or null when the trace
+   * has no diagnostics (run without MOBLIGHT_DIAG). Live mode returns null
+   * — the inspector doesn't surface per-test diagnostics.
+   */
+  getDiagnostics?(): DiagnosticsBundle | null
 
   // Live-only — absent in replay mode.
   subscribe?(cb: () => void): () => void

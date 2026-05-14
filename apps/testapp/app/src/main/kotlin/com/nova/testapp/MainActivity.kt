@@ -291,8 +291,9 @@ fun FormsScreen(nav: NavHostController) {
             verticalAlignment = Alignment.CenterVertically) {
             Text("Enable feature")
             Switch(checked = enabled, onCheckedChange = { enabled = it },
-                   modifier = Modifier.testTag("switch_enabled")
-                       .semantics { contentDescription = "Enable feature toggle, currently ${if (enabled) "on" else "off"}" })
+                   modifier = Modifier
+                    .testTag("switch_enabled")
+                    .semantics { contentDescription = "Enable feature toggle, currently ${if (enabled) "on" else "off"}" })
         }
 
         Spacer(Modifier.height(16.dp))

@@ -30,3 +30,19 @@ export type { UIEvent } from './session/EventStream.js'
 export type { AccessibilityTree, AccessibilityNode } from './state/StateDetector.js'
 
 export type { AssertOptions, VisualMatchOptions } from './expect.js'
+
+export { Diagnostics } from './diag/Diagnostics.js'
+export type {
+  DiagSource,
+  DiagnosticEvent,
+  DiagnosticCategory,
+  ActionStarted,
+  ActionFinished,
+  AccessibilityEventReceived,
+  TreeInvalidated,
+  DiffProduced,
+  WaitStarted,
+  WaitResolved,
+  LocatorResolved,
+  BatchStep,
+} from './diag/types.js'

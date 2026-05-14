@@ -6,12 +6,15 @@ import StepList from './StepList'
 import DetailPanel from './DetailPanel'
 import Inspector from './Inspector'
 import Playback from './Playback'
+import DiagnosticsTimeline from './DiagnosticsTimeline'
+import type { DiagnosticsBundle } from '../diag-types'
 
 type Props = { adapter: TraceAdapter }
 
 export default function TraceViewer({ adapter }: Props) {
   const [steps, setSteps] = useState<Step[]>([])
   const [meta, setMeta] = useState<TraceMeta | null>(null)
+  const [diagnostics, setDiagnostics] = useState<DiagnosticsBundle | null>(null)
   const [selected, setSelected] = useState(0)
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null)
@@ -26,6 +29,7 @@ export default function TraceViewer({ adapter }: Props) {
       .then(() => {
         setMeta(adapter.getMeta())
         setSteps(adapter.getSteps())
+        setDiagnostics(adapter.getDiagnostics?.() ?? null)
         setSelected(0)
       })
       .catch((e) => setError((e as Error).message))
@@ -171,6 +175,15 @@ export default function TraceViewer({ adapter }: Props) {
 
         {/* Hero timeline */}
         <Timeline steps={steps} selected={selected} totalMs={totalMs} onSelect={handleSelect} />
+
+        {/* Diagnostics swimlanes — only when the run wrote diagnostics.jsonl */}
+        {diagnostics && diagnostics.events.length > 0 && (
+          <DiagnosticsTimeline
+            bundle={diagnostics}
+            totalMs={totalMs}
+            cursorMs={curStep?.entry.ms}
+          />
+        )}
       </div>
 
       {/* Step list + detail + inspector */}

@@ -11,7 +11,7 @@ export default defineConfig({
   // How long the client waits for the daemon to come up after `moblight connect`.
   daemon: { timeout: 20_000 },
 
-  // Trace recording — drives `moblight serve` / `moblight show-trace`.
+  // Trace recording - drives `moblight serve` / `moblight show-trace`.
   // mode: 'off' | 'on' | 'on-failure' | 'on-retry'
   trace: {
     mode: 'on-failure',

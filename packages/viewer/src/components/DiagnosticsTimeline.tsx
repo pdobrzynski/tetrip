@@ -3,13 +3,13 @@ import type { DiagnosticsBundle, DiagnosticEventWithMs } from '../diag-types'
 
 type Props = {
   bundle: DiagnosticsBundle
-  /** Total trace duration in ms — drives the x-axis. */
+  /** Total trace duration in ms - drives the x-axis. */
   totalMs: number
   /** Optional ms-axis cursor (driven by the parent's selected step). */
   cursorMs?: number
 }
 
-// Swimlane palette — kept distinct from the hero timeline's step colors so a
+// Swimlane palette - kept distinct from the hero timeline's step colors so a
 // glance can tell trace steps from diag events. Greens and oranges show up
 // well against the dark background.
 const LANE_COLOR: Record<string, string> = {
@@ -121,7 +121,7 @@ export default function DiagnosticsTimeline({ bundle, totalMs, cursorMs }: Props
 
         {/* Correlation lines for pairs (started → finished/resolved). Drawn
             before markers so dots sit on top. We only emit lines for pairs
-            where both endpoints exist — orphans stay as standalone dots so
+            where both endpoints exist - orphans stay as standalone dots so
             the viewer can spot a wait that never resolved. */}
         {LANE_CATEGORIES.map((lane, li) => {
           const y = li * (LANE_HEIGHT + LANE_GAP) + LANE_HEIGHT / 2
@@ -131,7 +131,7 @@ export default function DiagnosticsTimeline({ bundle, totalMs, cursorMs }: Props
               {events.map((e) => {
                 const partner = siblingFor(e, pairById)
                 if (!partner) return null
-                // Only render once per pair — draw from the earlier event.
+                // Only render once per pair - draw from the earlier event.
                 if (e.ms > partner.ms) return null
                 const x1 = pctX(e.ms, safe)
                 const x2 = pctX(partner.ms, safe)
@@ -258,7 +258,7 @@ function groupAndPair(events: DiagnosticEventWithMs[]): {
     } else if (endId) {
       const existing = pairById.get(endId)
       if (existing) existing[1] = e
-      // Orphan finished without a started — record as [self, undefined] so
+      // Orphan finished without a started - record as [self, undefined] so
       // the detail panel can still find it; we'll only draw a line if both
       // halves exist.
       else pairById.set(endId, [e, undefined])

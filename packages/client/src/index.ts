@@ -2,7 +2,7 @@
 //
 // End users construct exactly one value type from this package: `Device`
 // (via fixtures, normally).  Locators, batches, dialogs and events are
-// returned to you by Device — never instantiated directly — so they appear
+// returned to you by Device - never instantiated directly - so they appear
 // here as TYPES only.
 
 export { defineConfig } from './config.js'
@@ -19,6 +19,7 @@ export type {
   WaitForOptions,
   ActionOptions,
   ActionEvent,
+  NodeAttributes,
 } from './Locator.js'
 
 export type { BatchBuilder, BatchResult } from './BatchBuilder.js'

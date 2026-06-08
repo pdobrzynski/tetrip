@@ -1,5 +1,5 @@
 /**
- * Async screen — waiter, spinner, state machine, auto-wait (individual edition)
+ * Async screen - waiter, spinner, state machine, auto-wait (individual edition)
  *
  * Run:  npx vitest run examples/individual/async.individual.test.ts
  * Prereq: mob connect

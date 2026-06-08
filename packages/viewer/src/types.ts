@@ -25,7 +25,7 @@ export type DiffNodeFields = {
   content_hash?: number
 }
 
-/** Diff payload — verbose mode carries the full node, lightweight mode carries flat text/visible. */
+/** Diff payload - verbose mode carries the full node, lightweight mode carries flat text/visible. */
 export type TraceDiff =
   | { kind: string; key: string; text: string; visible: boolean; node?: undefined }
   | { kind: string; key: string; node: DiffNodeFields | null; text?: undefined; visible?: undefined }

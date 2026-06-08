@@ -1,4 +1,4 @@
-// Gestures screen — longPress, dragTo, swipe.
+// Gestures screen - longPress, dragTo, swipe.
 // Targets the moblight reference test app (com.nova.testapp).
 
 import { makeTest, expect } from '@moblight/client/fixtures'

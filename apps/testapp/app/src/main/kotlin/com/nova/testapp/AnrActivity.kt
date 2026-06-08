@@ -26,7 +26,7 @@ import androidx.compose.ui.unit.sp
 
 /**
  * Lives in a separate process (`:anr`) with its own android:label so its ANR
- * dialog reads "ANR Sim isn't responding" — distinct from the main app. Used
+ * dialog reads "ANR Sim isn't responding" - distinct from the main app. Used
  * to exercise the test client's ANR-dismissal path without waiting for a real
  * Quickstep flake on slow CI emulators.
  */

@@ -1,5 +1,5 @@
 /**
- * List screen — LazyColumn scroll, swipe-to-delete, detail navigation (individual edition)
+ * List screen - LazyColumn scroll, swipe-to-delete, detail navigation (individual edition)
  *
  * Run:  npx vitest run examples/individual/list.individual.test.ts
  * Prereq: mob connect

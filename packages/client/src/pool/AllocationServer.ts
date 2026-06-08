@@ -57,7 +57,7 @@ export class AllocationServer {
 
   /**
    * Start the allocation server. Pass `listenPort = 0` to let the OS assign a
-   * free port — useful in CI where multiple shards may run in parallel and a
+   * free port - useful in CI where multiple shards may run in parallel and a
    * fixed port collides. Read the actual port back from `port` after start.
    */
   async start(

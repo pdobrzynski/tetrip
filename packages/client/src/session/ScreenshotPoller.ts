@@ -17,7 +17,7 @@ export class ScreenshotPoller extends EventEmitter {
         const frame = await this.grpc.screenshot()
         this.emit('frame', frame)
       } catch {
-        // device busy — skip frame
+        // device busy - skip frame
       }
     }, this.intervalMs)
   }

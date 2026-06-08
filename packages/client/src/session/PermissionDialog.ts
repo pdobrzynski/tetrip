@@ -210,7 +210,7 @@ const PERMISSION_WINDOW_SUBSTRINGS = ['permissioncontroller', 'packageinstaller'
  *  3. Diff-based fallback: ADDED nodes contain permission controller resource IDs
  *     (locale-independent, catches cases where the window signal is absent).
  *
- * Only checked on NAVIGATION and NODE_APPEARED events — permission dialogs
+ * Only checked on NAVIGATION and NODE_APPEARED events - permission dialogs
  * cannot arrive via TEXT_CHANGED, FOCUS_CHANGED, or FRAME_STABLE.
  *
  * The permission group is inferred from dialog text keywords (English only -

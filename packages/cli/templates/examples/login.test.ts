@@ -1,4 +1,4 @@
-// Login screen — locators, type/clear, value assertions.
+// Login screen - locators, type/clear, value assertions.
 // Targets the moblight reference test app (com.nova.testapp).
 
 import { makeTest, expect } from '@moblight/client/fixtures'

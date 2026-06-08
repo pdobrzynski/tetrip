@@ -1,5 +1,5 @@
 /**
- * Gestures screen — longPress, dragTo, swipe (individual edition)
+ * Gestures screen - longPress, dragTo, swipe (individual edition)
  *
  * Run:  npx vitest run examples/individual/gestures.individual.test.ts
  * Prereq: mob connect

@@ -1,5 +1,5 @@
 /**
- * Screen-level tests — Forms, Async, List (batch edition)
+ * Screen-level tests - Forms, Async, List (batch edition)
  * Uses device.batch() wherever semantically valid (no assertions mid-chain).
  *
  * Run:  npx vitest run examples/e2e-screens.batch.test.ts
@@ -28,7 +28,7 @@ test('login to reach dashboard', async ({ device }) => {
 test('form result screen shows submitted name and age', async ({ device }) => {
   await device.batch().tap(device.getByText('Forms screen')).waitVisible(device.getById('screen_forms'), 5_000).run()
 
-  // type + type + tap submit + wait for result screen — no assertions mid-chain
+  // type + type + tap submit + wait for result screen - no assertions mid-chain
   await device
     .batch()
     .typeInto(device.getById('input_name'), 'Alice')
@@ -47,7 +47,7 @@ test('form result screen shows submitted name and age', async ({ device }) => {
 test.skip('radio buttons are mutually exclusive', async ({ device }) => {
   await device.batch().tap(device.getByText('Forms screen')).waitVisible(device.getById('screen_forms'), 5_000).run()
 
-  // assertions interleaved between taps — cannot batch
+  // assertions interleaved between taps - cannot batch
   await expect(device.getByContentDesc('Option a radio button, selected')).toBeVisible()
 
   await device.getById('radio_option_b').tap()
@@ -64,7 +64,7 @@ test.skip('radio buttons are mutually exclusive', async ({ device }) => {
 test('switch toggles on and off', async ({ device }) => {
   await device.batch().tap(device.getByText('Forms screen')).waitVisible(device.getById('screen_forms'), 5_000).run()
 
-  // assertions interleaved between taps — cannot batch the taps
+  // assertions interleaved between taps - cannot batch the taps
   await expect(device.getByContentDesc('Enable feature toggle, currently off')).toBeVisible()
 
   await device.getById('switch_enabled').tap()
@@ -76,7 +76,7 @@ test('switch toggles on and off', async ({ device }) => {
   await device.batch().goBack().waitVisible(device.getByContentDesc('Dashboard screen')).run()
 }, 20_000)
 
-test.skip('checkboxes are independent — all three can be checked at once', async ({ device }) => {
+test.skip('checkboxes are independent - all three can be checked at once', async ({ device }) => {
   await device.batch().tap(device.getByText('Forms screen')).waitVisible(device.getById('screen_forms'), 5_000).run()
 
   for (const key of ['alpha', 'beta', 'gamma']) {
@@ -116,7 +116,7 @@ test.skip('submitted form result includes switch and radio values', async ({ dev
 test('load data shows spinner then success result', async ({ device }) => {
   await device.batch().tap(device.getByText('Async screen')).waitVisible(device.getById('screen_async'), 5_000).run()
 
-  // tap + wait for spinner + wait for spinner gone + wait for success — one shot
+  // tap + wait for spinner + wait for spinner gone + wait for success - one shot
   await device
     .batch()
     .tap(device.getById('btn_load'))
@@ -149,7 +149,7 @@ test('force-error checkbox makes load produce an error state', async ({ device }
 test('unchecking force-error and tapping retry reaches success state', async ({ device }) => {
   await device.batch().tap(device.getByText('Async screen')).waitVisible(device.getById('screen_async'), 5_000).run()
 
-  // trigger error — no assertion between checkbox tap and load tap
+  // trigger error - no assertion between checkbox tap and load tap
   await device
     .batch()
     .tap(device.getById('checkbox_should_fail'))

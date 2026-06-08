@@ -1,5 +1,5 @@
 /**
- * Events — device.on/off, waitForEvent, idle, waitForNavigation, StateGraph (individual edition)
+ * Events - device.on/off, waitForEvent, idle, waitForNavigation, StateGraph (individual edition)
  *
  * Run:  npx vitest run examples/individual/events.individual.test.ts
  * Prereq: mob connect
@@ -93,7 +93,7 @@ test('waitForEvent times out when event never fires', async ({ device }) => {
 
 test('device.idle resolves after dashboard counter tick fires', async ({ device }) => {
   await login(device)
-  // Dashboard counter ticks every 1s — idle with quietMs=300 should settle after one tick
+  // Dashboard counter ticks every 1s - idle with quietMs=300 should settle after one tick
   await device.idle(300, 5_000)
 }, 20_000)
 
@@ -137,7 +137,7 @@ test('resetApp brings back the login screen with a populated tree', async ({ dev
 }, 30_000)
 
 test('resetApp with clearData false relaunches without wiping fields', async ({ device }) => {
-  // Type into email — after clear-less reset the field resets anyway (app state not persisted)
+  // Type into email - after clear-less reset the field resets anyway (app state not persisted)
   await device.resetApp('com.nova.testapp', { clearData: false })
   await expect(device.getById('input_email')).toBeVisible({ timeout: 10_000 })
   await device.goBack()

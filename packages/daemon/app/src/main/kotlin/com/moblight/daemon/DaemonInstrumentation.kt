@@ -16,7 +16,7 @@ class DaemonInstrumentation : Instrumentation() {
         val uiAuto = getUiAutomation()
         val server = GrpcServer(uiAuto)
         server.start(port = 7777)
-        // Block forever — the daemon stays alive for the whole test session
+        // Block forever - the daemon stays alive for the whole test session
         Thread.currentThread().join()
     }
 }

@@ -99,7 +99,7 @@ describe('TreeCache.applyDiffs()', () => {
     expect(callCount).toBe(1)
   })
 
-  it('empty diff list is a no-op — tree unchanged', async () => {
+  it('empty diff list is a no-op - tree unchanged', async () => {
     const a = node({ node_key: 'a', text: 'A' })
     const cache = new TreeCache(stubGrpc(tree(a)))
     await cache.get()
@@ -111,7 +111,7 @@ describe('TreeCache.applyDiffs()', () => {
 
 // ── concurrent invalidation during fetch ─────────────────────────────────────
 
-describe('TreeCache.get() — concurrent invalidation', () => {
+describe('TreeCache.get() - concurrent invalidation', () => {
   it('cache stays dirty when invalidate() fires while RPC is in-flight', async () => {
     const { promise, resolve } = deferred<AccessibilityTree>()
     let callCount = 0
@@ -200,7 +200,7 @@ describe('TreeCache.query()', () => {
     expect(cache.query({ contentDesc: 'Submit' })).toHaveLength(0)
   })
 
-  it('resourceId: suffix match — short id matches full qualified id', async () => {
+  it('resourceId: suffix match - short id matches full qualified id', async () => {
     const a = node({ node_key: 'a', resource_id: 'com.example:id/btn_login' })
     const cache = new TreeCache(stubGrpc(tree(a)))
     await cache.get()

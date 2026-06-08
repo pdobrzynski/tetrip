@@ -1,6 +1,6 @@
 // Helpers for throwing errors whose stack points at the user's test code,
 // not at moblight internals.  Async methods that reject inside a setTimeout
-// or several `await` hops would otherwise lose the original call frames —
+// or several `await` hops would otherwise lose the original call frames -
 // callers should capture `callerStack()` synchronously on entry and pass
 // the resulting string to `userError()` when throwing/rejecting.
 

@@ -51,7 +51,7 @@ message AccessibilityNode {
   bool   editable     = 12;  // isEditable()
   bool   scrollable   = 13;  // isScrollable()
   string node_key     = 14;  // stable identity: resource_id or "className:treeDepthPath"
-  int32  content_hash = 15;  // hash of all visible state — unchanged nodes are skipped in diffs
+  int32  content_hash = 15;  // hash of all visible state - unchanged nodes are skipped in diffs
   bool   long_clickable  = 16;  // isLongClickable()
   bool   focusable       = 17;  // isFocusable()
   bool   selected        = 18;  // isSelected()
@@ -59,8 +59,8 @@ message AccessibilityNode {
   bool   password        = 20;  // isPassword()
   string hint            = 21;  // getHintText()
   string package_name    = 22;  // getPackageName()
-  repeated string actions = 23; // getActionList() — semantic action names
-  string role_description = 24; // setRoleDescription() — populated by Compose semantics, AppCompat
+  repeated string actions = 23; // getActionList() - semantic action names
+  string role_description = 24; // setRoleDescription() - populated by Compose semantics, AppCompat
 }
 
 message Rect { int32 left=1; int32 top=2; int32 right=3; int32 bottom=4; }
@@ -177,7 +177,7 @@ message InteractResult {
 // A unified, low-overhead timeline of daemon (and client-side, merged in viewer)
 // events. Daemon emits monotonic timestamps via SystemClock.elapsedRealtimeNanos();
 // one wall_ms baseline is sent at stream start so the client can plot daemon and
-// client events on a shared timeline. Emission is gated behind a debug flag —
+// client events on a shared timeline. Emission is gated behind a debug flag -
 // disabled by default, near-zero overhead when off.
 
 enum DiagnosticCategory {

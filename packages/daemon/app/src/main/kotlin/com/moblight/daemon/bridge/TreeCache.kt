@@ -122,7 +122,7 @@ class TreeCache(private val bridge: UiAutomationBridge) {
 
     // ── Diff helpers ──────────────────────────────────────────────────────────
 
-    /** Identity key pre-computed by UiAutomationBridge — just read it off. */
+    /** Identity key pre-computed by UiAutomationBridge - just read it off. */
     private fun nodeKey(n: AccessibilityNode): String = n.nodeKey
 
     private fun computeDiff(prev: AccessibilityTree?, next: AccessibilityTree): List<NodeDiff> {
@@ -151,7 +151,7 @@ class TreeCache(private val bridge: UiAutomationBridge) {
                         .setKey(key)
                         .setNode(newNode)
                         .build())
-                // Skip nodes whose content hash hasn't changed — no update needed.
+                // Skip nodes whose content hash hasn't changed - no update needed.
                 oldNode.contentHash != newNode.contentHash ->
                     diffs.add(NodeDiff.newBuilder()
                         .setKind(NodeDiff.Kind.CHANGED)

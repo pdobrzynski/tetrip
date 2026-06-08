@@ -56,10 +56,10 @@ export interface MoblightConfig {
      * When to save a trace. Applies to all `makeTest()` calls that don't
      * set `traceMode` explicitly.
      *
-     * - `'off'`        — never save a trace
-     * - `'on'`         — save every test's trace
-     * - `'on-failure'` — save only failing tests' traces
-     * - `'on-retry'`   — save the trace of each retry attempt
+     * - `'off'`        - never save a trace
+     * - `'on'`         - save every test's trace
+     * - `'on-failure'` - save only failing tests' traces
+     * - `'on-retry'`   - save the trace of each retry attempt
      *
      * @default 'on'
      */
@@ -67,10 +67,10 @@ export interface MoblightConfig {
     /**
      * When to capture screenshots.
      *
-     * - `'off'`        — no screenshots at all, including no failure screenshot
-     * - `'on-failure'` — capture one screenshot at test end when the test fails;
+     * - `'off'`        - no screenshots at all, including no failure screenshot
+     * - `'on-failure'` - capture one screenshot at test end when the test fails;
      *                    zero overhead on passing tests (default)
-     * - `'on-action'`  — capture after every action + on failure; highest detail,
+     * - `'on-action'`  - capture after every action + on failure; highest detail,
      *                    highest overhead
      *
      * @default 'on-failure'
@@ -92,7 +92,7 @@ export interface MoblightConfig {
   visualTesting?: {
     /** Directory for reference PNGs. Default: auto-computed as `{testFileDir}/{testFile}-visual` next to each test file. */
     snapshotDir?: string
-    /** pixelmatch per-pixel threshold (0–1). Default: 0.1 */
+    /** pixelmatch per-pixel threshold (0-1). Default: 0.1 */
     threshold?: number
   }
 }

@@ -33,7 +33,7 @@ export interface BatchResult {
 /**
  * Queues multiple actions and sends them in a single gRPC round-trip.
  *
- * Locators are resolved from the current TreeCache snapshot at run() time —
+ * Locators are resolved from the current TreeCache snapshot at run() time -
  * no extra getTree() RPC is needed if the cache is already warm.
  *
  * @example
@@ -173,7 +173,7 @@ export class BatchBuilder {
   /**
    * Resolves a single pending action, retrying locator lookups with fresh
    * snapshots until `timeout` elapses. Coordinate/text actions resolve
-   * immediately — they carry no element reference to wait for.
+   * immediately - they carry no element reference to wait for.
    */
   private async resolveStep(p: PendingAction, step: number, timeout: number, stack: string): Promise<BatchAction> {
     if (
@@ -256,10 +256,10 @@ export class BatchBuilder {
   private editableIndexOf(locator: Locator, step: number, stack: string): number {
     const nodes = this.treeCache.query(locator.query)
     const node = nodes[0]
-    if (!node) throw userError(`Batch step ${step}: element not found — ${describeQuery(locator.query)}`, stack)
+    if (!node) throw userError(`Batch step ${step}: element not found - ${describeQuery(locator.query)}`, stack)
     const editables = this.treeCache.editableNodes()
     const index = editables.indexOf(node)
-    if (index === -1) throw userError(`Batch step ${step}: element is not editable — ${describeQuery(locator.query)}`, stack)
+    if (index === -1) throw userError(`Batch step ${step}: element is not editable - ${describeQuery(locator.query)}`, stack)
     return index
   }
 
@@ -269,7 +269,7 @@ export class BatchBuilder {
    *
    * If the node is already in the snapshot, we return its full node_key (exact match).
    * If not (e.g. waiting for a node that appears after a batch action), we fall back
-   * to the resourceId suffix — the daemon matches with endsWith so this still resolves
+   * to the resourceId suffix - the daemon matches with endsWith so this still resolves
    * correctly once the node appears.
    */
   private nodeKeyOf(locator: Locator, step: number, stack: string): string {
@@ -281,7 +281,7 @@ export class BatchBuilder {
     if (q.contentDesc) return `@desc:${q.contentDesc}`
     if (q.text) return `@text:${q.text}`
     throw userError(
-      `Batch step ${step}: cannot derive wait key — node not found and query has no ` +
+      `Batch step ${step}: cannot derive wait key - node not found and query has no ` +
         `resourceId, contentDesc, or text to fall back on. ${describeQuery(q)}`,
       stack
     )

@@ -20,7 +20,7 @@ const MIME: Record<string, string> = {
 
 export const showTraceCommand = new Command('show-trace')
   .description('Open the trace viewer in the default browser')
-  .argument('[target]', 'Test name to open directly (optional — opens the index otherwise)')
+  .argument('[target]', 'Test name to open directly (optional - opens the index otherwise)')
   .option('-d, --dir <dir>', 'Trace output directory', 'results/traces')
   .option('-p, --port <port>', 'Viewer server port', '4444')
   .action((target: string | undefined, opts: { dir: string; port: string }) => {

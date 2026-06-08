@@ -29,7 +29,7 @@ object AccessibilityStream {
     // (e.g. Compose contentDescription driven by Modifier.semantics).
     private const val POLL_INTERVAL_MS = 200L
 
-    // Skip a poll iteration if a real event fired within this window — keeps
+    // Skip a poll iteration if a real event fired within this window - keeps
     // the watchdog from racing the event-driven debouncer for the same change.
     private const val POLL_QUIESCE_MS = 200L
 
@@ -41,13 +41,13 @@ object AccessibilityStream {
     private val attached = AtomicBoolean(false)
 
     class AlreadyAttachedException : IllegalStateException(
-        "AccessibilityStream already attached — only one streamEvents client is supported at a time"
+        "AccessibilityStream already attached - only one streamEvents client is supported at a time"
     )
 
     /**
      * Registers an accessibility-event listener and starts coalescing events into
      * UIEvent emissions. Returns a [Closeable] that cancels the coroutine scope
-     * and clears the listener — caller must invoke [Closeable.close] when the
+     * and clears the listener - caller must invoke [Closeable.close] when the
      * stream ends, otherwise orphaned scopes keep firing into closed flows.
      *
      * Throws [AlreadyAttachedException] if another caller is already attached.
@@ -76,14 +76,14 @@ object AccessibilityStream {
                 event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED
 
             // Window transition events fire with no source on navigation and dialog
-            // appearances — let them through. Everything else with no source is noise.
+            // appearances - let them through. Everything else with no source is noise.
             if (event.source == null && !isWindowTransition) return@setOnAccessibilityEventListener
 
             lastEventTime = System.currentTimeMillis()
             debounceJob?.cancel()
 
             if (isWindowTransition) {
-                // Derive package from new windows on WINDOWS_CHANGED (window-layer approach —
+                // Derive package from new windows on WINDOWS_CHANGED (window-layer approach -
                 // locale-independent, fires before content diffs arrive), or fall back to
                 // event.packageName on WINDOW_STATE_CHANGED.
                 val pkg = if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
@@ -99,7 +99,7 @@ object AccessibilityStream {
                     event.packageName?.toString() ?: ""
                 }
 
-                // Screen transitions need immediate notification — don't wait for idle.
+                // Screen transitions need immediate notification - don't wait for idle.
                 debounceJob = scope.launch {
                     val diffs = onInvalidate()
                     dispatchEvent(diffs, emit, pkg, isWindowTransition = true)
@@ -159,7 +159,7 @@ object AccessibilityStream {
             if (destination != null) builder.setDestination(destination)
             emit(builder.build())
         } catch (e: Exception) {
-            // Flow channel closed — listener will be GC'd. Log so `adb logcat -s moblight`
+            // Flow channel closed - listener will be GC'd. Log so `adb logcat -s moblight`
             // shows when listeners are firing into a closed flow (indicates a leaked scope).
             Log.w("moblight", "dispatchEvent failed", e)
         }
@@ -182,7 +182,7 @@ object AccessibilityStream {
 
     /**
      * Derives a semantic event type from the diff set rather than from the raw
-     * Android event type (which is unreliable — TYPE_WINDOW_CONTENT_CHANGED fires
+     * Android event type (which is unreliable - TYPE_WINDOW_CONTENT_CHANGED fires
      * for animations, focus shifts, and actual content changes alike).
      *
      * Priority: REMOVED > APPEARED > TEXT/FOCUS changes > FRAME_STABLE (no diffs).

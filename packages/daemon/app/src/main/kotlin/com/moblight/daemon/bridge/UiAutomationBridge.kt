@@ -19,7 +19,7 @@ class UiAutomationBridge(private val uiAuto: UiAutomation) {
     /**
      * DFS traversal that flattens the hierarchy into a list.
      *
-     * @param path  position string like "0", "0/2", "0/2/1" — stable across
+     * @param path  position string like "0", "0/2", "0/2/1" - stable across
      *              events as long as the tree structure doesn't change.
      *              Used as the fallback identity key for anonymous nodes.
      */

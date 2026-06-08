@@ -1,5 +1,5 @@
 // /**
-//  * Tree debugger — logs every node in the accessibility tree so you can see
+//  * Tree debugger - logs every node in the accessibility tree so you can see
 //  * exactly what locator strategies are available.
 //  *
 //  * Run:  npx ts-node examples/debug-tree.ts
@@ -42,12 +42,12 @@ function printNode(node: AccessibilityNode, depth = 0): void {
   const w = b.right - b.left
   const h = b.bottom - b.top
   parts.push(`bounds:      (${b.left},${b.top}) ${w}×${h}px`)
-  //   // Copy-paste ready — paste either form directly into getByBounds()
+  //   // Copy-paste ready - paste either form directly into getByBounds()
   parts.push(`getByBounds: { left: ${b.left}, top: ${b.top}, width: ${w}, height: ${h} }`)
   parts.push(`           | { left: ${b.left}, top: ${b.top}, right: ${b.right}, bottom: ${b.bottom} }`)
 
   if (parts.length === 0) {
-    // Node has no identifiable properties — still show class so tree shape is visible
+    // Node has no identifiable properties - still show class so tree shape is visible
     parts.push(`className: "${node.class_name}" (no text / id)`)
   }
 

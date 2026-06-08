@@ -5,7 +5,7 @@
     <!-- Required for FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES; grant via adb after install -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"/>
 
-    <!-- Targets the test app — daemon instruments it to get UiAutomation access -->
+    <!-- Targets the test app - daemon instruments it to get UiAutomation access -->
     <instrumentation
         android:name=".DaemonInstrumentation"
         android:targetPackage="com.moblight.daemon"

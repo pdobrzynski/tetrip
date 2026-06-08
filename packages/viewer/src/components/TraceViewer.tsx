@@ -133,7 +133,7 @@ export default function TraceViewer({ adapter }: Props) {
               whiteSpace: 'nowrap',
             }}
           >
-            {meta?.test ?? '—'}
+            {meta?.test ?? '-'}
           </span>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4 }}>
             {meta?.status && (
@@ -176,7 +176,7 @@ export default function TraceViewer({ adapter }: Props) {
         {/* Hero timeline */}
         <Timeline steps={steps} selected={selected} totalMs={totalMs} onSelect={handleSelect} />
 
-        {/* Diagnostics swimlanes — only when the run wrote diagnostics.jsonl */}
+        {/* Diagnostics swimlanes - only when the run wrote diagnostics.jsonl */}
         {diagnostics && diagnostics.events.length > 0 && (
           <DiagnosticsTimeline
             bundle={diagnostics}

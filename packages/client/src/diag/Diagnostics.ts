@@ -20,10 +20,10 @@ import type {
  * timestamps, and short numeric IDs for correlation.
  *
  * Two responsibilities:
- *  1. Local-only emission — Locator/Waiter/BatchBuilder emit here even when
+ *  1. Local-only emission - Locator/Waiter/BatchBuilder emit here even when
  *     the daemon stream is not connected. This is what makes the bus
  *     "standalone" (per phase 1 decision).
- *  2. Daemon merge — DiagnosticsStream consumes the daemon's StreamDiagnostics
+ *  2. Daemon merge - DiagnosticsStream consumes the daemon's StreamDiagnostics
  *     RPC and forwards events here verbatim (tagged source="daemon"). The bus
  *     does not rewrite `mono_ns` on daemon events; the daemon→client clock
  *     offset is tracked separately and written as a header line in the JSONL
@@ -31,7 +31,7 @@ import type {
  *
  * Gating: enabled when MOBLIGHT_DIAG is set to a truthy value, or when
  * `Diagnostics.setEnabled(true)` is called by a test/harness. Disabled by
- * default — emitters short-circuit on a single boolean read.
+ * default - emitters short-circuit on a single boolean read.
  */
 export class DiagnosticsBus {
   // Per-category ring buffer sizes. Identical defaults to the daemon side
@@ -91,7 +91,7 @@ export class DiagnosticsBus {
   /**
    * Monotonic nanosecond timestamp, same domain as `performance.now()`.
    * Daemon events carry `SystemClock.elapsedRealtimeNanos()` which lives in a
-   * different domain — the consumer captures the offset on first event.
+   * different domain - the consumer captures the offset on first event.
    */
   monoNs(): number {
     // performance.now() is millis as a double; multiply to ns. The viewer
@@ -103,7 +103,7 @@ export class DiagnosticsBus {
 
   /**
    * Called once by DiagnosticsStream with the offset that maps a daemon
-   * mono_ns to a client mono_ns. Subsequent calls are ignored — the first
+   * mono_ns to a client mono_ns. Subsequent calls are ignored - the first
    * event of a session anchors the timeline.
    */
   setDaemonMonoOffsetNs(offsetNs: number): void {
@@ -135,7 +135,7 @@ export class DiagnosticsBus {
   /**
    * Drop a fully-formed event on the bus. Used by the daemon stream consumer
    * (events already have source="daemon" set). Local emitters should prefer
-   * the typed helpers below — they fill in source/category/mono_ns.
+   * the typed helpers below - they fill in source/category/mono_ns.
    */
   emitRaw(event: DiagnosticEvent): void {
     if (!this._enabled) return
@@ -249,5 +249,5 @@ export class DiagnosticsBus {
   }
 }
 
-/** Process-wide singleton — Diagnostics state is shared across all sessions. */
+/** Process-wide singleton - Diagnostics state is shared across all sessions. */
 export const Diagnostics = new DiagnosticsBus()

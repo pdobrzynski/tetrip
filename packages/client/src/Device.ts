@@ -15,6 +15,7 @@ import { userError } from './utils/userError.js'
 import { BatchBuilder } from './BatchBuilder.js'
 import { Diagnostics } from './diag/Diagnostics.js'
 import { DiagnosticsStreamConsumer } from './diag/DiagnosticsStream.js'
+import { RECORD_ACTION } from './internal.js'
 
 export type NavigationEvent = { from: string; to: string; fromLabel: string; toLabel: string }
 
@@ -49,7 +50,7 @@ export type KeyCode =
   | 'dpad_right'
   | 'dpad_center'
 
-/** Logical role identifiers — matched against className OR roleDescription. */
+/** Logical role identifiers - matched against className OR roleDescription. */
 export type Role =
   | 'button' // android.widget.Button / Compose Button
   | 'textbox' // android.widget.EditText / Compose TextField
@@ -82,16 +83,13 @@ export class Device {
   private _anrDialogOpen = false
   private readonly graph = new StateGraph()
 
-  /** @internal — set by the trace fixture so `expect(device).toHaveView()` can derive a snapshot dir. */
-  _testFilepath?: string
-
-  /** @internal — diagnostics stream consumer; null when MOBLIGHT_DIAG is off. */
+  /** @internal - diagnostics stream consumer; null when MOBLIGHT_DIAG is off. */
   private diagnosticsStream: DiagnosticsStreamConsumer | null = null
 
   private readonly emitAction = (e: ActionEvent) => this.publicEmitter.emit('action', e)
 
-  /** @internal — used by `expect(...)` to emit synthesized assertion events into the trace. */
-  _recordAction(e: ActionEvent): void {
+  /** @internal - used by `expect(...)` to emit synthesized assertion events into the trace. */
+  readonly [RECORD_ACTION] = (e: ActionEvent): void => {
     this.emitAction(e)
   }
 
@@ -104,7 +102,7 @@ export class Device {
     this.waiter = new Waiter(events, this.treeCache)
     events.on('event', async (event: UIEvent) => {
       // Empty-diff events (FRAME_STABLE, no-op FOCUS_CHANGED) carry no tree
-      // change — the cached snapshot is still valid. Invalidating here would
+      // change - the cached snapshot is still valid. Invalidating here would
       // force the next read to issue a full getTree() RPC, defeating the
       // local-cache design. applyDiffs() self-invalidates when no snapshot
       // exists yet, so the unpopulated case is handled too.
@@ -195,7 +193,7 @@ export class Device {
     return this.waiter.waitUntil(predicate, timeout, undefined, stack)
   }
 
-  /** Low-level locator — compose any combination of query fields. */
+  /** Low-level locator - compose any combination of query fields. */
   locator(query: LocatorQuery): Locator {
     return new Locator(query, this.waiter, this.treeCache, this.grpc, undefined, this.emitAction)
   }
@@ -355,7 +353,7 @@ export class Device {
    *
    * The label compared against `to` is the daemon's stripped destination
    * resource_id on `NAVIGATION` events, falling back to `StateDetector.label`
-   * for events without a destination — both sources are populated for
+   * for events without a destination - both sources are populated for
    * Compose `Modifier.testTag` and native `android:id` screens alike.
    *
    * @example

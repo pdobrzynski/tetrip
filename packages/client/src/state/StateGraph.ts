@@ -1,6 +1,6 @@
 /**
  * Tracks the most recent state hash so navigation events can name the
- * previous screen. Visit counts and edge tracking were unused — kept the
+ * previous screen. Visit counts and edge tracking were unused - kept the
  * surface minimal until a public consumer exists for them.
  */
 export class StateGraph {

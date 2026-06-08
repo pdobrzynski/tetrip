@@ -103,7 +103,7 @@ function printNextSteps(includesExamples?: boolean): void {
   console.log('        npx moblight install')
   console.log('  2.  Start the daemon and open the ADB tunnel:')
   console.log('        npx moblight connect')
-  console.log('  3.  Edit ./tests/example.test.ts — replace APP_ID and the locator IDs.')
+  console.log('  3.  Edit ./tests/example.test.ts - replace APP_ID and the locator IDs.')
   console.log('  4.  Run the suite:')
   console.log('        npx moblight run')
   if (includesExamples) {

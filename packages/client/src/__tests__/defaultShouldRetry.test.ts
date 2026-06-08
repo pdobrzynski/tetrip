@@ -3,7 +3,7 @@ import { defaultShouldRetry } from '../fixtures.js'
 
 // ── non-Error values → never retry ───────────────────────────────────────────
 
-describe('defaultShouldRetry() — non-Error inputs', () => {
+describe('defaultShouldRetry() - non-Error inputs', () => {
   it('returns false for null', () => {
     expect(defaultShouldRetry(null)).toBe(false)
   })
@@ -23,7 +23,7 @@ describe('defaultShouldRetry() — non-Error inputs', () => {
 
 // ── assertion errors → real failures, do not retry ───────────────────────────
 
-describe('defaultShouldRetry() — assertion errors', () => {
+describe('defaultShouldRetry() - assertion errors', () => {
   it('returns false for an Error with name AssertionError', () => {
     const err = new Error('expected true')
     err.name = 'AssertionError'
@@ -33,7 +33,7 @@ describe('defaultShouldRetry() — assertion errors', () => {
 
 // ── reset() failure → do not retry ───────────────────────────────────────────
 
-describe('defaultShouldRetry() — reset() failures', () => {
+describe('defaultShouldRetry() - reset() failures', () => {
   it('returns false when message starts with "reset() failed"', () => {
     expect(defaultShouldRetry(new Error('reset() failed: device disconnected'))).toBe(false)
   })
@@ -43,14 +43,14 @@ describe('defaultShouldRetry() — reset() failures', () => {
   })
 
   it('does not block errors that merely contain "reset() failed" mid-message', () => {
-    // "startsWith" means a prefix match only — mid-string occurrences are not excluded
+    // "startsWith" means a prefix match only - mid-string occurrences are not excluded
     expect(defaultShouldRetry(new Error('wrapped: reset() failed here'))).toBe(false)
   })
 })
 
 // ── timeout errors → transient, retry ────────────────────────────────────────
 
-describe('defaultShouldRetry() — timeout errors', () => {
+describe('defaultShouldRetry() - timeout errors', () => {
   it('returns true for "timed out"', () => {
     expect(defaultShouldRetry(new Error('locator timed out after 5000ms'))).toBe(true)
   })
@@ -59,18 +59,18 @@ describe('defaultShouldRetry() — timeout errors', () => {
     expect(defaultShouldRetry(new Error('waitForActionable timeout'))).toBe(true)
   })
 
-  it('matches case-insensitively — "Timed Out"', () => {
+  it('matches case-insensitively - "Timed Out"', () => {
     expect(defaultShouldRetry(new Error('Timed Out waiting for element'))).toBe(true)
   })
 
-  it('matches case-insensitively — "TIMEOUT"', () => {
+  it('matches case-insensitively - "TIMEOUT"', () => {
     expect(defaultShouldRetry(new Error('TIMEOUT exceeded'))).toBe(true)
   })
 })
 
 // ── gRPC transport errors → transient, retry ─────────────────────────────────
 
-describe('defaultShouldRetry() — gRPC transport errors', () => {
+describe('defaultShouldRetry() - gRPC transport errors', () => {
   it('returns true for UNAVAILABLE', () => {
     expect(defaultShouldRetry(new Error('14 UNAVAILABLE: Connection refused'))).toBe(true)
   })
@@ -82,7 +82,7 @@ describe('defaultShouldRetry() — gRPC transport errors', () => {
 
 // ── ADB / daemon connection errors → transient, retry ────────────────────────
 
-describe('defaultShouldRetry() — connection errors', () => {
+describe('defaultShouldRetry() - connection errors', () => {
   it('returns true for "Could not connect"', () => {
     expect(defaultShouldRetry(new Error('Could not connect to daemon on port 7777'))).toBe(true)
   })
@@ -90,7 +90,7 @@ describe('defaultShouldRetry() — connection errors', () => {
 
 // ── generic errors → real failures, do not retry ─────────────────────────────
 
-describe('defaultShouldRetry() — generic errors', () => {
+describe('defaultShouldRetry() - generic errors', () => {
   it('returns false for a plain Error with an unrecognised message', () => {
     expect(defaultShouldRetry(new Error('something went wrong'))).toBe(false)
   })

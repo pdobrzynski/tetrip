@@ -31,7 +31,7 @@ export class AnrDialog {
     this.type = type
   }
 
-  /** Clicks "Wait" — keeps the app alive. Only present on ANR dialogs, not crashes. */
+  /** Clicks "Wait" - keeps the app alive. Only present on ANR dialogs, not crashes. */
   async wait(): Promise<void> {
     const stack = callerStack()
     await this.tapFirst([{ resourceId: 'aerr_wait' }, { text: 'Wait' }], stack)
@@ -83,9 +83,9 @@ const ANR_TITLE_PATTERNS = ["isn't responding", "keeps stopping", "has stopped"]
  * or `null` otherwise.
  *
  * Detection uses two signals:
- *  1. Diff-based: ADDED nodes contain Android error dialog resource IDs —
+ *  1. Diff-based: ADDED nodes contain Android error dialog resource IDs -
  *     locale-independent and works across API levels.
- *  2. Text fallback: ADDED node text matches known ANR/crash title patterns —
+ *  2. Text fallback: ADDED node text matches known ANR/crash title patterns -
  *     catches cases where resource IDs differ from the standard set (custom ROMs,
  *     API level variations).
  */

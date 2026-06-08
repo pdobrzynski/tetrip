@@ -33,7 +33,7 @@ async function loadVitestNode(): Promise<typeof import('vitest/node')> {
 
 export const runCommand = new Command('run')
   .description('Discover devices, verify daemons, and run the test suite in parallel')
-  .argument('[patterns...]', 'Test file glob patterns — forwarded to Vitest (default: vitest config)')
+  .argument('[patterns...]', 'Test file glob patterns - forwarded to Vitest (default: vitest config)')
   .option('-s, --serial <serials>', 'Comma-separated device serials (overrides config and auto-detect)')
   .option('-w, --workers <n>', 'Parallel workers (default: one per device)')
   .option('--skip-check', 'Skip daemon reachability check')
@@ -62,7 +62,7 @@ export const runCommand = new Command('run')
       } else if (config.devices?.length) {
         devices = config.devices
       } else {
-        process.stdout.write('No devices configured — detecting via adb...\n')
+        process.stdout.write('No devices configured - detecting via adb...\n')
         devices = await detectDevices()
       }
 
@@ -90,7 +90,7 @@ export const runCommand = new Command('run')
           if (!opts.autoConnect) {
             console.error('\nDaemon not reachable on:')
             for (const d of failed) {
-              console.error(`  ${d.serial}  —  run: moblight connect -s ${d.serial}`)
+              console.error(`  ${d.serial}  -  run: moblight connect -s ${d.serial}`)
             }
             process.exit(1)
           }
@@ -107,7 +107,7 @@ export const runCommand = new Command('run')
             if (r.status === 'fulfilled') {
               console.log(`  ✓  ${dev.serial}${tag}`)
             } else {
-              console.error(`  ✗  ${dev.serial}${tag} — ${(r as PromiseRejectedResult).reason.message}`)
+              console.error(`  ✗  ${dev.serial}${tag} - ${(r as PromiseRejectedResult).reason.message}`)
               anyFailed = true
             }
           }
@@ -126,7 +126,7 @@ export const runCommand = new Command('run')
       process.env.MOBLIGHT_POOL_PORT = String(server.port)
 
       const names = poolDevices.map((d) => `${d.serial}:${d.port}${d.name ? ` (${d.name})` : ''}`).join(', ')
-      console.log(`[moblight] pool ready — ${poolDevices.length} device(s): ${names}`)
+      console.log(`[moblight] pool ready - ${poolDevices.length} device(s): ${names}`)
 
       const outDir = config.outputDir ?? './results'
       if (config.trace?.mode) process.env.MOBLIGHT_TRACE_MODE = config.trace.mode
@@ -142,7 +142,7 @@ export const runCommand = new Command('run')
 
       const testPatterns = patterns.length > 0 ? patterns : (config.testMatch ?? [])
 
-      console.log(`\nStarting moblight — ${workerCount} worker(s)\n`)
+      console.log(`\nStarting moblight - ${workerCount} worker(s)\n`)
 
       try {
         const vitestNode = await loadVitestNode()

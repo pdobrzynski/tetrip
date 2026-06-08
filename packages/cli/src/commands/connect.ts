@@ -100,7 +100,7 @@ function waitForGrpc(address: string, timeoutMs: number): Promise<void> {
       channel.watchConnectivityState(state, deadline, (err) => {
         if (err) {
           channel.close()
-          reject(new Error(`Daemon on ${address} did not start within ${timeoutMs}ms — is the APK installed?`))
+          reject(new Error(`Daemon on ${address} did not start within ${timeoutMs}ms - is the APK installed?`))
         } else {
           check()
         }

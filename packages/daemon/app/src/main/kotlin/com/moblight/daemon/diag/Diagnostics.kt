@@ -64,7 +64,7 @@ object Diagnostics {
 
     /**
      * True when emission should run: a gRPC subscriber is attached, or a test
-     * has flipped [forceEnabled]. Read on every emit site — keep it a fast
+     * has flipped [forceEnabled]. Read on every emit site - keep it a fast
      * volatile read.
      */
     val enabled: Boolean
@@ -93,7 +93,7 @@ object Diagnostics {
             while (ring.size >= cap) ring.removeFirst()
             ring.addLast(event)
         }
-        // tryEmit on the hot SharedFlow — if no subscribers / buffer full, drop.
+        // tryEmit on the hot SharedFlow - if no subscribers / buffer full, drop.
         // Replay on subscribe is served from the ring buffer, not the SharedFlow.
         live.tryEmit(event)
     }
@@ -109,7 +109,7 @@ object Diagnostics {
         return out
     }
 
-    /** Test helper — wipes all ring buffers. */
+    /** Test helper - wipes all ring buffers. */
     fun clear() {
         for ((_, ring) in buffers) synchronized(ring) { ring.clear() }
     }

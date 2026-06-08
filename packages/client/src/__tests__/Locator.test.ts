@@ -121,13 +121,13 @@ describe('describeQuery()', () => {
     expect(describeQuery({ name: 'Dashboard' })).toBe("locator({ name: 'Dashboard' })")
   })
 
-  it('bounds field — right/bottom form', () => {
+  it('bounds field - right/bottom form', () => {
     expect(describeQuery({ bounds: { left: 0, top: 0, right: 100, bottom: 50 } })).toBe(
       'locator({ bounds: (0,0)→(100,50) })'
     )
   })
 
-  it('bounds field — with tolerance', () => {
+  it('bounds field - with tolerance', () => {
     expect(describeQuery({ bounds: { left: 0, top: 0, right: 100, bottom: 50, tolerance: 5 } })).toBe(
       'locator({ bounds: (0,0)→(100,50) ±5px })'
     )
@@ -164,7 +164,7 @@ describe('findNode()', () => {
     expect(findNode([n], { contentDesc: 'Submit' })).toBeUndefined()
   })
 
-  it('resourceId: suffix match — short id matches full qualified id', () => {
+  it('resourceId: suffix match - short id matches full qualified id', () => {
     const n = node({ node_key: 'a', resource_id: 'com.example:id/btn_login' })
     expect(findNode([n], { resourceId: 'btn_login' })).toBe(n)
     expect(findNode([n], { resourceId: 'com.example:id/btn_login' })).toBe(n)
@@ -196,7 +196,7 @@ describe('findNode()', () => {
     expect(findNode([a, b], { text: 'OK', className: 'TextView' })).toBe(b)
   })
 
-  it('searches children recursively — depth-first', () => {
+  it('searches children recursively - depth-first', () => {
     const child = node({ node_key: 'child', text: 'deep' })
     const parent = node({ node_key: 'parent', children: [child] })
     expect(findNode([parent], { text: 'deep' })).toBe(child)
@@ -240,23 +240,23 @@ describe('Locator.count()', () => {
 
 describe('Locator.nth()', () => {
   it('nth(0) resolves the first match', async () => {
-    const a = node({ node_key: 'a', text: 'Item' })
-    const b = node({ node_key: 'b', text: 'Item' })
+    const a = node({ node_key: 'a', text: 'Item', resource_id: 'a' })
+    const b = node({ node_key: 'b', text: 'Item', resource_id: 'b' })
     const locator = makeLocator([a, b], { text: 'Item' }, 0)
-    expect(await locator.getAttribute('node_key')).toBe('a')
+    expect(await locator.getAttribute('resourceId')).toBe('a')
   })
 
   it('nth(1) resolves the second match', async () => {
-    const a = node({ node_key: 'a', text: 'Item' })
-    const b = node({ node_key: 'b', text: 'Item' })
+    const a = node({ node_key: 'a', text: 'Item', resource_id: 'a' })
+    const b = node({ node_key: 'b', text: 'Item', resource_id: 'b' })
     const locator = makeLocator([a, b], { text: 'Item' }, 1)
-    expect(await locator.getAttribute('node_key')).toBe('b')
+    expect(await locator.getAttribute('resourceId')).toBe('b')
   })
 
   it('nth(n) out of range returns undefined from getAttribute', async () => {
-    const a = node({ node_key: 'a', text: 'Item' })
+    const a = node({ node_key: 'a', text: 'Item', resource_id: 'a' })
     const locator = makeLocator([a], { text: 'Item' }, 5)
-    expect(await locator.getAttribute('node_key')).toBeUndefined()
+    expect(await locator.getAttribute('resourceId')).toBeUndefined()
   })
 })
 
@@ -264,12 +264,12 @@ describe('Locator.nth()', () => {
 
 describe('Locator.filter()', () => {
   it('adds criteria to the existing query', async () => {
-    const a = node({ node_key: 'a', text: 'OK', class_name: 'android.widget.Button' })
-    const b = node({ node_key: 'b', text: 'OK', class_name: 'android.widget.TextView' })
+    const a = node({ node_key: 'a', text: 'OK', class_name: 'android.widget.Button', resource_id: 'a' })
+    const b = node({ node_key: 'b', text: 'OK', class_name: 'android.widget.TextView', resource_id: 'b' })
     const base = makeLocator([a, b], { text: 'OK' })
     const filtered = base.filter({ className: 'Button' })
     expect(await filtered.count()).toBe(1)
-    expect(await filtered.getAttribute('node_key')).toBe('a')
+    expect(await filtered.getAttribute('resourceId')).toBe('a')
   })
 
   it('filter() does not mutate the original locator', async () => {

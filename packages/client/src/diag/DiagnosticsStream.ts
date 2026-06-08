@@ -48,17 +48,17 @@ export class DiagnosticsStreamConsumer {
     })
 
     this.stream.on('error', (err: Error & { code?: number }) => {
-      // Cancelled — expected on disconnect.
+      // Cancelled - expected on disconnect.
       if (err?.code === grpc.status.CANCELLED) return
       // Any other error means the daemon's diagnostics stream died.
-      // Don't crash the test — diagnostics are advisory. Log once.
+      // Don't crash the test - diagnostics are advisory. Log once.
       if (!this._stopped) {
         process.stderr.write(`[moblight] diagnostics stream error: ${err.message}\n`)
       }
     })
 
     this.stream.on('end', () => {
-      // Daemon closed the stream — nothing to do, no recovery attempt.
+      // Daemon closed the stream - nothing to do, no recovery attempt.
       // A new Device session will open a fresh stream.
     })
   }

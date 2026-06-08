@@ -20,12 +20,12 @@ service DeviceService {
   rpc HideKeyboard    (Empty)            returns (ActionResult);
   rpc BatchActions (BatchRequest)       returns (BatchResult);
   // Scrolls a container by one page using AccessibilityNodeInfo.ACTION_SCROLL_FORWARD/BACKWARD.
-  // Returns success=false when already at the end of the scrollable range — use this for stall detection.
+  // Returns success=false when already at the end of the scrollable range - use this for stall detection.
   rpc Scroll       (ScrollRequest)      returns (ActionResult);
   rpc PressKey     (PressKeyRequest)    returns (ActionResult);
   // Clears the text of the nth editable field via ACTION_SET_TEXT (index matches typeIntoNth).
   rpc ClearText    (ClearTextRequest)   returns (ActionResult);
-  // The daemon owns the full loop — no client-side polling needed.
+  // The daemon owns the full loop - no client-side polling needed.
   rpc Interact     (InteractRequest)    returns (InteractResult);
   // Low-overhead diagnostics stream (gated behind moblight.diag system property).
   // Carries a unified, monotonic-timestamped timeline of actions, a11y events,
@@ -64,7 +64,7 @@ message AccessibilityNode {
   bool   editable     = 12;  // isEditable()
   bool   scrollable   = 13;  // isScrollable()
   string node_key     = 14;  // stable identity: resource_id or "className:treeDepthPath"
-  int32  content_hash = 15;  // hash of all visible state — unchanged nodes are skipped in diffs
+  int32  content_hash = 15;  // hash of all visible state - unchanged nodes are skipped in diffs
   bool   long_clickable  = 16;  // isLongClickable()
   bool   focusable       = 17;  // isFocusable()
   bool   selected        = 18;  // isSelected()
@@ -72,8 +72,8 @@ message AccessibilityNode {
   bool   password        = 20;  // isPassword()
   string hint            = 21;  // getHintText()
   string package_name    = 22;  // getPackageName()
-  repeated string actions = 23; // getActionList() — semantic action names
-  string role_description = 24; // setRoleDescription() — populated by Compose semantics, AppCompat
+  repeated string actions = 23; // getActionList() - semantic action names
+  string role_description = 24; // setRoleDescription() - populated by Compose semantics, AppCompat
 }
 
 message Rect { int32 left=1; int32 top=2; int32 right=3; int32 bottom=4; }
@@ -93,7 +93,7 @@ message WaitCondition {
 }
 
 // Daemon looks up the node by key at execution time and taps/long-presses its
-// current center — avoids stale coordinates from the pre-batch snapshot.
+// current center - avoids stale coordinates from the pre-batch snapshot.
 message TapByKeyRequest { string node_key = 1; }
 
 message BatchAction {
@@ -135,7 +135,7 @@ message NodeDiff {
 
 // ── Interact ──────────────────────────────────────────────────────────────────
 
-// Mirrors LocatorQuery on the TS client — same matching semantics.
+// Mirrors LocatorQuery on the TS client - same matching semantics.
 message QueryLocator {
   optional string resource_id  = 1;  // suffix match
   optional string text         = 2;  // exact match
@@ -193,8 +193,8 @@ message InteractRequest {
 message InteractResult {
   bool   success     = 1;
   string error       = 2;
-  int64  started_at  = 3;  // epoch ms — when resolution began
-  int64  finished_at = 4;  // epoch ms — when idle wait resolved
+  int64  started_at  = 3;  // epoch ms - when resolution began
+  int64  finished_at = 4;  // epoch ms - when idle wait resolved
 }
 
 // ── Diagnostics ──────────────────────────────────────────────────────────────
@@ -202,7 +202,7 @@ message InteractResult {
 // A unified, low-overhead timeline of daemon (and client-side, merged in viewer)
 // events. Daemon emits monotonic timestamps via SystemClock.elapsedRealtimeNanos();
 // one wall_ms baseline is sent at stream start so the client can plot daemon and
-// client events on a shared timeline. Emission is gated behind a debug flag —
+// client events on a shared timeline. Emission is gated behind a debug flag -
 // disabled by default, near-zero overhead when off.
 
 enum DiagnosticCategory {
@@ -304,7 +304,7 @@ message UIEvent {
     NODE_DISAPPEARED = 1;
     TEXT_CHANGED     = 2;
     FOCUS_CHANGED    = 3;
-    FRAME_STABLE     = 4;  // no diffs + idle period elapsed — UI has settled
+    FRAME_STABLE     = 4;  // no diffs + idle period elapsed - UI has settled
     NAVIGATION       = 5;  // screen transition: TYPE_WINDOW_STATE_CHANGED + a screen-id node added
   }
   Type              type          = 1;

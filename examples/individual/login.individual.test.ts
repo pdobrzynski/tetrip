@@ -1,5 +1,5 @@
 /**
- * Login screen — locators, type, clear, assertions, keyboard (individual edition)
+ * Login screen - locators, type, clear, assertions, keyboard (individual edition)
  * Each test resets the app to the login screen via resetApp().
  *
  * Run:  npx vitest run examples/individual/login.individual.test.ts
@@ -30,7 +30,7 @@ test('getByContentDesc resolves the login button', async ({ device }) => {
   await expect(device.getByContentDesc('Login button')).toBeVisible()
 }, 15_000)
 
-test('getByRole textbox resolves both input fields — count returns 2', async ({ device }) => {
+test('getByRole textbox resolves both input fields - count returns 2', async ({ device }) => {
   const fields = device.getByRole('textbox')
   const n = await fields.count()
   expect(n).toBe(2)
@@ -100,9 +100,9 @@ test('submitting empty email shows Email required error', async ({ device }) => 
   // tap email so it is focused but empty, then submit
   await device.getById('input_email').tap()
   await device.getById('input_email').clearText()
-  // btn_login is disabled when fields are empty — type pw only
+  // btn_login is disabled when fields are empty - type pw only
   await device.getById('input_password').type('pw')
-  // email still empty → button disabled, can't submit — verify label stays hidden
+  // email still empty → button disabled, can't submit - verify label stays hidden
   await expect(device.getById('label_error')).toBeHidden()
 }, 15_000)
 

@@ -1,5 +1,5 @@
 /**
- * Forms screen — controls, scroll, attribute reads (individual edition)
+ * Forms screen - controls, scroll, attribute reads (individual edition)
  *
  * Run:  npx vitest run examples/individual/forms.individual.test.ts
  * Prereq: mob connect
@@ -82,7 +82,8 @@ test('isEditable true on inputs, false on screen label', async ({ device }) => {
 
 test('switch toggles on and off, contentDesc reflects state', async ({ device }) => {
   await goToForms(device)
-
+  const dupa = device.getById('switch_enabled')
+  await 
   await expect(device.getById('switch_enabled')).toHaveDescription('Enable feature toggle, currently off')
   await device.getByContentDesc('Enable feature toggle, currently off').tap()
   await expect(device.getById('switch_enabled')).toHaveDescription('Enable feature toggle, currently on')

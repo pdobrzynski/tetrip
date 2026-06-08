@@ -9,7 +9,7 @@ import { Diagnostics } from '../diag/Diagnostics.js'
 import { DiagnosticCategory } from '../generated/device.js'
 import type { DiagnosticEvent } from '../generated/device.js'
 
-// These tests run against the process-wide Diagnostics singleton — the same
+// These tests run against the process-wide Diagnostics singleton - the same
 // instance that Locator/Waiter/BatchBuilder reach into. We toggle it on in
 // beforeEach and reset state so each test sees a clean slate without
 // breaking other tests that rely on the default (disabled) state.
@@ -39,7 +39,7 @@ function stubCache(nodes: AccessibilityNode[], version = 1): TreeCache {
   return {
     get: () => Promise.resolve(tree),
     query: (q: LocatorQuery) => {
-      // Minimal matching: text / resourceId / contentDesc only — enough for
+      // Minimal matching: text / resourceId / contentDesc only - enough for
       // these tests. The full algorithm lives in Locator.findNode.
       return nodes.filter((n) => {
         if (q.text !== undefined && n.text !== q.text) return false

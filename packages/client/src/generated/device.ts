@@ -158,7 +158,7 @@ export interface AccessibilityNode {
   scrollable: boolean;
   /** stable identity: resource_id or "className:treeDepthPath" */
   node_key: string;
-  /** hash of all visible state — unchanged nodes are skipped in diffs */
+  /** hash of all visible state - unchanged nodes are skipped in diffs */
   content_hash: number;
   /** isLongClickable() */
   long_clickable: boolean;
@@ -174,9 +174,9 @@ export interface AccessibilityNode {
   hint: string;
   /** getPackageName() */
   package_name: string;
-  /** getActionList() — semantic action names */
+  /** getActionList() - semantic action names */
   actions: string[];
-  /** setRoleDescription() — populated by Compose semantics, AppCompat */
+  /** setRoleDescription() - populated by Compose semantics, AppCompat */
   role_description: string;
 }
 

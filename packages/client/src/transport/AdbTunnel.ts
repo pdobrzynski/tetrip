@@ -33,7 +33,7 @@ function resolveAdb(): string {
       return false
     }
   })
-  // Fall back to PATH lookup — execFile resolves bare names via execvp / CreateProcess.
+  // Fall back to PATH lookup - execFile resolves bare names via execvp / CreateProcess.
   // If adb isn't on PATH either, the first invocation surfaces ENOENT with the bin name.
   return found ?? bin
 }
@@ -58,7 +58,7 @@ export class AdbTunnel {
 
   /**
    * @param localPort  Host-side port that GrpcClient connects to. Default 7777.
-   * @param remotePort Device-side port the daemon listens on. Always 7777 —
+   * @param remotePort Device-side port the daemon listens on. Always 7777 -
    *                   only exposed here so tests can override without rebuilding.
    */
   static async open(serial?: string, localPort = 7777, remotePort = 7777): Promise<AdbTunnel> {

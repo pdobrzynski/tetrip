@@ -218,7 +218,7 @@ class DeviceServiceImpl(
     /**
      * Invalidates the cache, walks the fresh tree, finds the node by key, and
      * taps (or long-presses) its current center. This is the late-binding
-     * counterpart to BatchAction.tap — coordinates are resolved at execution
+     * counterpart to BatchAction.tap - coordinates are resolved at execution
      * time so preceding actions (e.g. hideKeyboard) that shift the UI don't
      * leave the client aiming at a stale position.
      */
@@ -227,7 +227,7 @@ class DeviceServiceImpl(
         val node = findNode(cache.get(), nodeKey)
             ?: return ActionResult.newBuilder()
                 .setSuccess(false)
-                .setError("tapByKey: node not found — $nodeKey")
+                .setError("tapByKey: node not found - $nodeKey")
                 .build()
         val cx = (node.bounds.left + node.bounds.right) / 2f
         val cy = (node.bounds.top  + node.bounds.bottom) / 2f
@@ -239,9 +239,9 @@ class DeviceServiceImpl(
 
     /**
      *
-     * 1. Resolve — retries until the node is visible + enabled (+ editable for type/clear).
-     * 2. Act     — performs tap / long-press / type / clear.
-     * 3. Wait    — waits for the UI to go quiet (no accessibility events for quiet_window_ms),
+     * 1. Resolve - retries until the node is visible + enabled (+ editable for type/clear).
+     * 2. Act     - performs tap / long-press / type / clear.
+     * 3. Wait    - waits for the UI to go quiet (no accessibility events for quiet_window_ms),
      *              then checks any explicit post-conditions before returning.
      *
      * The caller passes no coordinates and does zero client-side polling.
@@ -280,7 +280,7 @@ class DeviceServiceImpl(
 
         val node = resolveForInteract(request, needsEditable, deadline)
             ?: return fail(
-                "Timed out after ${timeoutMs}ms: element not found or not actionable — " +
+                "Timed out after ${timeoutMs}ms: element not found or not actionable - " +
                 describeInteractTarget(request)
             )
 
@@ -300,14 +300,14 @@ class DeviceServiceImpl(
                 // The cache is still valid from the resolve step (no invalidate between).
                 val editables = cache.get().nodesList.filter { it.editable }
                 val idx = editables.indexOf(node)
-                if (idx == -1) return fail("Element is not editable — ${describeInteractTarget(request)}")
+                if (idx == -1) return fail("Element is not editable - ${describeInteractTarget(request)}")
                 gestures.typeIntoNth(idx, request.typeText)
             }
 
             InteractRequest.ActionCase.CLEAR_TEXT -> {
                 val editables = cache.get().nodesList.filter { it.editable }
                 val idx = editables.indexOf(node)
-                if (idx == -1) return fail("Element is not editable — ${describeInteractTarget(request)}")
+                if (idx == -1) return fail("Element is not editable - ${describeInteractTarget(request)}")
                 gestures.clearText(idx)
             }
 
@@ -414,7 +414,7 @@ class DeviceServiceImpl(
      * then checks any explicit post-conditions. Returns null on success or an
      * error string if a post-condition times out.
      *
-     * Quiet-window timeout is intentionally non-fatal — if the UI keeps firing
+     * Quiet-window timeout is intentionally non-fatal - if the UI keeps firing
      * events up to the deadline the action still succeeded; we just return.
      */
     private suspend fun waitForIdle(wait: InteractWaitOptions, deadline: Long): String? {
@@ -432,7 +432,7 @@ class DeviceServiceImpl(
                 val remaining = deadline - System.currentTimeMillis()
                 if (remaining <= 0) break
                 val fired = withTimeoutOrNull(minOf(remaining, quietWindowMs)) { eventSignal.first() }
-                if (fired == null) break@outer   // no event during the window — UI is quiet
+                if (fired == null) break@outer   // no event during the window - UI is quiet
             }
             if (Diagnostics.enabled) {
                 Diagnostics.emitWaitResolved(idleWaitId, true, "matched", Diagnostics.monoNs() - idleT0)
@@ -545,11 +545,11 @@ class DeviceServiceImpl(
 
     /**
      * Find a node by key. Resolution order:
-     *  1. Synthetic @desc:<value> — match by contentDesc (set when client locator
+     *  1. Synthetic @desc:<value> - match by contentDesc (set when client locator
      *     used getByContentDesc and the node wasn't in the snapshot at batch-build time).
-     *  2. Synthetic @text:<value> — match by text (same situation for getByText).
+     *  2. Synthetic @text:<value> - match by text (same situation for getByText).
      *  3. Exact nodeKey match.
-     *  4. Suffix nodeKey match — lets the client pass a short resourceId like
+     *  4. Suffix nodeKey match - lets the client pass a short resourceId like
      *     "spinner_login" that maps to "com.example:id/spinner_login".
      */
     private fun findNode(tree: com.moblight.daemon.proto.AccessibilityTree, key: String) =

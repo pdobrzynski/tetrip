@@ -1,5 +1,5 @@
 /**
- * Permissions screen — waitForPermission, PermissionDialog methods (individual edition)
+ * Permissions screen - waitForPermission, PermissionDialog methods (individual edition)
  *
  * Each test resets the app to avoid permanent grant state from a prior run.
  * Camera and location are tested with allowOnce() to keep the grant temporary.
@@ -48,7 +48,7 @@ test('dialog.allow() grants camera permission', async ({ device }) => {
   await expect(device.getById('label_camera_state')).toHaveText('granted', { timeout: 5_000 })
 }, 30_000)
 
-test('dialog.deny() denies camera permission — label shows denied', async ({ device }) => {
+test('dialog.deny() denies camera permission - label shows denied', async ({ device }) => {
   const [dialog] = await Promise.all([
     device.waitForPermission('camera', 10_000),
     device.getById('btn_request_camera').tap(),

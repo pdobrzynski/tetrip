@@ -1,5 +1,5 @@
 /**
- * Login flow — end-to-end test (batch edition)
+ * Login flow - end-to-end test (batch edition)
  * Uses device.batch() wherever semantically valid (no assertions mid-chain).
  *
  * Run:  npx vitest run examples/e2e-flow.batch.test.ts
@@ -73,7 +73,7 @@ test('auto-waits for tick counter increase', async ({ device }) => {
 }, 30_000)
 
 // Navigate to gestures screen + wait for landmark in one shot.
-// dragTo and longPress stay individual — each depends on the previous action's result.
+// dragTo and longPress stay individual - each depends on the previous action's result.
 test('performs action in gestures', async ({ device }) => {
   const dragBox = device.getById('draggable_box')
   const dropBox = device.getByText('Drop here')

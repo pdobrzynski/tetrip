@@ -70,7 +70,7 @@ export default function LiveViewer({ adapter }: Props) {
 
   return (
     <div style={{ flex: 1, display: 'flex', overflow: 'hidden' }}>
-      {/* Left — App Source (node tree + events) */}
+      {/* Left - App Source (node tree + events) */}
       <AppSourcePanel
         nodes={nodes}
         rootNodes={rootNodes}
@@ -81,7 +81,7 @@ export default function LiveViewer({ adapter }: Props) {
         onHoverNode={setHoveredNodeId}
       />
 
-      {/* Middle — device toolbar + screenshot */}
+      {/* Middle - device toolbar + screenshot */}
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minWidth: 0 }}>
         <DeviceToolbar paused={paused} onPause={handlePause} onAction={handleAction} nodes={nodes} />
         <div
@@ -111,7 +111,7 @@ export default function LiveViewer({ adapter }: Props) {
         </div>
       </div>
 
-      {/* Right — Selected element (properties + locators + actions) */}
+      {/* Right - Selected element (properties + locators + actions) */}
       <ElementInspector nodes={nodes} selectedNodeId={selectedNodeId} onAction={handleAction} />
     </div>
   )

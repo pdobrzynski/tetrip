@@ -10,7 +10,7 @@ export type UINode = {
   resourceId?: string
   className?: string
   packageName?: string
-  /** Categorical role token derived from className/roleDescription — drives getByRole suggestions. */
+  /** Categorical role token derived from className/roleDescription - drives getByRole suggestions. */
   role?: string
   /** Raw setRoleDescription() value (Compose semantics, AppCompat). Free-form, locale-dependent. */
   roleDescription?: string
@@ -54,11 +54,11 @@ export interface TraceAdapter {
   /**
    * Returns the diagnostics bundle for this trace, or null when the trace
    * has no diagnostics (run without MOBLIGHT_DIAG). Live mode returns null
-   * — the inspector doesn't surface per-test diagnostics.
+   * - the inspector doesn't surface per-test diagnostics.
    */
   getDiagnostics?(): DiagnosticsBundle | null
 
-  // Live-only — absent in replay mode.
+  // Live-only - absent in replay mode.
   subscribe?(cb: () => void): () => void
   performAction?(action: ActionRequest): Promise<void>
 }

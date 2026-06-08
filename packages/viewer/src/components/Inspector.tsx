@@ -5,7 +5,7 @@ import { suggestLocators } from '../core/locator-suggest'
 
 type Tab = 'nodes' | 'events'
 
-// ── Default export — combined panel used by TraceViewer ───────────────────────
+// ── Default export - combined panel used by TraceViewer ───────────────────────
 
 type Props = {
   nodes: UINode[]
@@ -71,11 +71,11 @@ export default function Inspector({
         })}
       </div>
 
-      {/* Top — scrollable list */}
+      {/* Top - scrollable list */}
       <div style={{ flex: 1, overflowY: 'auto', minHeight: 60, borderBottom: '1px solid var(--color-border)' }}>
         {tab === 'nodes' ? (
           nodes.length === 0 ? (
-            <EmptyState>No nodes — available in live mode</EmptyState>
+            <EmptyState>No nodes - available in live mode</EmptyState>
           ) : (
             nodes.map((n) => (
               <NodeRow
@@ -94,7 +94,7 @@ export default function Inspector({
         )}
       </div>
 
-      {/* Bottom — Properties + Locators + Actions */}
+      {/* Bottom - Properties + Locators + Actions */}
       <div style={{ flexShrink: 0, overflowY: 'auto', maxHeight: '55%' }}>
         {selectedNode ? (
           <>
@@ -121,7 +121,7 @@ export default function Inspector({
   )
 }
 
-// ── AppSourcePanel — left panel used by LiveViewer ────────────────────────────
+// ── AppSourcePanel - left panel used by LiveViewer ────────────────────────────
 
 type AppSourceProps = {
   nodes: UINode[]
@@ -190,7 +190,7 @@ export function AppSourcePanel({
       <div style={{ flex: 1, overflowY: 'auto' }}>
         {tab === 'nodes' ? (
           nodes.length === 0 ? (
-            <EmptyState>No nodes — available in live mode</EmptyState>
+            <EmptyState>No nodes - available in live mode</EmptyState>
           ) : rootNodes ? (
             <NodeTree
               rootNodes={rootNodes}
@@ -388,7 +388,7 @@ function TreeNode({
   )
 }
 
-// ── ElementInspector — right panel used by LiveViewer ────────────────────────
+// ── ElementInspector - right panel used by LiveViewer ────────────────────────
 
 type ElementInspectorProps = {
   nodes: UINode[]
@@ -626,7 +626,7 @@ function LocatorSuggestions({ node, allNodes }: { node: UINode; allNodes: UINode
           onClick={() => copy(s.code)}
           onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--color-hover)')}
           onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
-          title={s.unique ? 'Unique match — click to copy' : `${s.matches} matches — click to copy`}
+          title={s.unique ? 'Unique match - click to copy' : `${s.matches} matches - click to copy`}
         >
           <div
             style={{

@@ -10,6 +10,7 @@ import { ActionEvent } from './Locator.js'
 import { MoblightConfig, TraceMode } from './config.js'
 import { PoolClient } from './pool/PoolClient.js'
 import { Diagnostics } from './diag/Diagnostics.js'
+import { setTestFilepath } from './internal.js'
 import type { DiagnosticEvent } from './generated/device.js'
 import AdmZip from 'adm-zip'
 
@@ -53,7 +54,7 @@ type IndexEntry = {
 }
 
 /**
- * Returns true for errors that are worth retrying — transient timing and
+ * Returns true for errors that are worth retrying - transient timing and
  * transport issues that are not caused by a real product bug.
  *
  * Assertion errors (wrong value, wrong state) are intentionally excluded:
@@ -63,7 +64,7 @@ export function defaultShouldRetry(err: unknown): boolean {
   if (!(err instanceof Error)) return false
   // Vitest / Chai assertion failures → real bug, don't retry.
   if (err.name === 'AssertionError') return false
-  // reset() already failed — retrying would just fail again.
+  // reset() already failed - retrying would just fail again.
   if (err.message.startsWith('reset() failed')) return false
   // Timeout from waitFor / waitForActionable / waitForEvent / idle.
   if (/timed?\s*out/i.test(err.message)) return true
@@ -91,7 +92,7 @@ type DiffNode = {
   content_hash: number
 }
 
-/** Standard trace — lightweight summary of each event. */
+/** Standard trace - lightweight summary of each event. */
 type UITraceEntry = {
   ms: number
   kind: 'ui'
@@ -101,7 +102,7 @@ type UITraceEntry = {
   diffs: Array<{ kind: string; key: string; text: string; visible: boolean }>
 }
 
-/** Verbose trace — all node fields for every diff, plus server timestamp and sequence. */
+/** Verbose trace - all node fields for every diff, plus server timestamp and sequence. */
 type UITraceEntryVerbose = {
   ms: number
   seq: number
@@ -203,13 +204,13 @@ export type MakeTestOptions = {
   serial?: string
   /**
    * Device lifetime within the test run.
-   * - `'test'` (default) — fresh connection per test; maximum isolation.
-   * - `'file'` — one connection shared across all tests in the file.
-   * - `'session'` — one connection per worker process, shared across all files
+   * - `'test'` (default) - fresh connection per test; maximum isolation.
+   * - `'file'` - one connection shared across all tests in the file.
+   * - `'session'` - one connection per worker process, shared across all files
    *   that worker runs. Use with `beforeSession`/`afterSession` for one-time setup.
    */
   scope?: 'test' | 'file' | 'session'
-  /** Moblight config — only `daemon.timeout` and `daemon.port` are read. */
+  /** Moblight config - only `daemon.timeout` and `daemon.port` are read. */
   config?: MoblightConfig
   /**
    * Directory (relative to cwd) where per-test trace files are written.
@@ -219,10 +220,10 @@ export type MakeTestOptions = {
   /**
    * When to save a trace for a test.
    *
-   * - `'off'`        — never save a trace
-   * - `'on'`         — save every test's trace
-   * - `'on-failure'` — save only failing tests' traces
-   * - `'on-retry'`   — save the trace of each retry attempt
+   * - `'off'`        - never save a trace
+   * - `'on'`         - save every test's trace
+   * - `'on-failure'` - save only failing tests' traces
+   * - `'on-retry'`   - save the trace of each retry attempt
    *
    * @default 'on'
    */
@@ -240,15 +241,15 @@ export type MakeTestOptions = {
   screenshots?: 'off' | 'on-failure' | 'on-action'
   /**
    * Event handlers attached to the device for the lifetime of the fixture scope.
-   * - `'test'` scope — registered before each test, removed after.
-   * - `'file'` scope — registered once when the file's device connects, removed on disconnect.
-   * - `'session'` scope — registered once when the worker's device connects, live until process exit.
+   * - `'test'` scope - registered before each test, removed after.
+   * - `'file'` scope - registered once when the file's device connects, removed on disconnect.
+   * - `'session'` scope - registered once when the worker's device connects, live until process exit.
    */
   listeners?: DeviceListeners
   /** Called before every test (and every retry) with the connected device. */
   reset?: (device: Device) => Promise<void>
   /**
-   * Called before `reset()`. If it returns `true` the reset is skipped entirely —
+   * Called before `reset()`. If it returns `true` the reset is skipped entirely -
    * useful when the device is already in the expected starting state and a full
    * reset would waste time.
    */
@@ -274,7 +275,7 @@ export type MakeTestOptions = {
    * Only `scope: 'test'` is supported for multi-device.
    */
   devices?: readonly string[]
-  /** ADB serials by device name — only needed in non-pool mode (rare). */
+  /** ADB serials by device name - only needed in non-pool mode (rare). */
   serials?: Record<string, string>
 }
 
@@ -295,7 +296,7 @@ export type MultiDeviceMakeTestOptions<Names extends readonly string[]> = Omit<
 
 /**
  * Options that can be set globally. `scope`, `reset`, `beforeSession`,
- * `afterSession`, `devices`, and `serials` are intentionally excluded — they are
+ * `afterSession`, `devices`, and `serials` are intentionally excluded - they are
  * per-file concerns that don't have a meaningful global default.
  */
 export type GlobalTestOptions = Omit<MakeTestOptions, 'scope' | 'reset' | 'skipResetIf' | 'beforeSession' | 'afterSession' | 'devices' | 'serials'>
@@ -307,7 +308,7 @@ let _globalDefaults: GlobalTestOptions = {}
  * Set project-wide defaults for all `makeTest()` and `test.makeTest()` calls.
  *
  * Call this in a Vitest `setupFiles` entry before any test files are run.
- * `scope` and `reset` are intentionally not configurable here — use
+ * `scope` and `reset` are intentionally not configurable here - use
  * `test.makeTest()` in the individual test file instead.
  *
  * @example
@@ -340,7 +341,7 @@ type TraceState = {
   entries: TraceEntry[]
   pendingShots: PendingShot[]
   t0: number
-  /** Client mono ns at trace start — lets the viewer convert any event's mono_ns to ms-since-t0. */
+  /** Client mono ns at trace start - lets the viewer convert any event's mono_ns to ms-since-t0. */
   t0MonoNs: number
   seq: number
   actionStep: number
@@ -490,16 +491,16 @@ async function finalizeDeviceTrace(
     const header = JSON.stringify({
       meta: true,
       // Offset captured when the trace started (may be null if the daemon
-      // stream hadn't anchored yet) — written as a stable record of what
+      // stream hadn't anchored yet) - written as a stable record of what
       // was known at t0, in case the offset is updated later.
       daemonMonoOffsetAtStartNs: state.daemonMonoOffsetAtStart,
-      // Current offset at finalize time — what the viewer should actually
+      // Current offset at finalize time - what the viewer should actually
       // use to align timelines.
       daemonMonoOffsetNs: Diagnostics.daemonMonoOffsetNs,
       // Wall-clock anchor so the viewer can map mono_ns back to absolute
       // time if it needs to correlate with screenshots (which are wall-stamped).
       traceStartedAtWallMs: state.t0,
-      // Client-mono anchor — the viewer maps any event's mono_ns to
+      // Client-mono anchor - the viewer maps any event's mono_ns to
       // ms-since-t0 with:
       //   client_event_ms = (event.mono_ns - traceStartedAtClientMonoNs) / 1e6
       //   daemon_event_ms = (event.mono_ns + daemonMonoOffsetNs - traceStartedAtClientMonoNs) / 1e6
@@ -655,7 +656,7 @@ async function runTraceFixture(opts: {
   screenshots: 'off' | 'on-failure' | 'on-action'
   retryState: { count: number }
 }): Promise<void> {
-  for (const d of opts.devicesByName.values()) d._testFilepath = opts.task.file?.filepath
+  for (const d of opts.devicesByName.values()) setTestFilepath(d, opts.task.file?.filepath)
   if (!opts.traceDir || opts.traceMode === 'off') {
     await opts.use()
     return
@@ -712,7 +713,7 @@ async function runGuards<A>(
     try {
       await opts.stateCheck(arg)
     } catch (err) {
-      const msg = `stateCheck() failed — previous test may have left bad state: ${(err as Error).message ?? err}`
+      const msg = `stateCheck() failed - previous test may have left bad state: ${(err as Error).message ?? err}`
       if (err instanceof Error) { err.message = msg; throw err }
       throw new Error(msg)
     }
@@ -723,7 +724,7 @@ async function runGuards<A>(
       try {
         await opts.reset(arg)
       } catch (err) {
-        const msg = `reset() failed before test — ${(err as Error).message ?? err}`
+        const msg = `reset() failed before test - ${(err as Error).message ?? err}`
         if (err instanceof Error) { err.message = msg; throw err }
         throw new Error(msg)
       }
@@ -749,7 +750,7 @@ function makeRetryBody<F extends (this: unknown, ...args: any[]) => Promise<void
     const { devices, resetArg } = opts.getDevices(args)
     for (let attempt = 0; ; attempt++) {
       if (devices.some((d) => d.crashed)) throw new Error(
-        '[moblight] daemon crashed — instrumentation process exited unexpectedly. ' +
+        '[moblight] daemon crashed - instrumentation process exited unexpectedly. ' +
         'Restart the daemon with `pnpm mob:connect` before re-running the suite.',
       )
       opts.retryState.count = attempt
@@ -757,11 +758,11 @@ function makeRetryBody<F extends (this: unknown, ...args: any[]) => Promise<void
         return await fn.apply(this, args)
       } catch (err) {
         if (devices.some((d) => d.crashed)) {
-          process.stderr.write('[moblight] daemon crashed — restart with `pnpm mob:connect` before re-running\n')
+          process.stderr.write('[moblight] daemon crashed - restart with `pnpm mob:connect` before re-running\n')
           throw err
         }
         if (attempt >= opts.retries || !opts.shouldRetry(err)) throw err
-        process.stderr.write(`[moblight] retry ${attempt + 1}/${opts.retries} — ${(err as Error).message}\n`)
+        process.stderr.write(`[moblight] retry ${attempt + 1}/${opts.retries} - ${(err as Error).message}\n`)
         if (opts.reset) {
           try { await opts.reset(resetArg) }
           catch (e) { throw new Error(`reset() failed during retry ${attempt + 1}: ${(e as Error).message}`) }
@@ -830,10 +831,10 @@ function withRetryProxy<T extends object>(
  * // Per-test isolation (fresh device per test):
  * export const test = makeTest()
  *
- * // Shared device across the suite (faster — one connect/disconnect per file):
+ * // Shared device across the suite (faster - one connect/disconnect per file):
  * export const test = makeTest({ scope: 'file' })
  *
- * // Full detail for debugging — every node field, server timestamp, sequence:
+ * // Full detail for debugging - every node field, server timestamp, sequence:
  * export const test = makeTest({ verbose: true })
  */
 export function makeTest<const Names extends readonly string[]>(

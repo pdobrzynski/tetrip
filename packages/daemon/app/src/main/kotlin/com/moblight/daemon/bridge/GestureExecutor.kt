@@ -19,7 +19,7 @@ class GestureExecutor(private val uiAuto: UiAutomation) {
         if (!inject(MotionEvent.ACTION_DOWN, x, y, downTime, downTime)) {
             return clickNodeAt(x.toInt(), y.toInt())
         }
-        // 16ms matches one frame — enough for the touch dispatcher to process DOWN
+        // 16ms matches one frame - enough for the touch dispatcher to process DOWN
         // before UP arrives, without the 50ms that was padding every tap.
         delay(16)
         inject(MotionEvent.ACTION_UP, x, y, downTime, SystemClock.uptimeMillis())
@@ -176,13 +176,13 @@ class GestureExecutor(private val uiAuto: UiAutomation) {
         collectEditable(root, editables)
         val node = editables.getOrNull(index) ?: return false
 
-        // ACTION_SET_TEXT injects text directly without input focus — no keyboard needed.
+        // ACTION_SET_TEXT injects text directly without input focus - no keyboard needed.
         // ACTION_CLICK was removed: clicking an EditText triggers the soft keyboard animation
         // (~800ms per field), which adds no value since ACTION_SET_TEXT works without focus.
 
         // Clear existing text by setting it to "" so onValueChange("") fires in Compose,
         // keeping its internal state in sync before we set the real value.
-        // ACTION_CUT was used here before but triggered Android's clipboard tooltip — avoid it.
+        // ACTION_CUT was used here before but triggered Android's clipboard tooltip - avoid it.
         node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "")
         })

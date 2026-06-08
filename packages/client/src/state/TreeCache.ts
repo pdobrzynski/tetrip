@@ -80,7 +80,7 @@ export class TreeCache {
     return this._version
   }
 
-  /** Mark the cache stale — next get() will re-fetch via RPC. */
+  /** Mark the cache stale - next get() will re-fetch via RPC. */
   invalidate(): void {
     this.dirty = true
     if (this.pending !== null) this.invalidatedDuringFetch = true
@@ -200,7 +200,7 @@ export class TreeCache {
     return pool ?? this.snapshot.nodes
   }
 
-  /** All editable nodes in tree order — used by Locator.type() to find nth index. */
+  /** All editable nodes in tree order - used by Locator.type() to find nth index. */
   editableNodes(): AccessibilityNode[] {
     return this.index?.editable ?? []
   }

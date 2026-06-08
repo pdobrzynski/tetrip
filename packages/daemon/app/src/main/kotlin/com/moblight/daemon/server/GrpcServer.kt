@@ -11,7 +11,7 @@ class GrpcServer(private val uiAuto: UiAutomation) {
     private lateinit var server: Server
 
     fun start(port: Int) {
-        // Bind to loopback only — adb-forward already routes through the device's
+        // Bind to loopback only - adb-forward already routes through the device's
         // localhost. Listening on 0.0.0.0 would expose the daemon to anything on
         // the same Wi-Fi.
         val bindAddress = InetSocketAddress(InetAddress.getLoopbackAddress(), port)

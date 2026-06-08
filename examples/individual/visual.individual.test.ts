@@ -1,8 +1,8 @@
 /**
- * Visual testing — expect(device).toHaveView() (individual edition)
+ * Visual testing - expect(device).toHaveView() (individual edition)
  *
  * First run: set MOBLIGHT_UPDATE_SNAPSHOTS=1 to capture reference PNGs.
- * Subsequent runs: comparison mode — fails if pixels differ beyond threshold.
+ * Subsequent runs: comparison mode - fails if pixels differ beyond threshold.
  *
  * Run:  MOBLIGHT_UPDATE_SNAPSHOTS=1 npx vitest run examples/individual/visual.individual.test.ts
  *       npx vitest run examples/individual/visual.individual.test.ts

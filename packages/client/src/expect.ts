@@ -4,6 +4,7 @@ import { expect as vitestExpect } from 'vitest'
 import { Locator, describeQuery, callerStack } from './Locator.js'
 import { AccessibilityNode } from './state/StateDetector.js'
 import { Device } from './Device.js'
+import { RECORD_ACTION, WAIT_FOR_NODE, getTestFilepath } from './internal.js'
 import { PNG } from 'pngjs'
 import pixelmatch from 'pixelmatch'
 import jpeg from 'jpeg-js'
@@ -173,9 +174,9 @@ class LocatorAssert {
     const target = describeQuery(this.locator.query)
     try {
       await run()
-      this.locator._recordAction({ action: 'assert', assertion: name, target, result: 'pass' })
+      this.locator[RECORD_ACTION]({ action: 'assert', assertion: name, target, result: 'pass' })
     } catch (err) {
-      this.locator._recordAction({ action: 'assert', assertion: name, target, result: 'fail' })
+      this.locator[RECORD_ACTION]({ action: 'assert', assertion: name, target, result: 'fail' })
       if (err instanceof Error) err.stack = `${err.message}\n${stack}`
       throw err
     }
@@ -189,7 +190,7 @@ class LocatorAssert {
   ): Promise<void> {
     const qualifier = this.negated ? '.not' : ''
     const label = `expect(${describeQuery(this.locator.query)})${qualifier}.${assertionName}`
-    return this.locator._waitForNode(predicate, timeout, label, stack)
+    return this.locator[WAIT_FOR_NODE](predicate, timeout, label, stack)
   }
 }
 
@@ -232,7 +233,7 @@ class DeviceAssert {
     const stack = callerStack()
     const threshold = opts.threshold ?? parseFloat(process.env.MOBLIGHT_VISUAL_THRESHOLD ?? '0.1')
 
-    const testFile = this.device._testFilepath
+    const testFile = getTestFilepath(this.device)
     const autoDir = testFile
       ? path.join(
           path.dirname(testFile),
@@ -267,15 +268,15 @@ class DeviceAssert {
       ref.data = Buffer.from(actualRgba)
       fs.mkdirSync(path.dirname(refPath), { recursive: true })
       fs.writeFileSync(refPath, PNG.sync.write(ref))
-      this.device._recordAction({ action: 'visualAssert', name, result: 'pass' })
+      this.device[RECORD_ACTION]({ action: 'visualAssert', name, result: 'pass' })
       return
     }
 
     const refPng = PNG.sync.read(fs.readFileSync(refPath))
 
     if (refPng.width !== width || refPng.height !== height) {
-      const msg = `toHaveView("${name}"): size mismatch — reference ${refPng.width}×${refPng.height}, actual ${width}×${height}`
-      this.device._recordAction({ action: 'visualAssert', name, result: 'fail' })
+      const msg = `toHaveView("${name}"): size mismatch - reference ${refPng.width}×${refPng.height}, actual ${width}×${height}`
+      this.device[RECORD_ACTION]({ action: 'visualAssert', name, result: 'fail' })
       const err = new Error(msg)
       err.stack = `${msg}\n${stack}`
       throw err
@@ -290,13 +291,13 @@ class DeviceAssert {
       const diffDataUrl = `data:image/png;base64,${diffBuf.toString('base64')}`
       fs.mkdirSync(diffDir, { recursive: true })
       fs.writeFileSync(diffPath, diffBuf)
-      this.device._recordAction({ action: 'visualAssert', name, result: 'fail', numDiff, diffPct, diffDataUrl })
+      this.device[RECORD_ACTION]({ action: 'visualAssert', name, result: 'fail', numDiff, diffPct, diffDataUrl })
       const msg = `toHaveView("${name}"): ${numDiff} pixels differ (${diffPct}%). Diff → ${diffPath}`
       const err = new Error(msg)
       err.stack = `${msg}\n${stack}`
       throw err
     }
 
-    this.device._recordAction({ action: 'visualAssert', name, result: 'pass' })
+    this.device[RECORD_ACTION]({ action: 'visualAssert', name, result: 'pass' })
   }
 }

@@ -1,3 +1,18 @@
-// Internal entry point — used by the moblight CLI only.
+// Internal entry point - used by the moblight CLI only.
 
 export { LiveSession } from './LiveSession.js'
+export const RECORD_ACTION: unique symbol = Symbol('moblight.recordAction')
+export const WAIT_FOR_NODE: unique symbol = Symbol('moblight.waitForNode')
+
+const testFilepaths = new WeakMap<object, string>()
+
+/** @internal - used by fixtures to record the test file path for snapshot-dir derivation. */
+export function setTestFilepath(target: object, value: string | undefined): void {
+  if (value === undefined) testFilepaths.delete(target)
+  else testFilepaths.set(target, value)
+}
+
+/** @internal - read the test file path set by the trace fixture. */
+export function getTestFilepath(target: object): string | undefined {
+  return testFilepaths.get(target)
+}

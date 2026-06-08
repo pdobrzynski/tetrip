@@ -2,7 +2,7 @@
   "name": "@moblight/client",
   "version": "0.1.0",
   "private": false,
-  "description": "TypeScript test client for moblight — Device, Locator, fixtures, and assertions for event-driven Android UI testing.",
+  "description": "TypeScript test client for moblight - Device, Locator, fixtures, and assertions for event-driven Android UI testing.",
   "license": "MIT",
   "author": "Patryk Dobrzyński <riadteddy@gmail.com>",
   "homepage": "https://github.com/pdobrzynski/moblight#readme",

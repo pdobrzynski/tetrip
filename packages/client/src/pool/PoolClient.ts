@@ -42,7 +42,7 @@ export class PoolClient {
 
   /**
    * Atomically claim `count` devices. The server only responds once ALL `count`
-   * devices are simultaneously available — preventing the deadlock that would
+   * devices are simultaneously available - preventing the deadlock that would
    * occur if two workers each claimed one device while waiting for a second.
    * Starts heartbeats for all claimed devices.
    */

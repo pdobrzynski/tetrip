@@ -2,7 +2,7 @@
   "name": "create-moblight",
   "version": "0.1.0",
   "private": false,
-  "description": "Scaffold a new moblight project — Android UI test automation with Vitest.",
+  "description": "Scaffold a new moblight project - Android UI test automation with Vitest.",
   "license": "MIT",
   "author": "Patryk Dobrzyński <riadteddy@gmail.com>",
   "homepage": "https://github.com/pdobrzynski/moblight#readme",

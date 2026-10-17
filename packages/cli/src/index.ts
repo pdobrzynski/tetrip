@@ -8,9 +8,12 @@ import { installCommand } from './commands/install'
 import { showTraceCommand } from './commands/show-trace'
 import { serveCommand } from './commands/serve'
 
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { version } = require('../package.json') as { version: string }
+
 const program = new Command()
 
-program.name('moblight').description('moblight CLI - event-driven Android test automation').version('0.1.0')
+program.name('moblight').description('moblight CLI - event-driven Android test automation').version(version)
 
 program.addCommand(initCommand)
 program.addCommand(installCommand)

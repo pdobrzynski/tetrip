@@ -1,8 +1,8 @@
 import { describe, it, expect, vi } from 'vitest'
-import { Locator, normaliseBounds, describeQuery, findNode } from '../Locator.js'
+import { Locator, normaliseBounds, describeQuery } from '../Locator.js'
 import type { LocatorQuery } from '../Locator.js'
 import type { AccessibilityNode, AccessibilityTree } from '../state/StateDetector.js'
-import type { TreeCache } from '../state/TreeCache.js'
+import { TreeCache } from '../state/TreeCache.js'
 import type { Waiter } from '../state/Waiter.js'
 import type { GrpcClient } from '../transport/GrpcClient.js'
 
@@ -30,15 +30,14 @@ function node(overrides: Partial<AccessibilityNode> & { node_key: string }): Acc
 
 function stubCache(nodes: AccessibilityNode[]): TreeCache {
   const tree: AccessibilityTree = { nodes }
-  return {
-    get: () => Promise.resolve(tree),
-    query: (q: LocatorQuery) => {
-      // replicate the same matching logic as findNode so the stub is consistent
-      return nodes.filter((n) => findNode([n], q) !== undefined)
-    },
-    invalidate: () => {},
-    editableNodes: () => nodes.filter((n) => n.editable),
-  } as unknown as TreeCache
+  return new TreeCache({ getTree: () => Promise.resolve(tree) } as unknown as GrpcClient)
+}
+
+/** First node the real matcher (TreeCache.query) returns for `q`. */
+async function firstMatch(nodes: AccessibilityNode[], q: LocatorQuery): Promise<AccessibilityNode | undefined> {
+  const cache = stubCache(nodes)
+  await cache.get()
+  return cache.query(q)[0]
 }
 
 function stubWaiter(): Waiter {
@@ -140,84 +139,86 @@ describe('describeQuery()', () => {
   })
 })
 
-// ── findNode() ────────────────────────────────────────────────────────────────
+// ── matching (TreeCache.query) ───────────────────────────────────────────────
 
-describe('findNode()', () => {
-  it('returns undefined when tree is empty', () => {
-    expect(findNode([], { text: 'X' })).toBeUndefined()
+describe('locator matching', () => {
+  it('returns undefined when tree is empty', async () => {
+    expect(await firstMatch([], { text: 'X' })).toBeUndefined()
   })
 
-  it('returns undefined when no node matches', () => {
-    expect(findNode([node({ node_key: 'a', text: 'A' })], { text: 'Z' })).toBeUndefined()
+  it('returns undefined when no node matches', async () => {
+    expect(await firstMatch([node({ node_key: 'a', text: 'A' })], { text: 'Z' })).toBeUndefined()
   })
 
-  it('text: exact match only', () => {
+  it('text: exact match only', async () => {
     const n = node({ node_key: 'a', text: 'Login' })
-    expect(findNode([n], { text: 'Login' })).toBe(n)
-    expect(findNode([n], { text: 'login' })).toBeUndefined()
-    expect(findNode([n], { text: 'Log' })).toBeUndefined()
+    expect(await firstMatch([n], { text: 'Login' })).toBe(n)
+    expect(await firstMatch([n], { text: 'login' })).toBeUndefined()
+    expect(await firstMatch([n], { text: 'Log' })).toBeUndefined()
   })
 
-  it('contentDesc: exact match only', () => {
+  it('contentDesc: exact match only', async () => {
     const n = node({ node_key: 'a', content_desc: 'Submit button' })
-    expect(findNode([n], { contentDesc: 'Submit button' })).toBe(n)
-    expect(findNode([n], { contentDesc: 'Submit' })).toBeUndefined()
+    expect(await firstMatch([n], { contentDesc: 'Submit button' })).toBe(n)
+    expect(await firstMatch([n], { contentDesc: 'Submit' })).toBeUndefined()
   })
 
-  it('resourceId: suffix match - short id matches full qualified id', () => {
+  it('resourceId: suffix match - short id matches full qualified id', async () => {
     const n = node({ node_key: 'a', resource_id: 'com.example:id/btn_login' })
-    expect(findNode([n], { resourceId: 'btn_login' })).toBe(n)
-    expect(findNode([n], { resourceId: 'com.example:id/btn_login' })).toBe(n)
-    expect(findNode([n], { resourceId: 'btn_other' })).toBeUndefined()
+    expect(await firstMatch([n], { resourceId: 'btn_login' })).toBe(n)
+    expect(await firstMatch([n], { resourceId: 'com.example:id/btn_login' })).toBe(n)
+    expect(await firstMatch([n], { resourceId: 'btn_other' })).toBeUndefined()
   })
 
-  it('className: case-insensitive partial match', () => {
+  it('className: case-insensitive partial match', async () => {
     const n = node({ node_key: 'a', class_name: 'android.widget.Button' })
-    expect(findNode([n], { className: 'Button' })).toBe(n)
-    expect(findNode([n], { className: 'button' })).toBe(n)
-    expect(findNode([n], { className: 'BUTTON' })).toBe(n)
-    expect(findNode([n], { className: 'widget' })).toBe(n)
-    expect(findNode([n], { className: 'TextView' })).toBeUndefined()
+    expect(await firstMatch([n], { className: 'Button' })).toBe(n)
+    expect(await firstMatch([n], { className: 'button' })).toBe(n)
+    expect(await firstMatch([n], { className: 'BUTTON' })).toBe(n)
+    expect(await firstMatch([n], { className: 'widget' })).toBe(n)
+    expect(await firstMatch([n], { className: 'TextView' })).toBeUndefined()
   })
 
-  it('name: matches text OR contentDesc', () => {
+  it('name: matches text OR contentDesc', async () => {
     const byText = node({ node_key: 'a', text: 'Dashboard' })
     const byDesc = node({ node_key: 'b', content_desc: 'Dashboard' })
     const neither = node({ node_key: 'c', text: 'Other' })
-    expect(findNode([byText], { name: 'Dashboard' })).toBe(byText)
-    expect(findNode([byDesc], { name: 'Dashboard' })).toBe(byDesc)
-    expect(findNode([neither], { name: 'Dashboard' })).toBeUndefined()
+    expect(await firstMatch([byText], { name: 'Dashboard' })).toBe(byText)
+    expect(await firstMatch([byDesc], { name: 'Dashboard' })).toBe(byDesc)
+    expect(await firstMatch([neither], { name: 'Dashboard' })).toBeUndefined()
   })
 
-  it('multiple fields: all must match (AND semantics)', () => {
+  it('multiple fields: all must match (AND semantics)', async () => {
     const a = node({ node_key: 'a', text: 'OK', class_name: 'android.widget.Button' })
     const b = node({ node_key: 'b', text: 'OK', class_name: 'android.widget.TextView' })
-    expect(findNode([a, b], { text: 'OK', className: 'Button' })).toBe(a)
-    expect(findNode([a, b], { text: 'OK', className: 'TextView' })).toBe(b)
+    expect(await firstMatch([a, b], { text: 'OK', className: 'Button' })).toBe(a)
+    expect(await firstMatch([a, b], { text: 'OK', className: 'TextView' })).toBe(b)
   })
 
-  it('searches children recursively - depth-first', () => {
+  it('searches children recursively - depth-first', async () => {
     const child = node({ node_key: 'child', text: 'deep' })
     const parent = node({ node_key: 'parent', children: [child] })
-    expect(findNode([parent], { text: 'deep' })).toBe(child)
+    expect(await firstMatch([parent], { text: 'deep' })).toBe(child)
   })
 
-  it('returns the first match at the shallowest level', () => {
+  it('returns the first match at the shallowest level', async () => {
     const a = node({ node_key: 'a', text: 'X' })
     const b = node({ node_key: 'b', text: 'X' })
-    expect(findNode([a, b], { text: 'X' })).toBe(a)
+    expect(await firstMatch([a, b], { text: 'X' })).toBe(a)
   })
 
-  it('bounds: exact match', () => {
+  it('bounds: exact match', async () => {
     const a = node({ node_key: 'a', bounds: { left: 10, top: 20, right: 110, bottom: 70 } })
     const b = node({ node_key: 'b', bounds: { left: 0, top: 0, right: 50, bottom: 50 } })
-    expect(findNode([a, b], { bounds: { left: 10, top: 20, right: 110, bottom: 70 } })).toBe(a)
+    expect(await firstMatch([a, b], { bounds: { left: 10, top: 20, right: 110, bottom: 70 } })).toBe(a)
   })
 
-  it('bounds: tolerance allows nearby match', () => {
+  it('bounds: tolerance allows nearby match', async () => {
     const a = node({ node_key: 'a', bounds: { left: 10, top: 20, right: 110, bottom: 70 } })
-    expect(findNode([a], { bounds: { left: 12, top: 22, right: 112, bottom: 72, tolerance: 5 } })).toBe(a)
-    expect(findNode([a], { bounds: { left: 20, top: 30, right: 120, bottom: 80, tolerance: 5 } })).toBeUndefined()
+    expect(await firstMatch([a], { bounds: { left: 12, top: 22, right: 112, bottom: 72, tolerance: 5 } })).toBe(a)
+    expect(
+      await firstMatch([a], { bounds: { left: 20, top: 30, right: 120, bottom: 80, tolerance: 5 } })
+    ).toBeUndefined()
   })
 })
 

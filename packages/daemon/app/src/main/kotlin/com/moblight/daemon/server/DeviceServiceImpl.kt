@@ -9,6 +9,8 @@ import com.moblight.daemon.capture.ScreenCapture
 import com.moblight.daemon.diag.Diagnostics
 import com.moblight.daemon.diag.DiagnosticsStream
 import com.moblight.daemon.proto.*
+import io.grpc.Status
+import io.grpc.StatusException
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -27,6 +29,15 @@ class DeviceServiceImpl(
     private val capture      = ScreenCapture(uiAuto)
     // Signals executeWait to re-check immediately instead of sleeping through its poll interval.
     private val eventSignal  = MutableSharedFlow<Unit>(extraBufferCapacity = 64)
+    // The client's event stream, while one is attached.
+    @Volatile private var stream: AccessibilityStream.Handle? = null
+
+    /**
+     * Streams the UI as it is after an action and returns that stream version,
+     * so the client can wait for its cache to catch up before reading it.
+     * 0 when no client holds the event stream.
+     */
+    private fun settledVersion(): Int = stream?.flush() ?: 0
 
     private inline fun timed(kind: String, target: String = "", block: () -> ActionResult.Builder): ActionResult {
         val actionId = if (Diagnostics.enabled) Diagnostics.nextActionId() else ""
@@ -34,7 +45,8 @@ class DeviceServiceImpl(
         if (Diagnostics.enabled) Diagnostics.emitActionStarted(actionId, kind, target)
 
         val t0 = System.currentTimeMillis()
-        val result = block().setStartedAt(t0).setFinishedAt(System.currentTimeMillis()).build()
+        val result = block().setStartedAt(t0).setFinishedAt(System.currentTimeMillis())
+            .setTreeVersion(settledVersion()).build()
 
         if (Diagnostics.enabled) {
             Diagnostics.emitActionFinished(actionId, result.success, result.error, Diagnostics.monoNs() - t0Ns)
@@ -90,7 +102,7 @@ class DeviceServiceImpl(
         capture.takeJpeg()
 
     override suspend fun getTree(request: Empty): AccessibilityTree =
-        cache.get()
+        cache.snapshotForClient()
 
     override suspend fun batchActions(request: BatchRequest): BatchResult {
         val results = mutableListOf<ActionResult>()
@@ -132,6 +144,7 @@ class DeviceServiceImpl(
                     .setFailedAt(index)
                     .setError(result.error)
                     .addAllResults(results)
+                    .setTreeVersion(settledVersion())
                     .build()
             }
         }
@@ -140,6 +153,7 @@ class DeviceServiceImpl(
             .setSuccess(true)
             .setFailedAt(-1)
             .addAllResults(results)
+            .setTreeVersion(settledVersion())
             .build()
     }
 
@@ -270,6 +284,7 @@ class DeviceServiceImpl(
                 .setError(msg)
                 .setStartedAt(startedAt)
                 .setFinishedAt(System.currentTimeMillis())
+                .setTreeVersion(settledVersion())
                 .build()
         }
 
@@ -356,6 +371,7 @@ class DeviceServiceImpl(
             .apply { if (waitError != null) setError(waitError) }
             .setStartedAt(startedAt)
             .setFinishedAt(System.currentTimeMillis())
+            .setTreeVersion(settledVersion())
             .build()
     }
 
@@ -549,8 +565,9 @@ class DeviceServiceImpl(
      *     used getByContentDesc and the node wasn't in the snapshot at batch-build time).
      *  2. Synthetic @text:<value> - match by text (same situation for getByText).
      *  3. Exact nodeKey match.
-     *  4. Suffix nodeKey match - lets the client pass a short resourceId like
-     *     "spinner_login" that maps to "com.example:id/spinner_login".
+     *  4. Resource ID match - the client passes the locator's resourceId (e.g.
+     *     "spinner_login") when the node wasn't in the snapshot at batch-build
+     *     time. Same rule as the client: exact, or suffix after "/".
      */
     private fun findNode(tree: com.moblight.daemon.proto.AccessibilityTree, key: String) =
         when {
@@ -564,27 +581,36 @@ class DeviceServiceImpl(
             }
             else ->
                 tree.nodesList.find { it.nodeKey == key }
-                    ?: tree.nodesList.find { it.nodeKey.endsWith("/$key") }
+                    ?: tree.nodesList.find { it.resourceId == key || it.resourceId.endsWith("/$key") }
         }
 
     override fun streamDiagnostics(request: DiagnosticsRequest): Flow<DiagnosticEvent> =
         DiagnosticsStream.stream(request)
 
     override fun streamEvents(request: Empty): Flow<UIEvent> = callbackFlow {
-        val streamHandle = AccessibilityStream.attach(
-            uiAuto,
-            onInvalidate = {
-                eventSignal.tryEmit(Unit)
-                cache.invalidateAndDiff()
-            },
-            onPoll = {
-                val diffs = cache.pollAndDiff()
-                if (diffs.isNotEmpty()) eventSignal.tryEmit(Unit)
-                diffs
-            },
-            emit = { event -> trySend(event) },
-        )
+        val streamHandle = try {
+            AccessibilityStream.attach(
+                uiAuto,
+                onInvalidate = {
+                    eventSignal.tryEmit(Unit)
+                    cache.invalidateAndDiff()
+                },
+                onPoll = {
+                    val delta = cache.pollAndDiff()
+                    if (delta.diffs.isNotEmpty()) eventSignal.tryEmit(Unit)
+                    delta
+                },
+                emit = { event -> trySend(event) },
+            )
+        } catch (e: AccessibilityStream.AlreadyAttachedException) {
+            // Distinct status so the client can tell "another client is connected" from a crash.
+            throw StatusException(Status.FAILED_PRECONDITION.withDescription(e.message))
+        }
+        stream = streamHandle
 
-        awaitClose { streamHandle.close() }
+        awaitClose {
+            if (stream === streamHandle) stream = null
+            streamHandle.close()
+        }
     }
 }

@@ -1,15 +1,12 @@
 import { Command } from 'commander'
-import { execFile, spawn } from 'child_process'
-import { promisify } from 'util'
+import { spawn } from 'child_process'
 import * as grpc from '@grpc/grpc-js'
 import { loadConfig } from '../config'
-import { detectDevices } from '../adb'
+import { adbPath, detectDevices, execAdb } from '../adb'
 
 async function loadPool(): Promise<typeof import('@moblight/client/pool')> {
   return await import('@moblight/client/pool')
 }
-
-const execFileAsync = promisify(execFile)
 
 export const connectCommand = new Command('connect')
   .description(
@@ -42,9 +39,7 @@ export const connectCommand = new Command('connect')
 
     console.log(`Connecting ${devices.length} device(s)...`)
 
-    const results = await Promise.allSettled(
-      devices.map((d, i) => connectDevice(d.serial, localPortBase + i, timeout))
-    )
+    const results = await Promise.allSettled(devices.map((d, i) => connectDevice(d.serial, localPortBase + i, timeout)))
 
     let anyFailed = false
     for (let i = 0; i < devices.length; i++) {
@@ -73,10 +68,10 @@ export async function connectDevice(serial: string, localPort: number, timeoutMs
   const { DEVICE_BASE_PORT } = await loadPool()
   const serialArgs = ['-s', serial]
 
-  await execFileAsync('adb', [...serialArgs, 'forward', `tcp:${localPort}`, `tcp:${DEVICE_BASE_PORT}`])
+  await execAdb([...serialArgs, 'forward', `tcp:${localPort}`, `tcp:${DEVICE_BASE_PORT}`])
 
   const child = spawn(
-    'adb',
+    await adbPath(),
     [...serialArgs, 'shell', 'am', 'instrument', '-w', 'com.moblight.daemon/.DaemonInstrumentation'],
     { detached: true, stdio: 'ignore' }
   )

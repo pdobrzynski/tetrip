@@ -7,15 +7,32 @@ import com.moblight.daemon.proto.AccessibilityTree
 import com.moblight.daemon.proto.NodeDiff
 
 /**
+ * Diffs to stream to the client: they transform the tree at [baseVersion]
+ * into the tree at [treeVersion]. Equal versions mean nothing changed.
+ */
+data class TreeDelta(
+    val diffs: List<NodeDiff>,
+    val baseVersion: Int,
+    val treeVersion: Int,
+)
+
+/**
  * Server-side cache for the accessibility tree.
  *
- * Lives in the daemon process alongside UiAutomation, so invalidation is
- * authoritative: every AccessibilityEvent that flows through AccessibilityStream
- * calls invalidateAndDiff() before we even walk the tree.
+ * Holds two snapshots with different jobs:
+ *  - [cached]  - the freshest walk, used for daemon-side lookups (interact,
+ *                batch waits). Any code path may refresh it.
+ *  - [streamed] - the tree the client was last told about (via GetTree or a
+ *                streamed delta). Only [snapshotForClient], [invalidateAndDiff]
+ *                and [pollAndDiff] advance it, and every advance either returns
+ *                the tree to the client or produces the delta that gets streamed.
+ *
+ * Keeping them apart means a lookup walk can never swallow a change before it
+ * is diffed and streamed. [version] numbers each [streamed] state so the client
+ * can detect a missed delta and re-fetch.
  *
  * Thread safety: dirty is volatile so the invalidate() write is immediately
- * visible to the gRPC dispatcher thread. get() is synchronized so only one
- * tree walk runs at a time.
+ * visible to the gRPC dispatcher thread. All tree walks are synchronized.
  */
 class TreeCache(private val bridge: UiAutomationBridge) {
 
@@ -27,6 +44,9 @@ class TreeCache(private val bridge: UiAutomationBridge) {
     @Volatile private var dirty = true
     @Volatile private var cachedAt = 0L
     private var cached: AccessibilityTree? = null
+
+    private var streamed: AccessibilityTree? = null
+    private var version = 0
 
     /** Called from the AccessibilityEvent callback thread. */
     fun invalidate() {
@@ -41,6 +61,52 @@ class TreeCache(private val bridge: UiAutomationBridge) {
     @Synchronized fun get(): AccessibilityTree {
         val age = System.currentTimeMillis() - cachedAt
         if (!dirty && age < MAX_AGE_MS && cached != null) return cached!!
+        return walk()
+    }
+
+    /**
+     * Walks the live tree and makes it the client's new baseline. Streamed
+     * deltas from here on are relative to the returned snapshot's version.
+     */
+    @Synchronized fun snapshotForClient(): AccessibilityTree {
+        val tree = walk()
+        streamed = tree
+        version++
+        return tree.toBuilder().setVersion(version).build()
+    }
+
+    /**
+     * Walks the live tree and diffs it against the last streamed snapshot.
+     * Called from AccessibilityStream on every (debounced) accessibility event.
+     * Returns an empty delta if there is no baseline yet or the walk fails.
+     */
+    @Synchronized fun invalidateAndDiff(): TreeDelta {
+        Diagnostics.emitTreeInvalidated("accessibility_event")
+        return try {
+            advance(walk())
+        } catch (e: Exception) {
+            Log.w("moblight", "tree walk failed during invalidateAndDiff", e)
+            TreeDelta(emptyList(), version, version)
+        }
+    }
+
+    /**
+     * Watchdog variant of [invalidateAndDiff]: catches tree changes that no
+     * AccessibilityEvent fired for. Does nothing until a client has a baseline.
+     */
+    @Synchronized fun pollAndDiff(): TreeDelta {
+        if (streamed == null) return TreeDelta(emptyList(), version, version)
+        return try {
+            val delta = advance(walk())
+            if (delta.diffs.isNotEmpty()) Diagnostics.emitTreeInvalidated("poll")
+            delta
+        } catch (e: Exception) {
+            Log.w("moblight", "tree walk failed during pollAndDiff", e)
+            TreeDelta(emptyList(), version, version)
+        }
+    }
+
+    private fun walk(): AccessibilityTree {
         val tree = bridge.getTree()
         cached = tree
         cachedAt = System.currentTimeMillis()
@@ -48,54 +114,20 @@ class TreeCache(private val bridge: UiAutomationBridge) {
         return tree
     }
 
-    /**
-     * Atomically marks the cache stale, fetches the new tree, and computes a
-     * diff against the previous snapshot. Returns an empty list if there was no
-     * prior snapshot (first fetch) or if the tree walk fails.
-     *
-     * Called from AccessibilityStream on every accessibility event so that each
-     * streamed UIEvent carries the precise set of node changes.
-     */
-    @Synchronized fun invalidateAndDiff(): List<NodeDiff> {
-        val prev = cached
-        dirty = true
-        Diagnostics.emitTreeInvalidated("accessibility_event")
-        return try {
-            val next = get()  // re-fetches because dirty=true; also reentrant-safe
-            timedDiff(prev, next)
-        } catch (e: Exception) {
-            Log.w("moblight", "tree walk failed during invalidateAndDiff", e)
-            emptyList()  // emit event without diffs on tree-walk failure
+    /** Diffs [next] against the streamed baseline and moves the baseline forward. */
+    private fun advance(next: AccessibilityTree): TreeDelta {
+        val prev = streamed
+        val base = version
+        if (prev == null) {
+            streamed = next
+            version++
+            return TreeDelta(emptyList(), base, version)
         }
-    }
-
-    /**
-     * Walks the live tree without flagging the cache dirty up-front, computes
-     * a diff against the previous snapshot, and only commits the new snapshot
-     * when there is something to commit. Returns an empty list when the tree
-     * is unchanged or when no prior snapshot exists.
-     *
-     * Used by the AccessibilityStream watchdog: a real AccessibilityEvent may
-     * arrive concurrently and call invalidateAndDiff(); the softer semantics
-     * here avoid stomping on a fresh event-driven snapshot when our walk
-     * happens to read the same tree state.
-     */
-    @Synchronized fun pollAndDiff(): List<NodeDiff> {
-        val prev = cached ?: return emptyList()
-        return try {
-            val next = bridge.getTree()
-            val diffs = timedDiff(prev, next)
-            if (diffs.isNotEmpty()) {
-                Diagnostics.emitTreeInvalidated("poll")
-                cached = next
-                cachedAt = System.currentTimeMillis()
-                dirty = false
-            }
-            diffs
-        } catch (e: Exception) {
-            Log.w("moblight", "tree walk failed during pollAndDiff", e)
-            emptyList()
-        }
+        val diffs = timedDiff(prev, next)
+        if (diffs.isEmpty()) return TreeDelta(diffs, base, base)
+        streamed = next
+        version++
+        return TreeDelta(diffs, base, version)
     }
 
     private fun timedDiff(prev: AccessibilityTree?, next: AccessibilityTree): List<NodeDiff> {

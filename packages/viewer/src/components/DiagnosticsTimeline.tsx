@@ -13,24 +13,24 @@ type Props = {
 // glance can tell trace steps from diag events. Greens and oranges show up
 // well against the dark background.
 const LANE_COLOR: Record<string, string> = {
-  action:  '#60a5fa',
-  a11y:    '#a78bfa',
-  tree:    '#fbbf24',
-  wait:    '#34d399',
+  action: '#60a5fa',
+  a11y: '#a78bfa',
+  tree: '#fbbf24',
+  wait: '#34d399',
   locator: '#f472b6',
-  batch:   '#f87171',
+  batch: '#f87171',
 }
 
 // Lane name → category number sets (matches DiagCategory in diag-types).
 // Locator + Batch share a lane because individually they're sparse; collapsing
 // keeps the timeline compact without losing detail (color still distinguishes).
 const LANE_CATEGORIES: Array<{ id: string; label: string; cats: number[] }> = [
-  { id: 'action',  label: 'Actions',  cats: [0] },
-  { id: 'a11y',    label: 'A11y',     cats: [1] },
-  { id: 'tree',    label: 'Tree',     cats: [2] },
-  { id: 'wait',    label: 'Waits',    cats: [3] },
-  { id: 'locator', label: 'Locator',  cats: [4] },
-  { id: 'batch',   label: 'Batch',    cats: [5] },
+  { id: 'action', label: 'Actions', cats: [0] },
+  { id: 'a11y', label: 'A11y', cats: [1] },
+  { id: 'tree', label: 'Tree', cats: [2] },
+  { id: 'wait', label: 'Waits', cats: [3] },
+  { id: 'locator', label: 'Locator', cats: [4] },
+  { id: 'batch', label: 'Batch', cats: [5] },
 ]
 
 const LANE_HEIGHT = 22
@@ -55,9 +55,7 @@ export default function DiagnosticsTimeline({ bundle, totalMs, cursorMs }: Props
   // Build per-lane event lists and pairings once per bundle.
   const { laneEvents, pairById } = useMemo(() => groupAndPair(bundle.events), [bundle.events])
 
-  const selected = selectedKey
-    ? bundle.events.find((e) => e._key === selectedKey)
-    : null
+  const selected = selectedKey ? bundle.events.find((e) => e._key === selectedKey) : null
   const pairKey = selected ? siblingKey(selected, pairById) : null
   const hovered = hoveredKey ? bundle.events.find((e) => e._key === hoveredKey) : null
 
@@ -66,19 +64,13 @@ export default function DiagnosticsTimeline({ bundle, totalMs, cursorMs }: Props
   return (
     <div style={{ padding: '8px 16px 4px', borderTop: '1px solid rgba(255,255,255,0.05)' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-        <span style={{ fontSize: 11, color: 'var(--color-muted)', letterSpacing: '.05em' }}>
-          DIAGNOSTICS
-        </span>
+        <span style={{ fontSize: 11, color: 'var(--color-muted)', letterSpacing: '.05em' }}>DIAGNOSTICS</span>
         <span style={{ fontSize: 11, color: 'var(--color-muted)' }}>
           {bundle.events.length} events · daemon offset {bundle.header.daemonMonoOffsetNs ?? 'unknown'}ns
         </span>
       </div>
 
-      <svg
-        width="100%"
-        height={totalHeight + 14}
-        style={{ display: 'block', overflow: 'visible' }}
-      >
+      <svg width="100%" height={totalHeight + 14} style={{ display: 'block', overflow: 'visible' }}>
         {/* Lane backgrounds + labels */}
         {LANE_CATEGORIES.map((lane, li) => {
           const y = li * (LANE_HEIGHT + LANE_GAP)
@@ -165,8 +157,7 @@ export default function DiagnosticsTimeline({ bundle, totalMs, cursorMs }: Props
             <g key={`dots-${lane.id}`}>
               {events.map((e) => {
                 const x = pctX(e.ms, safe)
-                const isSelected =
-                  e._key === selectedKey || e._key === pairKey || e._key === hoveredKey
+                const isSelected = e._key === selectedKey || e._key === pairKey || e._key === hoveredKey
                 return (
                   <circle
                     key={e._key}
@@ -213,7 +204,7 @@ function pctX(ms: number, totalMs: number): string {
 /** Returns the same-id sibling (started↔finished or started↔resolved). */
 function siblingFor(
   e: DiagnosticEventWithMs,
-  pairById: Map<string, [DiagnosticEventWithMs, DiagnosticEventWithMs?]>,
+  pairById: Map<string, [DiagnosticEventWithMs, DiagnosticEventWithMs?]>
 ): DiagnosticEventWithMs | null {
   const id =
     e.action_started?.action_id ??
@@ -224,12 +215,12 @@ function siblingFor(
   if (!id) return null
   const pair = pairById.get(id)
   if (!pair) return null
-  return pair[0]._key === e._key ? pair[1] ?? null : pair[0]
+  return pair[0]._key === e._key ? (pair[1] ?? null) : pair[0]
 }
 
 function siblingKey(
   e: DiagnosticEventWithMs,
-  pairById: Map<string, [DiagnosticEventWithMs, DiagnosticEventWithMs?]>,
+  pairById: Map<string, [DiagnosticEventWithMs, DiagnosticEventWithMs?]>
 ): string | null {
   return siblingFor(e, pairById)?._key ?? null
 }
@@ -270,8 +261,10 @@ function groupAndPair(events: DiagnosticEventWithMs[]): {
 
 function formatTooltip(e: DiagnosticEventWithMs): string {
   const t = `${e.ms.toFixed(1)}ms · ${e.source}`
-  if (e.action_started) return `${t} · action_started ${e.action_started.kind} → ${e.action_started.target || '(no target)'}`
-  if (e.action_finished) return `${t} · action_finished success=${e.action_finished.success} ${(e.action_finished.duration_ns / 1e6).toFixed(1)}ms`
+  if (e.action_started)
+    return `${t} · action_started ${e.action_started.kind} → ${e.action_started.target || '(no target)'}`
+  if (e.action_finished)
+    return `${t} · action_finished success=${e.action_finished.success} ${(e.action_finished.duration_ns / 1e6).toFixed(1)}ms`
   if (e.a11y_received) return `${t} · a11y type=${e.a11y_received.event_type} ${e.a11y_received.class_name}`
   if (e.tree_invalidated) return `${t} · tree_invalidated reason=${e.tree_invalidated.reason}`
   if (e.diff_produced) {
@@ -279,7 +272,8 @@ function formatTooltip(e: DiagnosticEventWithMs): string {
     return `${t} · diff +${d.added_count}/-${d.removed_count}/~${d.changed_count} (${d.node_count} nodes, ${(d.duration_ns / 1e6).toFixed(1)}ms)`
   }
   if (e.wait_started) return `${t} · wait_started ${e.wait_started.kind} → ${e.wait_started.target || '(no target)'}`
-  if (e.wait_resolved) return `${t} · wait_resolved ${e.wait_resolved.reason} (${(e.wait_resolved.duration_ns / 1e6).toFixed(1)}ms)`
+  if (e.wait_resolved)
+    return `${t} · wait_resolved ${e.wait_resolved.reason} (${(e.wait_resolved.duration_ns / 1e6).toFixed(1)}ms)`
   if (e.locator_resolved)
     return `${t} · locator_resolved matched=${e.locator_resolved.matched} ${e.locator_resolved.query}`
   if (e.batch_step) return `${t} · batch ${e.batch_step.batch_id}[${e.batch_step.index}] ${e.batch_step.kind}`

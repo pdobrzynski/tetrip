@@ -60,11 +60,7 @@ export class AllocationServer {
    * free port - useful in CI where multiple shards may run in parallel and a
    * fixed port collides. Read the actual port back from `port` after start.
    */
-  async start(
-    devices: PoolDevice[],
-    listenPort = 0,
-    leaseTimeout = DEFAULT_LEASE_TIMEOUT
-  ): Promise<void> {
+  async start(devices: PoolDevice[], listenPort = 0, leaseTimeout = DEFAULT_LEASE_TIMEOUT): Promise<void> {
     this.entries = devices.map((d) => ({ ...d, claimed: false }))
     this.leaseTimeout = leaseTimeout
 
@@ -186,7 +182,10 @@ export class AllocationServer {
           entry.claimed = true
           this.startLease(entry)
         }
-        respond(200, batch.map(({ serial, port, name }) => ({ serial, port, name })))
+        respond(
+          200,
+          batch.map(({ serial, port, name }) => ({ serial, port, name }))
+        )
         return
       }
 
@@ -207,7 +206,10 @@ export class AllocationServer {
         give: (entries: PoolEntry[]) => {
           clearTimeout(timer)
           for (const entry of entries) this.startLease(entry)
-          respond(200, entries.map(({ serial, port, name }) => ({ serial, port, name })))
+          respond(
+            200,
+            entries.map(({ serial, port, name }) => ({ serial, port, name }))
+          )
         },
         timer,
       }

@@ -40,13 +40,24 @@ message TapRequest        { float x = 1; float y = 2; }
 message TypeRequest       { string text = 1; }
 message TypeIntoNthRequest { int32 index = 1; string text = 2; }
 message SwipeRequest { float x1=1; float y1=2; float x2=3; float y2=4; int32 ms=5; }
-message ActionResult { bool success = 1; string error = 2; int64 started_at = 3; int64 finished_at = 4; }
+message ActionResult {
+  bool   success      = 1;
+  string error        = 2;
+  int64  started_at   = 3;
+  int64  finished_at  = 4;
+  // Stream version that reflects the UI after this action; 0 when no event
+  // stream is attached. A client snapshot is current once it reaches it.
+  uint32 tree_version = 5;
+}
 message Empty        {}
 
 message ScreenshotResult { bytes jpeg = 1; int32 width = 2; int32 height = 3; }
 
 message AccessibilityTree {
   repeated AccessibilityNode nodes = 1;
+  // Stream version this snapshot corresponds to. UIEvents with tree_version <=
+  // this value are already reflected in it.
+  uint32                     version = 2;
 }
 
 message AccessibilityNode {
@@ -117,9 +128,10 @@ message BatchRequest {
 
 message BatchResult {
   bool                  success   = 1;
-  int32                 failed_at = 2;  // index of first failed action; -1 if all passed
-  string                error     = 3;
-  repeated ActionResult results   = 4;
+  int32                 failed_at    = 2;  // index of first failed action; -1 if all passed
+  string                error        = 3;
+  repeated ActionResult results      = 4;
+  uint32                tree_version = 5;  // see ActionResult.tree_version
 }
 
 message NodeDiff {
@@ -195,6 +207,7 @@ message InteractResult {
   string error       = 2;
   int64  started_at  = 3;  // epoch ms - when resolution began
   int64  finished_at = 4;  // epoch ms - when idle wait resolved
+  uint32 tree_version = 5; // see ActionResult.tree_version
 }
 
 // ── Diagnostics ──────────────────────────────────────────────────────────────
@@ -314,4 +327,9 @@ message UIEvent {
   repeated NodeDiff diffs         = 5;  // what actually changed in the tree
   string            event_package = 6;  // package of the window that changed; set on window transition events
   string            destination   = 7;  // set on NAVIGATION events: incoming screen's resource_id (package prefix stripped)
+  // Versioned diff stream: diffs transform the tree at base_version into the
+  // tree at tree_version. A client whose snapshot is not at base_version has
+  // missed an update and must re-fetch with GetTree.
+  uint32            base_version  = 8;
+  uint32            tree_version  = 9;
 }

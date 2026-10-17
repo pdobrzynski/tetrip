@@ -8,6 +8,8 @@ import { Waiter } from './state/Waiter.js'
 import { Locator, ActionEvent, describeQuery } from './Locator.js'
 import { callerStack, userError } from './utils/userError.js'
 import { Diagnostics } from './diag/Diagnostics.js'
+import { LOCATOR_NTH } from './internal.js'
+import type { AccessibilityNode } from './state/StateDetector.js'
 
 type PendingAction =
   | { kind: 'tap'; x: number; y: number }
@@ -254,28 +256,32 @@ export class BatchBuilder {
    * Used to build a TypeIntoNthRequest for the daemon.
    */
   private editableIndexOf(locator: Locator, step: number, stack: string): number {
-    const nodes = this.treeCache.query(locator.query)
-    const node = nodes[0]
-    if (!node) throw userError(`Batch step ${step}: element not found - ${describeQuery(locator.query)}`, stack)
+    const node = this.match(locator)
+    if (!node) throw userError(`Batch step ${step}: element not found - ${describeLocator(locator)}`, stack)
     const editables = this.treeCache.editableNodes()
     const index = editables.indexOf(node)
-    if (index === -1) throw userError(`Batch step ${step}: element is not editable - ${describeQuery(locator.query)}`, stack)
+    if (index === -1)
+      throw userError(`Batch step ${step}: element is not editable - ${describeLocator(locator)}`, stack)
     return index
   }
 
   /**
-   * Returns the node_key of the first node matched by `locator`.
-   * Used for daemon-side wait conditions.
+   * Returns the node_key of the node matched by `locator` (its `.nth()` match,
+   * or the first match). Used for daemon-side wait conditions.
    *
    * If the node is already in the snapshot, we return its full node_key (exact match).
    * If not (e.g. waiting for a node that appears after a batch action), we fall back
    * to the resourceId suffix - the daemon matches with endsWith so this still resolves
-   * correctly once the node appears.
+   * correctly once the node appears. The daemon resolves such a key to the first
+   * match, so there is no fallback for an `.nth()` locator.
    */
   private nodeKeyOf(locator: Locator, step: number, stack: string): string {
-    const nodes = this.treeCache.query(locator.query)
-    if (nodes[0]) return nodes[0].node_key || nodes[0].resource_id
+    const node = this.match(locator)
+    if (node) return node.node_key || node.resource_id
 
+    if (locator[LOCATOR_NTH] !== undefined) {
+      throw userError(`Batch step ${step}: element not found - ${describeLocator(locator)}`, stack)
+    }
     const q = locator.query
     if (q.resourceId) return q.resourceId
     if (q.contentDesc) return `@desc:${q.contentDesc}`
@@ -286,6 +292,17 @@ export class BatchBuilder {
       stack
     )
   }
+
+  /** The node `locator` targets in the current snapshot: its `.nth()` match, or the first match. */
+  private match(locator: Locator): AccessibilityNode | undefined {
+    const nodes = this.treeCache.query(locator.query)
+    return nodes[locator[LOCATOR_NTH] ?? 0]
+  }
+}
+
+function describeLocator(locator: Locator): string {
+  const nth = locator[LOCATOR_NTH]
+  return nth === undefined ? describeQuery(locator.query) : `${describeQuery(locator.query)}.nth(${nth})`
 }
 
 function describePending(p: PendingAction): string {
@@ -293,15 +310,15 @@ function describePending(p: PendingAction): string {
     case 'tap':
       return `tap(${p.x}, ${p.y})`
     case 'tap_loc':
-      return `tap(${describeQuery(p.locator.query)})`
+      return `tap(${describeLocator(p.locator)})`
     case 'long_press':
       return `longPress(${p.x}, ${p.y})`
     case 'longpress_loc':
-      return `longPress(${describeQuery(p.locator.query)})`
+      return `longPress(${describeLocator(p.locator)})`
     case 'type_text':
       return `typeText("${p.text}")`
     case 'type_into':
-      return `typeInto(${describeQuery(p.locator.query)}, "${p.text}")`
+      return `typeInto(${describeLocator(p.locator)}, "${p.text}")`
     case 'swipe':
       return `swipe(${p.x1},${p.y1} → ${p.x2},${p.y2} ${p.ms}ms)`
     case 'go_back':
@@ -309,9 +326,9 @@ function describePending(p: PendingAction): string {
     case 'hide_keyboard':
       return `hideKeyboard()`
     case 'wait_visible':
-      return `waitVisible(${describeQuery(p.locator.query)}, ${p.timeout}ms)`
+      return `waitVisible(${describeLocator(p.locator)}, ${p.timeout}ms)`
     case 'wait_hidden':
-      return `waitHidden(${describeQuery(p.locator.query)}, ${p.timeout}ms)`
+      return `waitHidden(${describeLocator(p.locator)}, ${p.timeout}ms)`
     case 'delay':
       return `delay(${p.ms}ms)`
   }

@@ -54,7 +54,16 @@ export type UITraceEntry = {
 
 export type ActionTraceEntry =
   | { ms: number; kind: 'action'; action: 'tap'; target: string; scrollIntoView?: boolean; durationMs?: number }
-  | { ms: number; kind: 'action'; action: 'type'; target: string; text: string; scrollIntoView?: boolean; durationMs?: number }
+  | {
+      ms: number
+      kind: 'action'
+      action: 'type'
+      target: string
+      text: string
+      scrollIntoView?: boolean
+      durationMs?: number
+    }
+  | { ms: number; kind: 'action'; action: 'clearText'; target: string; scrollIntoView?: boolean; durationMs?: number }
   | { ms: number; kind: 'action'; action: 'longPress'; target: string; scrollIntoView?: boolean; durationMs?: number }
   | { ms: number; kind: 'action'; action: 'dragTo'; from: string; to: string; durationMs?: number }
   | { ms: number; kind: 'action'; action: 'swipe'; target: string; direction: string; durationMs?: number }

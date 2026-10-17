@@ -68,9 +68,7 @@ export function suggestLocators(node: UINode, allNodes: UINode[]): Suggestion[] 
       (n) => n.role === node.role && (!name || n.text === name || n.contentDesc === name)
     ).length
     suggestions.push({
-      code: name
-        ? `getByRole('${node.role}', { name: '${escape(name)}' })`
-        : `getByRole('${node.role}')`,
+      code: name ? `getByRole('${node.role}', { name: '${escape(name)}' })` : `getByRole('${node.role}')`,
       field: 'role',
       unique: matches === 1,
       matches,

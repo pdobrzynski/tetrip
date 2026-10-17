@@ -55,10 +55,7 @@ export class AnrDialog {
         return
       }
     }
-    throw userError(
-      `AnrDialog: no button found. Tried: ${queries.map((q) => JSON.stringify(q)).join(', ')}`,
-      stack
-    )
+    throw userError(`AnrDialog: no button found. Tried: ${queries.map((q) => JSON.stringify(q)).join(', ')}`, stack)
   }
 
   private async tap(node: AccessibilityNode): Promise<void> {
@@ -68,7 +65,6 @@ export class AnrDialog {
   }
 }
 
-
 const ANR_RESOURCE_IDS = ['aerr_wait', 'aerr_close', 'aerr_report', 'aerr_restart']
 
 /** True when any node in the tree carries an ANR/crash error-dialog resource ID. */
@@ -76,7 +72,7 @@ export function isAnrDialogPresent(tree: { nodes: AccessibilityNode[] }): boolea
   return tree.nodes.some((n) => ANR_RESOURCE_IDS.some((id) => n.resource_id.includes(id)))
 }
 
-const ANR_TITLE_PATTERNS = ["isn't responding", "keeps stopping", "has stopped"]
+const ANR_TITLE_PATTERNS = ["isn't responding", 'keeps stopping', 'has stopped']
 
 /**
  * Returns an `AnrDialog` if the event indicates an ANR or crash dialog appeared,
@@ -88,16 +84,15 @@ const ANR_TITLE_PATTERNS = ["isn't responding", "keeps stopping", "has stopped"]
  *  2. Text fallback: ADDED node text matches known ANR/crash title patterns -
  *     catches cases where resource IDs differ from the standard set (custom ROMs,
  *     API level variations).
+ *
+ * The event type is not consulted: the dialog's nodes often arrive in the same
+ * diff batch as the removal of the screen beneath it (typed NODE_DISAPPEARED).
  */
 export function detectAnrDialog(event: UIEvent, grpc: GrpcClient, treeCache: TreeCache): AnrDialog | null {
-  if (event.type !== 'NODE_APPEARED' && event.type !== 'NAVIGATION') return null
-
   const added = event.diffs.filter((d) => d.kind === 'ADDED')
   if (added.length === 0) return null
 
-  const hasAnrButtons = added.some((d) =>
-    ANR_RESOURCE_IDS.some((id) => (d.node?.resource_id ?? d.key).includes(id))
-  )
+  const hasAnrButtons = added.some((d) => ANR_RESOURCE_IDS.some((id) => (d.node?.resource_id ?? d.key).includes(id)))
 
   const titleDiff = added
     .filter((d) => d.node?.text)

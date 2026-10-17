@@ -28,11 +28,19 @@ test('user can log in', async ({ device }) => {
 
 ## Install
 
+Start a new test project:
+
+```bash
+npm create moblight@latest my-android-tests
+```
+
+Or add moblight to an existing one:
+
 ```bash
 npm install --save-dev moblight @moblight/client
 ```
 
-Requirements: **Node ≥ 20**, ADB in `PATH`, an Android device or emulator with USB debugging enabled.
+Requirements: **Node ≥ 20.19**, Android SDK Platform-Tools (`adb`, found via `ANDROID_HOME` or `PATH`), an Android device or emulator with USB debugging enabled.
 
 ## Quickstart
 
@@ -112,11 +120,12 @@ npx moblight run            # runs the suite in parallel across both devices
 
 ## Troubleshooting
 
+- **`adb not found`** - install Android SDK Platform-Tools and add its `platform-tools` folder to `PATH`, or set `ANDROID_HOME` to your SDK location.
 - **`adb: no devices/emulators found`** - USB debugging is not enabled, or the device is not authorised. Toggle USB debugging on the device and run `adb devices` to re-prompt the authorization dialog.
-- **`INSTALL_FAILED_TEST_ONLY`** (Android 14+) - the bundled daemon APK is built with `android:testOnly`. Reinstall with `adb install -r -t apks/moblight-daemon.apk`, or set `daemon.apkPath` to a release-signed APK in `moblight.config.ts`.
 - **`moblight connect` hangs or times out** - another accessibility service may be holding the slot. Disable competing services in Settings → Accessibility, then retry. On some OEM builds you also need `pm grant com.moblight.daemon android.permission.WRITE_SECURE_SETTINGS` manually.
 - **`error: listen EADDRINUSE`** or stale port forward - run `moblight disconnect` to remove the forward and stop a previous daemon, then `moblight connect` again. `adb forward --list` shows what is still bound.
-- **gRPC `UNAVAILABLE`** mid-run - the daemon was killed (low-memory, app crash, screen off with the device sleeping). Re-run `moblight connect`; the test process will reconnect on next call.
+- **"The daemon stopped responding"** or gRPC `UNAVAILABLE` mid-run - the daemon was killed (low memory, device disconnected, screen off with the device sleeping). Run `moblight connect` again and re-run the suite.
+- **"Another client is connected to the daemon's event stream"** - the daemon serves one session at a time. Close the other one (usually a running `moblight serve`) and re-run.
 
 ## License
 

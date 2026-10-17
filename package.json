@@ -23,7 +23,7 @@
     "publish:dry-run": "pnpm --filter @moblight/client --filter moblight --filter create-moblight publish --access public --no-git-checks --dry-run"
   },
   "engines": {
-    "node": ">=20",
+    "node": ">=20.19",
     "pnpm": ">=9"
   },
   "dependencies": {

@@ -1,10 +1,5 @@
 import type { ActionTraceEntry, IndexEntry, Step, TraceEntry } from './types'
-import type {
-  DiagnosticEvent,
-  DiagnosticEventWithMs,
-  DiagnosticsBundle,
-  DiagnosticsHeader,
-} from './diag-types'
+import type { DiagnosticEvent, DiagnosticEventWithMs, DiagnosticsBundle, DiagnosticsHeader } from './diag-types'
 
 export async function fetchTraces(): Promise<IndexEntry[]> {
   const res = await fetch('/api/traces')
@@ -102,15 +97,27 @@ export async function fetchDiagnostics(name: string): Promise<DiagnosticsBundle 
 
 export function actionLabel(entry: ActionTraceEntry): string {
   switch (entry.action) {
-    case 'tap':          return `tap  ${entry.target}`
-    case 'type':         return `type  "${entry.text}"`
-    case 'longPress':    return `longPress  ${entry.target}`
-    case 'swipe':        return `swipe ${entry.direction}  ${entry.target}`
-    case 'scroll':       return `scroll ${entry.direction}  ${entry.target}`
-    case 'dragTo':       return `drag  ${entry.from} → ${entry.to}`
-    case 'goBack':       return 'goBack'
-    case 'assert':       return `assert ${entry.assertion}  ${entry.target}`
-    case 'visualAssert': return `toHaveView("${entry.name}")`
-    case 'batch':        return `batch (${entry.steps.length} steps)`
+    case 'tap':
+      return `tap  ${entry.target}`
+    case 'type':
+      return `type  "${entry.text}"`
+    case 'clearText':
+      return `clearText  ${entry.target}`
+    case 'longPress':
+      return `longPress  ${entry.target}`
+    case 'swipe':
+      return `swipe ${entry.direction}  ${entry.target}`
+    case 'scroll':
+      return `scroll ${entry.direction}  ${entry.target}`
+    case 'dragTo':
+      return `drag  ${entry.from} → ${entry.to}`
+    case 'goBack':
+      return 'goBack'
+    case 'assert':
+      return `assert ${entry.assertion}  ${entry.target}`
+    case 'visualAssert':
+      return `toHaveView("${entry.name}")`
+    case 'batch':
+      return `batch (${entry.steps.length} steps)`
   }
 }

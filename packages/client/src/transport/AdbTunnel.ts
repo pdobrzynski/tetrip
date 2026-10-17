@@ -1,47 +1,4 @@
-import { execFile } from 'child_process'
-import { accessSync } from 'fs'
-import { promisify } from 'util'
-import path from 'path'
-import os from 'os'
-
-const execFileAsync = promisify(execFile)
-
-function resolveAdb(): string {
-  const isWin = process.platform === 'win32'
-  const bin = isWin ? 'adb.exe' : 'adb'
-
-  const candidates: string[] = []
-
-  for (const env of ['ANDROID_HOME', 'ANDROID_SDK_ROOT']) {
-    if (process.env[env]) {
-      candidates.push(path.join(process.env[env]!, 'platform-tools', bin))
-    }
-  }
-
-  const home = os.homedir()
-  candidates.push(
-    path.join(home, 'AppData', 'Local', 'Android', 'Sdk', 'platform-tools', bin),
-    path.join(home, 'Library', 'Android', 'sdk', 'platform-tools', bin),
-    `/usr/local/bin/${bin}`
-  )
-
-  const found = candidates.find((p) => {
-    try {
-      accessSync(p)
-      return true
-    } catch {
-      return false
-    }
-  })
-  // Fall back to PATH lookup - execFile resolves bare names via execvp / CreateProcess.
-  // If adb isn't on PATH either, the first invocation surfaces ENOENT with the bin name.
-  return found ?? bin
-}
-
-let cachedAdb: string | null = null
-function adb(): string {
-  return (cachedAdb ??= resolveAdb())
-}
+import { execAdb } from './adb.js'
 
 const SAFE_ARG = /^[A-Za-z0-9_./:@%+=-]+$/
 function quoteShellArg(s: string): string {
@@ -66,7 +23,7 @@ export class AdbTunnel {
       ? ['-s', serial, 'forward', `tcp:${localPort}`, `tcp:${remotePort}`]
       : ['forward', `tcp:${localPort}`, `tcp:${remotePort}`]
 
-    await execFileAsync(adb(), args)
+    await execAdb(args)
     return new AdbTunnel(serial, localPort, remotePort)
   }
 
@@ -78,7 +35,7 @@ export class AdbTunnel {
   async shell(...argv: string[]): Promise<string> {
     const command = argv.map(quoteShellArg).join(' ')
     const args = [...(this.serial ? ['-s', this.serial] : []), 'shell', command]
-    const { stdout } = await execFileAsync(adb(), args)
+    const { stdout } = await execAdb(args)
     return stdout
   }
 
@@ -87,6 +44,6 @@ export class AdbTunnel {
       ? ['-s', this.serial, 'forward', '--remove', `tcp:${this.localPort}`]
       : ['forward', '--remove', `tcp:${this.localPort}`]
 
-    await execFileAsync(adb(), args)
+    await execAdb(args)
   }
 }

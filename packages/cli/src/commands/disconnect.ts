@@ -1,10 +1,6 @@
 import { Command } from 'commander'
-import { execFile } from 'child_process'
-import { promisify } from 'util'
 import { loadConfig } from '../config'
-import { detectDevices } from '../adb'
-
-const execFileAsync = promisify(execFile)
+import { detectDevices, execAdb } from '../adb'
 
 async function loadPool(): Promise<typeof import('@moblight/client/pool')> {
   return await import('@moblight/client/pool')
@@ -38,13 +34,13 @@ export const disconnectCommand = new Command('disconnect')
 async function disconnectOne(serial: string, localPort: number): Promise<void> {
   const serialArgs = ['-s', serial]
   try {
-    await execFileAsync('adb', [...serialArgs, 'shell', 'am', 'force-stop', 'com.moblight.daemon'])
+    await execAdb([...serialArgs, 'shell', 'am', 'force-stop', 'com.moblight.daemon'])
     console.log(`  ${serial}  daemon stopped`)
   } catch {
     console.warn(`  ${serial}  daemon was not running`)
   }
   try {
-    await execFileAsync('adb', [...serialArgs, 'forward', '--remove', `tcp:${localPort}`])
+    await execAdb([...serialArgs, 'forward', '--remove', `tcp:${localPort}`])
     console.log(`  ${serial}  removed forward tcp:${localPort}`)
   } catch {
     console.warn(`  ${serial}  no forward at tcp:${localPort}`)

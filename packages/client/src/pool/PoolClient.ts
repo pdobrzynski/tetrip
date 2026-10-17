@@ -47,13 +47,12 @@ export class PoolClient {
    * Starts heartbeats for all claimed devices.
    */
   async claimBatch(count: number, timeout = 30_000): Promise<ClaimedDevice[]> {
-    const body = await poolRequest<ClaimedDevice[] | { error?: string }>(
-      this.serverPort,
-      'POST',
-      '/claim-batch',
-      { count, timeout }
-    )
-    if (!Array.isArray(body)) throw new Error((body as { error?: string }).error ?? 'Failed to claim device batch from pool')
+    const body = await poolRequest<ClaimedDevice[] | { error?: string }>(this.serverPort, 'POST', '/claim-batch', {
+      count,
+      timeout,
+    })
+    if (!Array.isArray(body))
+      throw new Error((body as { error?: string }).error ?? 'Failed to claim device batch from pool')
     for (const device of body) this.startHeartbeat(device.serial)
     return body
   }
@@ -76,8 +75,7 @@ export class PoolClient {
 
   private startHeartbeat(serial: string): void {
     const timer = setInterval(() => {
-      poolRequest<void>(this.serverPort, 'POST', '/heartbeat', { serial }).catch(() => {
-      })
+      poolRequest<void>(this.serverPort, 'POST', '/heartbeat', { serial }).catch(() => {})
     }, HEARTBEAT_INTERVAL)
     timer.unref()
     this.heartbeatTimers.set(serial, timer)

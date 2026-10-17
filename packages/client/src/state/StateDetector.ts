@@ -2,6 +2,8 @@ import { createHash } from 'crypto'
 
 export interface AccessibilityTree {
   nodes: AccessibilityNode[]
+  /** Daemon tree version this snapshot corresponds to (0 when unknown). */
+  version?: number
 }
 
 export interface AccessibilityNode {

@@ -6,11 +6,12 @@ import { GrpcClient, QueryLocator } from './transport/GrpcClient.js'
 import { AccessibilityNode } from './state/StateDetector.js'
 import { callerStack, userError as actionError } from './utils/userError.js'
 import { Diagnostics } from './diag/Diagnostics.js'
-import { RECORD_ACTION, WAIT_FOR_NODE } from './internal.js'
+import { LOCATOR_NTH, RECORD_ACTION, WAIT_FOR_NODE } from './internal.js'
 
 export type ActionEvent =
   | { action: 'tap'; target: string; scrollIntoView?: boolean; durationMs?: number }
   | { action: 'type'; target: string; text: string; scrollIntoView?: boolean; durationMs?: number }
+  | { action: 'clearText'; target: string; scrollIntoView?: boolean; durationMs?: number }
   | { action: 'longPress'; target: string; scrollIntoView?: boolean; durationMs?: number }
   | { action: 'dragTo'; from: string; to: string; durationMs?: number }
   | { action: 'swipe'; target: string; direction: string; durationMs?: number }
@@ -89,26 +90,46 @@ function readAttribute<K extends keyof NodeAttributes>(
   name: K
 ): NodeAttributes[K] | undefined {
   switch (name) {
-    case 'text': return node.text as NodeAttributes[K]
-    case 'contentDesc': return node.content_desc as NodeAttributes[K]
-    case 'resourceId': return node.resource_id as NodeAttributes[K]
-    case 'className': return node.class_name as NodeAttributes[K]
-    case 'bounds': return node.bounds as NodeAttributes[K]
-    case 'enabled': return node.enabled as NodeAttributes[K]
-    case 'visible': return node.visible as NodeAttributes[K]
-    case 'checked': return node.checked as NodeAttributes[K]
-    case 'editable': return node.editable as NodeAttributes[K]
-    case 'clickable': return node.clickable as NodeAttributes[K]
-    case 'focused': return node.focused as NodeAttributes[K]
-    case 'scrollable': return node.scrollable as NodeAttributes[K]
-    case 'hint': return node.hint as NodeAttributes[K]
-    case 'packageName': return node.package_name as NodeAttributes[K]
-    case 'selected': return node.selected as NodeAttributes[K]
-    case 'focusable': return node.focusable as NodeAttributes[K]
-    case 'checkable': return node.checkable as NodeAttributes[K]
-    case 'longClickable': return node.long_clickable as NodeAttributes[K]
-    case 'password': return node.password as NodeAttributes[K]
-    case 'roleDescription': return node.role_description as NodeAttributes[K]
+    case 'text':
+      return node.text as NodeAttributes[K]
+    case 'contentDesc':
+      return node.content_desc as NodeAttributes[K]
+    case 'resourceId':
+      return node.resource_id as NodeAttributes[K]
+    case 'className':
+      return node.class_name as NodeAttributes[K]
+    case 'bounds':
+      return node.bounds as NodeAttributes[K]
+    case 'enabled':
+      return node.enabled as NodeAttributes[K]
+    case 'visible':
+      return node.visible as NodeAttributes[K]
+    case 'checked':
+      return node.checked as NodeAttributes[K]
+    case 'editable':
+      return node.editable as NodeAttributes[K]
+    case 'clickable':
+      return node.clickable as NodeAttributes[K]
+    case 'focused':
+      return node.focused as NodeAttributes[K]
+    case 'scrollable':
+      return node.scrollable as NodeAttributes[K]
+    case 'hint':
+      return node.hint as NodeAttributes[K]
+    case 'packageName':
+      return node.package_name as NodeAttributes[K]
+    case 'selected':
+      return node.selected as NodeAttributes[K]
+    case 'focusable':
+      return node.focusable as NodeAttributes[K]
+    case 'checkable':
+      return node.checkable as NodeAttributes[K]
+    case 'longClickable':
+      return node.long_clickable as NodeAttributes[K]
+    case 'password':
+      return node.password as NodeAttributes[K]
+    case 'roleDescription':
+      return node.role_description as NodeAttributes[K]
   }
 }
 
@@ -156,6 +177,11 @@ export class Locator {
   /** @internal - used by `expect(...)` to emit synthesized assertion events into the trace. */
   [RECORD_ACTION](e: ActionEvent): void {
     this.onAction?.(e)
+  }
+
+  /** @internal - the `.nth()` index, read by `BatchBuilder` when resolving steps. */
+  get [LOCATOR_NTH](): number | undefined {
+    return this.nthIndex
   }
 
   private resolveNode(): AccessibilityNode | undefined {
@@ -286,6 +312,8 @@ export class Locator {
       x: (node.bounds.left + node.bounds.right) / 2,
       y: (node.bounds.top + node.bounds.bottom) / 2,
     })
+    if (!res.success)
+      throw actionError(`tap(): ${describeQuery(this.query)} - ${res.error || 'tap was not delivered'}`, stack)
     this.onAction?.({
       action: 'tap',
       target: describeQuery(this.query),
@@ -327,7 +355,13 @@ export class Locator {
     const target = this.resolveNode()
     if (!target) throw actionError(`type(): ${describeQuery(this.query)} - not found`, stack)
     if (!target.node_key) throw actionError(`type(): ${describeQuery(this.query)} - node has no key`, stack)
-    const res = await this.grpc.interact({ node_key: target.node_key, type_text: text, scroll_into_view: false, wait: undefined })
+    const res = await this.grpc.interact({
+      node_key: target.node_key,
+      type_text: text,
+      scroll_into_view: false,
+      wait: undefined,
+    })
+    if (!res.success) throw actionError(`type(): ${describeQuery(this.query)} - ${res.error}`, stack)
     this.onAction?.({
       action: 'type',
       target: describeQuery(this.query),
@@ -367,6 +401,12 @@ export class Locator {
       x: (node.bounds.left + node.bounds.right) / 2,
       y: (node.bounds.top + node.bounds.bottom) / 2,
     })
+    if (!res.success) {
+      throw actionError(
+        `longPress(): ${describeQuery(this.query)} - ${res.error || 'long press was not delivered'}`,
+        stack
+      )
+    }
     this.onAction?.({
       action: 'longPress',
       target: describeQuery(this.query),
@@ -447,7 +487,6 @@ export class Locator {
     await this.scrollNode(node, options.direction, options.distance)
     this.onAction?.({ action: 'scroll', target: describeQuery(this.query), direction: options.direction })
   }
-
 
   /**
    * Swipes from this element's center in the given direction.
@@ -587,6 +626,12 @@ export class Locator {
         wait: { timeout_ms: timeout, quiet_window_ms: 0, conditions: [] },
       })
       if (!res.success) throw actionError(`clearText(): ${describeQuery(this.query)} - ${res.error}`, stack)
+      this.onAction?.({
+        action: 'clearText',
+        target: describeQuery(this.query),
+        ...(options.scrollIntoView && { scrollIntoView: true }),
+        durationMs: deviceDuration(res),
+      })
       return
     }
     await this.waitForActionable(
@@ -596,7 +641,19 @@ export class Locator {
     )
     const target = this.resolveNode()
     if (!target) throw actionError(`clearText(): ${describeQuery(this.query)} - not found`, stack)
-    await this.grpc.interact({ node_key: target.node_key, clear_text: true, scroll_into_view: false, wait: undefined })
+    const res = await this.grpc.interact({
+      node_key: target.node_key,
+      clear_text: true,
+      scroll_into_view: false,
+      wait: undefined,
+    })
+    if (!res.success) throw actionError(`clearText(): ${describeQuery(this.query)} - ${res.error}`, stack)
+    this.onAction?.({
+      action: 'clearText',
+      target: describeQuery(this.query),
+      ...(options.scrollIntoView && { scrollIntoView: true }),
+      durationMs: deviceDuration(res),
+    })
   }
 
   private async assertUnique(action: string, stack: string): Promise<void> {
@@ -671,7 +728,9 @@ export class Locator {
             duration_ns: Diagnostics.monoNs() - waitT0,
           })
         }
-        const lines = results.map((r) => (r.passed ? `  \x1b[32m${r.check}\x1b[0m` : `  \x1b[31m${r.check}\x1b[0m`)).join('\n')
+        const lines = results
+          .map((r) => (r.passed ? `  \x1b[32m${r.check}\x1b[0m` : `  \x1b[31m${r.check}\x1b[0m`))
+          .join('\n')
         const err = new Error(`${describeQuery(this.query)} not actionable after ${timeout}ms\n${lines}`)
         Error.captureStackTrace(err, this.waitForActionable)
         throw err
@@ -748,38 +807,6 @@ function toQueryLocator(q: LocatorQuery, nthIndex?: number): QueryLocator | null
     ...(q.name !== undefined && { name: q.name }),
     ...(q.role !== undefined && { role: q.role }),
   }
-}
-
-export function findNode(nodes: AccessibilityNode[], query: LocatorQuery): AccessibilityNode | undefined {
-  for (const n of nodes) {
-    if (matches(n, query)) return n
-    const found = findNode(n.children ?? [], query)
-    if (found) return found
-  }
-  return undefined
-}
-
-function matches(node: AccessibilityNode, query: LocatorQuery): boolean {
-  if (query.text !== undefined && node.text !== query.text) return false
-  if (query.contentDesc !== undefined && node.content_desc !== query.contentDesc) return false
-  if (query.resourceId !== undefined) {
-    const id = node.resource_id
-    if (id !== query.resourceId && !id.endsWith('/' + query.resourceId)) return false
-  }
-  if (query.className !== undefined && !node.class_name.toLowerCase().includes(query.className.toLowerCase()))
-    return false
-  if (query.name !== undefined && node.text !== query.name && node.content_desc !== query.name) return false
-  if (query.role !== undefined) {
-    const r = query.role.toLowerCase()
-    if (!node.class_name.toLowerCase().includes(r) && (node.role_description ?? '').toLowerCase() !== r) return false
-  }
-  if (query.bounds !== undefined) {
-    const { left, top, right, bottom, tolerance } = normaliseBounds(query.bounds)
-    const b = node.bounds
-    if (Math.abs(b.left - left) > tolerance || Math.abs(b.top - top) > tolerance) return false
-    if (Math.abs(b.right - right) > tolerance || Math.abs(b.bottom - bottom) > tolerance) return false
-  }
-  return true
 }
 
 export function describeQuery(query: LocatorQuery): string {

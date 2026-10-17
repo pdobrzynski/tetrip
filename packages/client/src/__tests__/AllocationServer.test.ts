@@ -18,7 +18,7 @@ async function call(
   port: number,
   method: string,
   path: string,
-  body?: object,
+  body?: object
 ): Promise<{ status: number; body: unknown }> {
   const res = await fetch(`http://127.0.0.1:${port}${path}`, {
     method,
@@ -68,7 +68,7 @@ describe('AllocationServer lifecycle', () => {
         { serial: 'emulator-5554', port: 7777 },
         { serial: 'emulator-5556', port: 7778 },
       ],
-      port,
+      port
     )
     const { body } = await call(port, 'GET', '/status')
     const entries = body as Array<{ serial: string; claimed: boolean }>
@@ -145,7 +145,7 @@ describe('AllocationServer POST /claim', () => {
         { serial: 'emulator-5554', port: 7777 },
         { serial: 'emulator-5556', port: 7778 },
       ],
-      port,
+      port
     )
     await call(port, 'POST', '/claim')
     await call(port, 'POST', '/claim')
@@ -169,16 +169,10 @@ describe('AllocationServer POST /claim', () => {
         { serial: 'emulator-5554', port: 7777 },
         { serial: 'emulator-5556', port: 7778 },
       ],
-      port,
+      port
     )
-    const [r1, r2] = await Promise.all([
-      call(port, 'POST', '/claim'),
-      call(port, 'POST', '/claim'),
-    ])
-    const serials = new Set([
-      (r1.body as { serial: string }).serial,
-      (r2.body as { serial: string }).serial,
-    ])
+    const [r1, r2] = await Promise.all([call(port, 'POST', '/claim'), call(port, 'POST', '/claim')])
+    const serials = new Set([(r1.body as { serial: string }).serial, (r2.body as { serial: string }).serial])
     expect(serials).toContain('emulator-5554')
     expect(serials).toContain('emulator-5556')
   })
@@ -234,7 +228,7 @@ describe('AllocationServer GET /status', () => {
         { serial: 'emulator-5554', port: 7777 },
         { serial: 'emulator-5556', port: 7778 },
       ],
-      port,
+      port
     )
 
     await call(port, 'POST', '/claim')
@@ -271,7 +265,7 @@ describe('AllocationServer POST /claim-batch', () => {
         { serial: 'emulator-5554', port: 7777 },
         { serial: 'emulator-5556', port: 7778 },
       ],
-      port,
+      port
     )
     const { status, body } = await call(port, 'POST', '/claim-batch', { count: 2 })
     expect(status).toBe(200)
@@ -288,7 +282,7 @@ describe('AllocationServer POST /claim-batch', () => {
         { serial: 'emulator-5554', port: 7777 },
         { serial: 'emulator-5556', port: 7778 },
       ],
-      port,
+      port
     )
     await call(port, 'POST', '/claim-batch', { count: 2 })
     const { body } = await call(port, 'GET', '/status')
@@ -302,7 +296,7 @@ describe('AllocationServer POST /claim-batch', () => {
         { serial: 'emulator-5554', port: 7777 },
         { serial: 'emulator-5556', port: 7778 },
       ],
-      port,
+      port
     )
     await call(port, 'POST', '/claim') // consume one slot
     const { status, body } = await call(port, 'POST', '/claim-batch', { count: 2, timeout: 0 })
@@ -316,7 +310,7 @@ describe('AllocationServer POST /claim-batch', () => {
         { serial: 'emulator-5554', port: 7777 },
         { serial: 'emulator-5556', port: 7778 },
       ],
-      port,
+      port
     )
     await call(port, 'POST', '/claim')
     await call(port, 'POST', '/claim') // both occupied
@@ -333,7 +327,7 @@ describe('AllocationServer POST /claim-batch', () => {
         { serial: 'emulator-5554', port: 7777 },
         { serial: 'emulator-5556', port: 7778 },
       ],
-      port,
+      port
     )
     await call(port, 'POST', '/claim')
     await call(port, 'POST', '/claim')
@@ -361,7 +355,7 @@ describe('AllocationServer POST /claim-batch', () => {
         { serial: 'emulator-5556', port: 7778 },
         { serial: 'emulator-5558', port: 7779 },
       ],
-      port,
+      port
     )
     await call(port, 'POST', '/claim')
     await call(port, 'POST', '/claim')
@@ -377,7 +371,7 @@ describe('AllocationServer POST /claim-batch', () => {
 
     const [batchResult, singleResult] = await Promise.all([batchPending, singlePending])
     expect(batchResult.status).toBe(200)
-    expect((batchResult.body as Array<unknown>)).toHaveLength(2)
+    expect(batchResult.body as Array<unknown>).toHaveLength(2)
     expect(singleResult.status).toBe(200)
   })
 
@@ -387,7 +381,7 @@ describe('AllocationServer POST /claim-batch', () => {
         { serial: 'emulator-5554', port: 7777 },
         { serial: 'emulator-5556', port: 7778 },
       ],
-      port,
+      port
     )
     const [r1, r2] = await Promise.all([
       call(port, 'POST', '/claim-batch', { count: 1 }),

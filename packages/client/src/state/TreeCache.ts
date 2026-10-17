@@ -1,7 +1,7 @@
 import { GrpcClient } from '../transport/GrpcClient.js'
 import { AccessibilityNode, AccessibilityTree } from './StateDetector.js'
 import { LocatorQuery, BoundsQuery, normaliseBounds } from '../Locator.js'
-import { NodeDiff } from '../session/EventStream.js'
+import { NodeDiff, UIEvent } from '../session/EventStream.js'
 
 interface NodeIndex {
   byText: Map<string, AccessibilityNode[]>
@@ -60,14 +60,24 @@ function matchesBounds(node: AccessibilityNode, q: BoundsQuery): boolean {
  * - Maintains a NodeIndex after every snapshot change so Locator queries are
  *   O(1) instead of O(n) tree scans.
  * - Coalesces concurrent get() calls into one in-flight RPC.
+ * - Tracks the daemon's tree version so a missed diff triggers a re-fetch
+ *   instead of leaving the snapshot silently out of date.
+ * - Reads after an action wait for the stream to deliver the version that
+ *   action reported (see requireVersion), so they never see the UI from before it.
  */
 export class TreeCache {
+  /** How long get() waits for a required version before re-fetching instead. */
+  static readonly CATCH_UP_MS = 500
+
   private snapshot: AccessibilityTree | null = null
   private index: NodeIndex | null = null
   private dirty = true
   private pending: Promise<AccessibilityTree> | null = null
   private invalidatedDuringFetch = false
   private _version = 0
+  private treeVersion = 0
+  private requiredVersion = 0
+  private versionWaiters = new Set<() => void>()
 
   constructor(private readonly grpc: GrpcClient) {}
 
@@ -84,12 +94,46 @@ export class TreeCache {
   invalidate(): void {
     this.dirty = true
     if (this.pending !== null) this.invalidatedDuringFetch = true
+    this.notifyWaiters()
+  }
+
+  /**
+   * Record the daemon tree version an action reported. Until the snapshot
+   * reaches it, get() waits for the stream to deliver it (up to CATCH_UP_MS,
+   * then re-fetches). 0 means the daemon has no version to offer.
+   */
+  requireVersion(version: number): void {
+    if (version > this.requiredVersion) this.requiredVersion = version
+  }
+
+  /**
+   * Apply a streamed event. Its diffs are applied only when they start from
+   * this snapshot's daemon version. An event the snapshot already covers is
+   * ignored; any other version means an update was missed, so the cache is
+   * invalidated and the next get() re-fetches.
+   */
+  applyEvent(event: Pick<UIEvent, 'diffs' | 'base_version' | 'tree_version'>): void {
+    const diffs = event.diffs ?? []
+    if (!this.snapshot || !event.tree_version) {
+      // No snapshot yet, or a daemon that doesn't version its stream.
+      if (diffs.length > 0) this.applyDiffs(diffs)
+      return
+    }
+    if (event.tree_version <= this.treeVersion) return
+    if (event.base_version !== this.treeVersion) {
+      this.invalidate()
+      return
+    }
+    this.applyDiffs(diffs)
+    this.treeVersion = event.tree_version
+    this.notifyWaiters()
   }
 
   /**
    * Apply a diff list from the daemon's event stream, patching the local
    * snapshot in-place and rebuilding the index. No RPC is needed.
    * Falls back to invalidate() if the snapshot is not yet initialised.
+   * Does not clear a pending invalidate() - the next get() still re-fetches.
    */
   applyDiffs(diffs: NodeDiff[]): void {
     if (!this.snapshot) {
@@ -113,7 +157,7 @@ export class TreeCache {
       }
     }
 
-    this.setSnapshot({ nodes: Array.from(nodeMap.values()) })
+    this.setSnapshot({ nodes: Array.from(nodeMap.values()), version: this.snapshot.version })
   }
 
   /**
@@ -122,7 +166,10 @@ export class TreeCache {
    * The index is always up to date after this resolves.
    */
   get(): Promise<AccessibilityTree> {
-    if (!this.dirty && this.snapshot !== null) return Promise.resolve(this.snapshot)
+    if (!this.dirty && this.snapshot !== null) {
+      if (this.treeVersion >= this.requiredVersion) return Promise.resolve(this.snapshot)
+      return this.catchUp()
+    }
     if (this.pending) return this.pending
 
     this.invalidatedDuringFetch = false
@@ -131,6 +178,8 @@ export class TreeCache {
       .getTree()
       .then((tree: AccessibilityTree) => {
         this.setSnapshot(tree)
+        this.treeVersion = tree.version ?? 0
+        this.dirty = false
         this.pending = null
         if (this.invalidatedDuringFetch) this.dirty = true
         return this.snapshot!
@@ -200,6 +249,34 @@ export class TreeCache {
     return pool ?? this.snapshot.nodes
   }
 
+  /**
+   * Resolves with get() once the snapshot reaches requiredVersion or is
+   * invalidated. If neither happens within CATCH_UP_MS (lost event, restarted
+   * daemon), the requirement is dropped and the tree re-fetched - a fresh
+   * walk is always newer than the action that set it.
+   */
+  private catchUp(): Promise<AccessibilityTree> {
+    return new Promise((resolve, reject) => {
+      const settle = () => {
+        clearTimeout(timer)
+        this.versionWaiters.delete(check)
+        this.get().then(resolve, reject)
+      }
+      const check = () => {
+        if (this.dirty || this.treeVersion >= this.requiredVersion) settle()
+      }
+      const timer = setTimeout(() => {
+        this.requiredVersion = 0
+        this.invalidate()
+      }, TreeCache.CATCH_UP_MS)
+      this.versionWaiters.add(check)
+    })
+  }
+
+  private notifyWaiters(): void {
+    for (const check of [...this.versionWaiters]) check()
+  }
+
   /** All editable nodes in tree order - used by Locator.type() to find nth index. */
   editableNodes(): AccessibilityNode[] {
     return this.index?.editable ?? []
@@ -208,7 +285,6 @@ export class TreeCache {
   private setSnapshot(tree: AccessibilityTree): void {
     this.snapshot = tree
     this.index = buildIndex(tree.nodes)
-    this.dirty = false
     this._version++
   }
 }

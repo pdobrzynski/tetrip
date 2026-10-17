@@ -82,6 +82,30 @@ export function diagnosticCategoryToJSON(object: DiagnosticCategory): string {
   }
 }
 
+/**
+ * Bump PROTOCOL (daemon Protocol.VERSION and client PROTOCOL_VERSION together)
+ * whenever a change would make an older client or daemon misbehave.
+ */
+export interface HelloRequest {
+  /** client protocol version */
+  protocol: number;
+  /** @moblight/client package version, for messages */
+  client_version: string;
+}
+
+export interface HelloResponse {
+  /** daemon protocol version */
+  protocol: number;
+  /** daemon APK versionName */
+  version: string;
+  /** Build.VERSION.SDK_INT of the device */
+  sdk_int: number;
+  /** feature flags, e.g. "tree_version" */
+  capabilities: string[];
+  /** UiAutomation still connected - false means restart the daemon */
+  healthy: boolean;
+}
+
 export interface ScrollRequest {
   node_key: string;
   forward: boolean;
@@ -138,6 +162,10 @@ export interface ScreenshotResult {
   height: number;
 }
 
+export interface KeyboardState {
+  visible: boolean;
+}
+
 export interface AccessibilityTree {
   nodes: AccessibilityNode[];
   /**
@@ -188,6 +216,10 @@ export interface AccessibilityNode {
   actions: string[];
   /** setRoleDescription() - populated by Compose semantics, AppCompat */
   role_description: string;
+  /** AccessibilityWindowInfo id; -1 when windows are unavailable */
+  window_id: number;
+  /** application | system | accessibility_overlay | ... */
+  window_type: string;
 }
 
 export interface Rect {
@@ -205,6 +237,11 @@ export interface WaitCondition {
   timeout_ms: number;
   /** for DELAY */
   delay_ms: number;
+  /**
+   * For NODE_VISIBLE / NODE_HIDDEN: resolved against the live tree each check.
+   * Takes precedence over node_key.
+   */
+  query: QueryLocator | undefined;
 }
 
 export enum WaitCondition_Kind {
@@ -260,7 +297,14 @@ export interface BatchAction {
   hide_keyboard?: boolean | undefined;
   wait?: WaitCondition | undefined;
   tap_by_key?: TapByKeyRequest | undefined;
-  long_press_by_key?: TapByKeyRequest | undefined;
+  long_press_by_key?:
+    | TapByKeyRequest
+    | undefined;
+  /**
+   * Resolved by query when the step runs, so earlier steps that change the
+   * UI cannot leave it aiming at a stale node.
+   */
+  interact?: InteractRequest | undefined;
 }
 
 export interface BatchRequest {
@@ -343,7 +387,11 @@ export interface QueryLocator {
     | string
     | undefined;
   /** OR match: class_name contains OR role_description equals (case-insensitive) */
-  role?: string | undefined;
+  role?:
+    | string
+    | undefined;
+  /** nth match in tree order (0-based); first match when unset */
+  index?: number | undefined;
 }
 
 export interface InteractWaitCondition {
@@ -507,6 +555,50 @@ export interface DiagnosticEvent {
   batch_step?: BatchStep | undefined;
 }
 
+/** A crash or ANR reported by the system, for any app on the device. */
+export interface AppFailure {
+  kind: AppFailure_Kind;
+  package_name: string;
+  pid: number;
+  /** exception line, or the ANR reason */
+  reason: string;
+  /** crashes only */
+  stacktrace: string;
+}
+
+export enum AppFailure_Kind {
+  CRASH = 0,
+  ANR = 1,
+  UNRECOGNIZED = -1,
+}
+
+export function appFailure_KindFromJSON(object: any): AppFailure_Kind {
+  switch (object) {
+    case 0:
+    case "CRASH":
+      return AppFailure_Kind.CRASH;
+    case 1:
+    case "ANR":
+      return AppFailure_Kind.ANR;
+    case -1:
+    case "UNRECOGNIZED":
+    default:
+      return AppFailure_Kind.UNRECOGNIZED;
+  }
+}
+
+export function appFailure_KindToJSON(object: AppFailure_Kind): string {
+  switch (object) {
+    case AppFailure_Kind.CRASH:
+      return "CRASH";
+    case AppFailure_Kind.ANR:
+      return "ANR";
+    case AppFailure_Kind.UNRECOGNIZED:
+    default:
+      return "UNRECOGNIZED";
+  }
+}
+
 export interface UIEvent {
   type: UIEvent_Type;
   source_id: string;
@@ -525,6 +617,8 @@ export interface UIEvent {
    */
   base_version: number;
   tree_version: number;
+  /** set on APP_FAILURE events */
+  app_failure: AppFailure | undefined;
 }
 
 export enum UIEvent_Type {
@@ -534,6 +628,8 @@ export enum UIEvent_Type {
   FOCUS_CHANGED = 3,
   FRAME_STABLE = 4,
   NAVIGATION = 5,
+  /** APP_FAILURE - an app crashed or stopped responding; see app_failure */
+  APP_FAILURE = 6,
   UNRECOGNIZED = -1,
 }
 
@@ -557,6 +653,9 @@ export function uIEvent_TypeFromJSON(object: any): UIEvent_Type {
     case 5:
     case "NAVIGATION":
       return UIEvent_Type.NAVIGATION;
+    case 6:
+    case "APP_FAILURE":
+      return UIEvent_Type.APP_FAILURE;
     case -1:
     case "UNRECOGNIZED":
     default:
@@ -578,11 +677,208 @@ export function uIEvent_TypeToJSON(object: UIEvent_Type): string {
       return "FRAME_STABLE";
     case UIEvent_Type.NAVIGATION:
       return "NAVIGATION";
+    case UIEvent_Type.APP_FAILURE:
+      return "APP_FAILURE";
     case UIEvent_Type.UNRECOGNIZED:
     default:
       return "UNRECOGNIZED";
   }
 }
+
+function createBaseHelloRequest(): HelloRequest {
+  return { protocol: 0, client_version: "" };
+}
+
+export const HelloRequest = {
+  encode(message: HelloRequest, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
+    if (message.protocol !== 0) {
+      writer.uint32(8).uint32(message.protocol);
+    }
+    if (message.client_version !== "") {
+      writer.uint32(18).string(message.client_version);
+    }
+    return writer;
+  },
+
+  decode(input: _m0.Reader | Uint8Array, length?: number): HelloRequest {
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseHelloRequest();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1:
+          if (tag !== 8) {
+            break;
+          }
+
+          message.protocol = reader.uint32();
+          continue;
+        case 2:
+          if (tag !== 18) {
+            break;
+          }
+
+          message.client_version = reader.string();
+          continue;
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skipType(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): HelloRequest {
+    return {
+      protocol: isSet(object.protocol) ? globalThis.Number(object.protocol) : 0,
+      client_version: isSet(object.client_version) ? globalThis.String(object.client_version) : "",
+    };
+  },
+
+  toJSON(message: HelloRequest): unknown {
+    const obj: any = {};
+    if (message.protocol !== 0) {
+      obj.protocol = Math.round(message.protocol);
+    }
+    if (message.client_version !== "") {
+      obj.client_version = message.client_version;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<HelloRequest>, I>>(base?: I): HelloRequest {
+    return HelloRequest.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<HelloRequest>, I>>(object: I): HelloRequest {
+    const message = createBaseHelloRequest();
+    message.protocol = object.protocol ?? 0;
+    message.client_version = object.client_version ?? "";
+    return message;
+  },
+};
+
+function createBaseHelloResponse(): HelloResponse {
+  return { protocol: 0, version: "", sdk_int: 0, capabilities: [], healthy: false };
+}
+
+export const HelloResponse = {
+  encode(message: HelloResponse, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
+    if (message.protocol !== 0) {
+      writer.uint32(8).uint32(message.protocol);
+    }
+    if (message.version !== "") {
+      writer.uint32(18).string(message.version);
+    }
+    if (message.sdk_int !== 0) {
+      writer.uint32(24).int32(message.sdk_int);
+    }
+    for (const v of message.capabilities) {
+      writer.uint32(34).string(v!);
+    }
+    if (message.healthy !== false) {
+      writer.uint32(40).bool(message.healthy);
+    }
+    return writer;
+  },
+
+  decode(input: _m0.Reader | Uint8Array, length?: number): HelloResponse {
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseHelloResponse();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1:
+          if (tag !== 8) {
+            break;
+          }
+
+          message.protocol = reader.uint32();
+          continue;
+        case 2:
+          if (tag !== 18) {
+            break;
+          }
+
+          message.version = reader.string();
+          continue;
+        case 3:
+          if (tag !== 24) {
+            break;
+          }
+
+          message.sdk_int = reader.int32();
+          continue;
+        case 4:
+          if (tag !== 34) {
+            break;
+          }
+
+          message.capabilities.push(reader.string());
+          continue;
+        case 5:
+          if (tag !== 40) {
+            break;
+          }
+
+          message.healthy = reader.bool();
+          continue;
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skipType(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): HelloResponse {
+    return {
+      protocol: isSet(object.protocol) ? globalThis.Number(object.protocol) : 0,
+      version: isSet(object.version) ? globalThis.String(object.version) : "",
+      sdk_int: isSet(object.sdk_int) ? globalThis.Number(object.sdk_int) : 0,
+      capabilities: globalThis.Array.isArray(object?.capabilities)
+        ? object.capabilities.map((e: any) => globalThis.String(e))
+        : [],
+      healthy: isSet(object.healthy) ? globalThis.Boolean(object.healthy) : false,
+    };
+  },
+
+  toJSON(message: HelloResponse): unknown {
+    const obj: any = {};
+    if (message.protocol !== 0) {
+      obj.protocol = Math.round(message.protocol);
+    }
+    if (message.version !== "") {
+      obj.version = message.version;
+    }
+    if (message.sdk_int !== 0) {
+      obj.sdk_int = Math.round(message.sdk_int);
+    }
+    if (message.capabilities?.length) {
+      obj.capabilities = message.capabilities;
+    }
+    if (message.healthy !== false) {
+      obj.healthy = message.healthy;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<HelloResponse>, I>>(base?: I): HelloResponse {
+    return HelloResponse.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<HelloResponse>, I>>(object: I): HelloResponse {
+    const message = createBaseHelloResponse();
+    message.protocol = object.protocol ?? 0;
+    message.version = object.version ?? "";
+    message.sdk_int = object.sdk_int ?? 0;
+    message.capabilities = object.capabilities?.map((e) => e) || [];
+    message.healthy = object.healthy ?? false;
+    return message;
+  },
+};
 
 function createBaseScrollRequest(): ScrollRequest {
   return { node_key: "", forward: false };
@@ -1347,6 +1643,63 @@ export const ScreenshotResult = {
   },
 };
 
+function createBaseKeyboardState(): KeyboardState {
+  return { visible: false };
+}
+
+export const KeyboardState = {
+  encode(message: KeyboardState, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
+    if (message.visible !== false) {
+      writer.uint32(8).bool(message.visible);
+    }
+    return writer;
+  },
+
+  decode(input: _m0.Reader | Uint8Array, length?: number): KeyboardState {
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseKeyboardState();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1:
+          if (tag !== 8) {
+            break;
+          }
+
+          message.visible = reader.bool();
+          continue;
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skipType(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): KeyboardState {
+    return { visible: isSet(object.visible) ? globalThis.Boolean(object.visible) : false };
+  },
+
+  toJSON(message: KeyboardState): unknown {
+    const obj: any = {};
+    if (message.visible !== false) {
+      obj.visible = message.visible;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<KeyboardState>, I>>(base?: I): KeyboardState {
+    return KeyboardState.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<KeyboardState>, I>>(object: I): KeyboardState {
+    const message = createBaseKeyboardState();
+    message.visible = object.visible ?? false;
+    return message;
+  },
+};
+
 function createBaseAccessibilityTree(): AccessibilityTree {
   return { nodes: [], version: 0 };
 }
@@ -1447,6 +1800,8 @@ function createBaseAccessibilityNode(): AccessibilityNode {
     package_name: "",
     actions: [],
     role_description: "",
+    window_id: 0,
+    window_type: "",
   };
 }
 
@@ -1523,6 +1878,12 @@ export const AccessibilityNode = {
     }
     if (message.role_description !== "") {
       writer.uint32(194).string(message.role_description);
+    }
+    if (message.window_id !== 0) {
+      writer.uint32(200).int32(message.window_id);
+    }
+    if (message.window_type !== "") {
+      writer.uint32(210).string(message.window_type);
     }
     return writer;
   },
@@ -1702,6 +2063,20 @@ export const AccessibilityNode = {
 
           message.role_description = reader.string();
           continue;
+        case 25:
+          if (tag !== 200) {
+            break;
+          }
+
+          message.window_id = reader.int32();
+          continue;
+        case 26:
+          if (tag !== 210) {
+            break;
+          }
+
+          message.window_type = reader.string();
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -1739,6 +2114,8 @@ export const AccessibilityNode = {
       package_name: isSet(object.package_name) ? globalThis.String(object.package_name) : "",
       actions: globalThis.Array.isArray(object?.actions) ? object.actions.map((e: any) => globalThis.String(e)) : [],
       role_description: isSet(object.role_description) ? globalThis.String(object.role_description) : "",
+      window_id: isSet(object.window_id) ? globalThis.Number(object.window_id) : 0,
+      window_type: isSet(object.window_type) ? globalThis.String(object.window_type) : "",
     };
   },
 
@@ -1816,6 +2193,12 @@ export const AccessibilityNode = {
     if (message.role_description !== "") {
       obj.role_description = message.role_description;
     }
+    if (message.window_id !== 0) {
+      obj.window_id = Math.round(message.window_id);
+    }
+    if (message.window_type !== "") {
+      obj.window_type = message.window_type;
+    }
     return obj;
   },
 
@@ -1850,6 +2233,8 @@ export const AccessibilityNode = {
     message.package_name = object.package_name ?? "";
     message.actions = object.actions?.map((e) => e) || [];
     message.role_description = object.role_description ?? "";
+    message.window_id = object.window_id ?? 0;
+    message.window_type = object.window_type ?? "";
     return message;
   },
 };
@@ -1959,7 +2344,7 @@ export const Rect = {
 };
 
 function createBaseWaitCondition(): WaitCondition {
-  return { kind: 0, node_key: "", timeout_ms: 0, delay_ms: 0 };
+  return { kind: 0, node_key: "", timeout_ms: 0, delay_ms: 0, query: undefined };
 }
 
 export const WaitCondition = {
@@ -1975,6 +2360,9 @@ export const WaitCondition = {
     }
     if (message.delay_ms !== 0) {
       writer.uint32(32).int32(message.delay_ms);
+    }
+    if (message.query !== undefined) {
+      QueryLocator.encode(message.query, writer.uint32(42).fork()).ldelim();
     }
     return writer;
   },
@@ -2014,6 +2402,13 @@ export const WaitCondition = {
 
           message.delay_ms = reader.int32();
           continue;
+        case 5:
+          if (tag !== 42) {
+            break;
+          }
+
+          message.query = QueryLocator.decode(reader, reader.uint32());
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -2029,6 +2424,7 @@ export const WaitCondition = {
       node_key: isSet(object.node_key) ? globalThis.String(object.node_key) : "",
       timeout_ms: isSet(object.timeout_ms) ? globalThis.Number(object.timeout_ms) : 0,
       delay_ms: isSet(object.delay_ms) ? globalThis.Number(object.delay_ms) : 0,
+      query: isSet(object.query) ? QueryLocator.fromJSON(object.query) : undefined,
     };
   },
 
@@ -2046,6 +2442,9 @@ export const WaitCondition = {
     if (message.delay_ms !== 0) {
       obj.delay_ms = Math.round(message.delay_ms);
     }
+    if (message.query !== undefined) {
+      obj.query = QueryLocator.toJSON(message.query);
+    }
     return obj;
   },
 
@@ -2058,6 +2457,9 @@ export const WaitCondition = {
     message.node_key = object.node_key ?? "";
     message.timeout_ms = object.timeout_ms ?? 0;
     message.delay_ms = object.delay_ms ?? 0;
+    message.query = (object.query !== undefined && object.query !== null)
+      ? QueryLocator.fromPartial(object.query)
+      : undefined;
     return message;
   },
 };
@@ -2131,6 +2533,7 @@ function createBaseBatchAction(): BatchAction {
     wait: undefined,
     tap_by_key: undefined,
     long_press_by_key: undefined,
+    interact: undefined,
   };
 }
 
@@ -2165,6 +2568,9 @@ export const BatchAction = {
     }
     if (message.long_press_by_key !== undefined) {
       TapByKeyRequest.encode(message.long_press_by_key, writer.uint32(82).fork()).ldelim();
+    }
+    if (message.interact !== undefined) {
+      InteractRequest.encode(message.interact, writer.uint32(90).fork()).ldelim();
     }
     return writer;
   },
@@ -2246,6 +2652,13 @@ export const BatchAction = {
 
           message.long_press_by_key = TapByKeyRequest.decode(reader, reader.uint32());
           continue;
+        case 11:
+          if (tag !== 90) {
+            break;
+          }
+
+          message.interact = InteractRequest.decode(reader, reader.uint32());
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -2269,6 +2682,7 @@ export const BatchAction = {
       long_press_by_key: isSet(object.long_press_by_key)
         ? TapByKeyRequest.fromJSON(object.long_press_by_key)
         : undefined,
+      interact: isSet(object.interact) ? InteractRequest.fromJSON(object.interact) : undefined,
     };
   },
 
@@ -2304,6 +2718,9 @@ export const BatchAction = {
     if (message.long_press_by_key !== undefined) {
       obj.long_press_by_key = TapByKeyRequest.toJSON(message.long_press_by_key);
     }
+    if (message.interact !== undefined) {
+      obj.interact = InteractRequest.toJSON(message.interact);
+    }
     return obj;
   },
 
@@ -2335,6 +2752,9 @@ export const BatchAction = {
       : undefined;
     message.long_press_by_key = (object.long_press_by_key !== undefined && object.long_press_by_key !== null)
       ? TapByKeyRequest.fromPartial(object.long_press_by_key)
+      : undefined;
+    message.interact = (object.interact !== undefined && object.interact !== null)
+      ? InteractRequest.fromPartial(object.interact)
       : undefined;
     return message;
   },
@@ -2619,6 +3039,7 @@ function createBaseQueryLocator(): QueryLocator {
     class_name: undefined,
     name: undefined,
     role: undefined,
+    index: undefined,
   };
 }
 
@@ -2641,6 +3062,9 @@ export const QueryLocator = {
     }
     if (message.role !== undefined) {
       writer.uint32(50).string(message.role);
+    }
+    if (message.index !== undefined) {
+      writer.uint32(56).int32(message.index);
     }
     return writer;
   },
@@ -2694,6 +3118,13 @@ export const QueryLocator = {
 
           message.role = reader.string();
           continue;
+        case 7:
+          if (tag !== 56) {
+            break;
+          }
+
+          message.index = reader.int32();
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -2711,6 +3142,7 @@ export const QueryLocator = {
       class_name: isSet(object.class_name) ? globalThis.String(object.class_name) : undefined,
       name: isSet(object.name) ? globalThis.String(object.name) : undefined,
       role: isSet(object.role) ? globalThis.String(object.role) : undefined,
+      index: isSet(object.index) ? globalThis.Number(object.index) : undefined,
     };
   },
 
@@ -2734,6 +3166,9 @@ export const QueryLocator = {
     if (message.role !== undefined) {
       obj.role = message.role;
     }
+    if (message.index !== undefined) {
+      obj.index = Math.round(message.index);
+    }
     return obj;
   },
 
@@ -2748,6 +3183,7 @@ export const QueryLocator = {
     message.class_name = object.class_name ?? undefined;
     message.name = object.name ?? undefined;
     message.role = object.role ?? undefined;
+    message.index = object.index ?? undefined;
     return message;
   },
 };
@@ -4531,6 +4967,125 @@ export const DiagnosticEvent = {
   },
 };
 
+function createBaseAppFailure(): AppFailure {
+  return { kind: 0, package_name: "", pid: 0, reason: "", stacktrace: "" };
+}
+
+export const AppFailure = {
+  encode(message: AppFailure, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
+    if (message.kind !== 0) {
+      writer.uint32(8).int32(message.kind);
+    }
+    if (message.package_name !== "") {
+      writer.uint32(18).string(message.package_name);
+    }
+    if (message.pid !== 0) {
+      writer.uint32(24).int32(message.pid);
+    }
+    if (message.reason !== "") {
+      writer.uint32(34).string(message.reason);
+    }
+    if (message.stacktrace !== "") {
+      writer.uint32(42).string(message.stacktrace);
+    }
+    return writer;
+  },
+
+  decode(input: _m0.Reader | Uint8Array, length?: number): AppFailure {
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseAppFailure();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1:
+          if (tag !== 8) {
+            break;
+          }
+
+          message.kind = reader.int32() as any;
+          continue;
+        case 2:
+          if (tag !== 18) {
+            break;
+          }
+
+          message.package_name = reader.string();
+          continue;
+        case 3:
+          if (tag !== 24) {
+            break;
+          }
+
+          message.pid = reader.int32();
+          continue;
+        case 4:
+          if (tag !== 34) {
+            break;
+          }
+
+          message.reason = reader.string();
+          continue;
+        case 5:
+          if (tag !== 42) {
+            break;
+          }
+
+          message.stacktrace = reader.string();
+          continue;
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skipType(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): AppFailure {
+    return {
+      kind: isSet(object.kind) ? appFailure_KindFromJSON(object.kind) : 0,
+      package_name: isSet(object.package_name) ? globalThis.String(object.package_name) : "",
+      pid: isSet(object.pid) ? globalThis.Number(object.pid) : 0,
+      reason: isSet(object.reason) ? globalThis.String(object.reason) : "",
+      stacktrace: isSet(object.stacktrace) ? globalThis.String(object.stacktrace) : "",
+    };
+  },
+
+  toJSON(message: AppFailure): unknown {
+    const obj: any = {};
+    if (message.kind !== 0) {
+      obj.kind = appFailure_KindToJSON(message.kind);
+    }
+    if (message.package_name !== "") {
+      obj.package_name = message.package_name;
+    }
+    if (message.pid !== 0) {
+      obj.pid = Math.round(message.pid);
+    }
+    if (message.reason !== "") {
+      obj.reason = message.reason;
+    }
+    if (message.stacktrace !== "") {
+      obj.stacktrace = message.stacktrace;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<AppFailure>, I>>(base?: I): AppFailure {
+    return AppFailure.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<AppFailure>, I>>(object: I): AppFailure {
+    const message = createBaseAppFailure();
+    message.kind = object.kind ?? 0;
+    message.package_name = object.package_name ?? "";
+    message.pid = object.pid ?? 0;
+    message.reason = object.reason ?? "";
+    message.stacktrace = object.stacktrace ?? "";
+    return message;
+  },
+};
+
 function createBaseUIEvent(): UIEvent {
   return {
     type: 0,
@@ -4542,6 +5097,7 @@ function createBaseUIEvent(): UIEvent {
     destination: "",
     base_version: 0,
     tree_version: 0,
+    app_failure: undefined,
   };
 }
 
@@ -4573,6 +5129,9 @@ export const UIEvent = {
     }
     if (message.tree_version !== 0) {
       writer.uint32(72).uint32(message.tree_version);
+    }
+    if (message.app_failure !== undefined) {
+      AppFailure.encode(message.app_failure, writer.uint32(82).fork()).ldelim();
     }
     return writer;
   },
@@ -4647,6 +5206,13 @@ export const UIEvent = {
 
           message.tree_version = reader.uint32();
           continue;
+        case 10:
+          if (tag !== 82) {
+            break;
+          }
+
+          message.app_failure = AppFailure.decode(reader, reader.uint32());
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -4667,6 +5233,7 @@ export const UIEvent = {
       destination: isSet(object.destination) ? globalThis.String(object.destination) : "",
       base_version: isSet(object.base_version) ? globalThis.Number(object.base_version) : 0,
       tree_version: isSet(object.tree_version) ? globalThis.Number(object.tree_version) : 0,
+      app_failure: isSet(object.app_failure) ? AppFailure.fromJSON(object.app_failure) : undefined,
     };
   },
 
@@ -4699,6 +5266,9 @@ export const UIEvent = {
     if (message.tree_version !== 0) {
       obj.tree_version = Math.round(message.tree_version);
     }
+    if (message.app_failure !== undefined) {
+      obj.app_failure = AppFailure.toJSON(message.app_failure);
+    }
     return obj;
   },
 
@@ -4716,6 +5286,9 @@ export const UIEvent = {
     message.destination = object.destination ?? "";
     message.base_version = object.base_version ?? 0;
     message.tree_version = object.tree_version ?? 0;
+    message.app_failure = (object.app_failure !== undefined && object.app_failure !== null)
+      ? AppFailure.fromPartial(object.app_failure)
+      : undefined;
     return message;
   },
 };
@@ -4866,6 +5439,26 @@ export const DeviceServiceService = {
     responseSerialize: (value: DiagnosticEvent) => Buffer.from(DiagnosticEvent.encode(value).finish()),
     responseDeserialize: (value: Buffer) => DiagnosticEvent.decode(value),
   },
+  /** Called first on every connection: reports what this daemon speaks. */
+  hello: {
+    path: "/nova.DeviceService/Hello",
+    requestStream: false,
+    responseStream: false,
+    requestSerialize: (value: HelloRequest) => Buffer.from(HelloRequest.encode(value).finish()),
+    requestDeserialize: (value: Buffer) => HelloRequest.decode(value),
+    responseSerialize: (value: HelloResponse) => Buffer.from(HelloResponse.encode(value).finish()),
+    responseDeserialize: (value: Buffer) => HelloResponse.decode(value),
+  },
+  /** Whether the soft keyboard (an input-method window) is on screen. */
+  getKeyboard: {
+    path: "/nova.DeviceService/GetKeyboard",
+    requestStream: false,
+    responseStream: false,
+    requestSerialize: (value: Empty) => Buffer.from(Empty.encode(value).finish()),
+    requestDeserialize: (value: Buffer) => Empty.decode(value),
+    responseSerialize: (value: KeyboardState) => Buffer.from(KeyboardState.encode(value).finish()),
+    responseDeserialize: (value: Buffer) => KeyboardState.decode(value),
+  },
 } as const;
 
 export interface DeviceServiceServer extends UntypedServiceImplementation {
@@ -4885,6 +5478,10 @@ export interface DeviceServiceServer extends UntypedServiceImplementation {
   clearText: handleUnaryCall<ClearTextRequest, ActionResult>;
   interact: handleUnaryCall<InteractRequest, InteractResult>;
   streamDiagnostics: handleServerStreamingCall<DiagnosticsRequest, DiagnosticEvent>;
+  /** Called first on every connection: reports what this daemon speaks. */
+  hello: handleUnaryCall<HelloRequest, HelloResponse>;
+  /** Whether the soft keyboard (an input-method window) is on screen. */
+  getKeyboard: handleUnaryCall<Empty, KeyboardState>;
 }
 
 export interface DeviceServiceClient extends Client {
@@ -5088,6 +5685,35 @@ export interface DeviceServiceClient extends Client {
     metadata?: Metadata,
     options?: Partial<CallOptions>,
   ): ClientReadableStream<DiagnosticEvent>;
+  /** Called first on every connection: reports what this daemon speaks. */
+  hello(
+    request: HelloRequest,
+    callback: (error: ServiceError | null, response: HelloResponse) => void,
+  ): ClientUnaryCall;
+  hello(
+    request: HelloRequest,
+    metadata: Metadata,
+    callback: (error: ServiceError | null, response: HelloResponse) => void,
+  ): ClientUnaryCall;
+  hello(
+    request: HelloRequest,
+    metadata: Metadata,
+    options: Partial<CallOptions>,
+    callback: (error: ServiceError | null, response: HelloResponse) => void,
+  ): ClientUnaryCall;
+  /** Whether the soft keyboard (an input-method window) is on screen. */
+  getKeyboard(request: Empty, callback: (error: ServiceError | null, response: KeyboardState) => void): ClientUnaryCall;
+  getKeyboard(
+    request: Empty,
+    metadata: Metadata,
+    callback: (error: ServiceError | null, response: KeyboardState) => void,
+  ): ClientUnaryCall;
+  getKeyboard(
+    request: Empty,
+    metadata: Metadata,
+    options: Partial<CallOptions>,
+    callback: (error: ServiceError | null, response: KeyboardState) => void,
+  ): ClientUnaryCall;
 }
 
 export const DeviceServiceClient = makeGenericClientConstructor(

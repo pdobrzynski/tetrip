@@ -1,5 +1,6 @@
 package com.moblight.daemon
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.Instrumentation
 import android.os.Bundle
 import android.app.UiAutomation
@@ -14,7 +15,13 @@ class DaemonInstrumentation : Instrumentation() {
 
     override fun onStart() {
         val uiAuto = getUiAutomation()
-        val server = GrpcServer(uiAuto)
+        // Lets getWindows() report every interactive window (dialogs, popups, the
+        // soft keyboard) - without it, it returns an empty list.
+        uiAuto.serviceInfo = uiAuto.serviceInfo.apply {
+            flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+        }
+        val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: ""
+        val server = GrpcServer(uiAuto, version)
         server.start(port = 7777)
         // Block forever - the daemon stays alive for the whole test session
         Thread.currentThread().join()

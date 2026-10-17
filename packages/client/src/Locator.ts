@@ -6,6 +6,7 @@ import { GrpcClient, QueryLocator } from './transport/GrpcClient.js'
 import { AccessibilityNode } from './state/StateDetector.js'
 import { callerStack, userError as actionError } from './utils/userError.js'
 import { Diagnostics } from './diag/Diagnostics.js'
+import { AppFailureError } from './session/AppFailure.js'
 import { LOCATOR_NTH, RECORD_ACTION, WAIT_FOR_NODE } from './internal.js'
 
 export type ActionEvent =
@@ -284,6 +285,7 @@ export class Locator {
    */
   async tap(options: ActionOptions = {}): Promise<void> {
     const stack = callerStack()
+    const startedAt = Date.now()
     const timeout = options.timeout ?? DEFAULT_TIMEOUT
     const ql = toQueryLocator(this.query, this.nthIndex)
     if (ql) {
@@ -294,7 +296,11 @@ export class Locator {
         scroll_into_view: options.scrollIntoView ?? false,
         wait: { timeout_ms: timeout, quiet_window_ms: 0, conditions: [] },
       })
-      if (!res.success) throw actionError(`tap(): ${describeQuery(this.query)} - ${res.error}`, stack)
+      if (!res.success)
+        throw (
+          this.appFailureSince(startedAt, stack) ??
+          actionError(`tap(): ${describeQuery(this.query)} - ${res.error}`, stack)
+        )
       this.onAction?.({
         action: 'tap',
         target: describeQuery(this.query),
@@ -313,7 +319,10 @@ export class Locator {
       y: (node.bounds.top + node.bounds.bottom) / 2,
     })
     if (!res.success)
-      throw actionError(`tap(): ${describeQuery(this.query)} - ${res.error || 'tap was not delivered'}`, stack)
+      throw (
+        this.appFailureSince(startedAt, stack) ??
+        actionError(`tap(): ${describeQuery(this.query)} - ${res.error || 'tap was not delivered'}`, stack)
+      )
     this.onAction?.({
       action: 'tap',
       target: describeQuery(this.query),
@@ -327,6 +336,7 @@ export class Locator {
    */
   async type(text: string, options: ActionOptions = {}): Promise<void> {
     const stack = callerStack()
+    const startedAt = Date.now()
     const timeout = options.timeout ?? DEFAULT_TIMEOUT
     const ql = toQueryLocator(this.query, this.nthIndex)
     if (ql) {
@@ -337,7 +347,11 @@ export class Locator {
         scroll_into_view: options.scrollIntoView ?? false,
         wait: { timeout_ms: timeout, quiet_window_ms: 0, conditions: [] },
       })
-      if (!res.success) throw actionError(`type(): ${describeQuery(this.query)} - ${res.error}`, stack)
+      if (!res.success)
+        throw (
+          this.appFailureSince(startedAt, stack) ??
+          actionError(`type(): ${describeQuery(this.query)} - ${res.error}`, stack)
+        )
       this.onAction?.({
         action: 'type',
         target: describeQuery(this.query),
@@ -353,15 +367,26 @@ export class Locator {
       options.scrollIntoView ?? false
     )
     const target = this.resolveNode()
-    if (!target) throw actionError(`type(): ${describeQuery(this.query)} - not found`, stack)
-    if (!target.node_key) throw actionError(`type(): ${describeQuery(this.query)} - node has no key`, stack)
+    if (!target)
+      throw (
+        this.appFailureSince(startedAt, stack) ?? actionError(`type(): ${describeQuery(this.query)} - not found`, stack)
+      )
+    if (!target.node_key)
+      throw (
+        this.appFailureSince(startedAt, stack) ??
+        actionError(`type(): ${describeQuery(this.query)} - node has no key`, stack)
+      )
     const res = await this.grpc.interact({
       node_key: target.node_key,
       type_text: text,
       scroll_into_view: false,
       wait: undefined,
     })
-    if (!res.success) throw actionError(`type(): ${describeQuery(this.query)} - ${res.error}`, stack)
+    if (!res.success)
+      throw (
+        this.appFailureSince(startedAt, stack) ??
+        actionError(`type(): ${describeQuery(this.query)} - ${res.error}`, stack)
+      )
     this.onAction?.({
       action: 'type',
       target: describeQuery(this.query),
@@ -373,6 +398,7 @@ export class Locator {
 
   async longPress(options: ActionOptions = {}): Promise<void> {
     const stack = callerStack()
+    const startedAt = Date.now()
     const timeout = options.timeout ?? DEFAULT_TIMEOUT
     const ql = toQueryLocator(this.query, this.nthIndex)
     if (ql) {
@@ -383,7 +409,11 @@ export class Locator {
         scroll_into_view: options.scrollIntoView ?? false,
         wait: { timeout_ms: timeout, quiet_window_ms: 0, conditions: [] },
       })
-      if (!res.success) throw actionError(`longPress(): ${describeQuery(this.query)} - ${res.error}`, stack)
+      if (!res.success)
+        throw (
+          this.appFailureSince(startedAt, stack) ??
+          actionError(`longPress(): ${describeQuery(this.query)} - ${res.error}`, stack)
+        )
       this.onAction?.({
         action: 'longPress',
         target: describeQuery(this.query),
@@ -402,9 +432,9 @@ export class Locator {
       y: (node.bounds.top + node.bounds.bottom) / 2,
     })
     if (!res.success) {
-      throw actionError(
-        `longPress(): ${describeQuery(this.query)} - ${res.error || 'long press was not delivered'}`,
-        stack
+      throw (
+        this.appFailureSince(startedAt, stack) ??
+        actionError(`longPress(): ${describeQuery(this.query)} - ${res.error || 'long press was not delivered'}`, stack)
       )
     }
     this.onAction?.({
@@ -424,6 +454,7 @@ export class Locator {
    */
   async dragTo(target: Locator | BoundsQuery, options: ActionOptions & { duration?: number } = {}): Promise<void> {
     const stack = callerStack()
+    const startedAt = Date.now()
     const node = await this.waitForActionable(['attached', 'visible'], options.timeout ?? DEFAULT_TIMEOUT)
     const x1 = (node.bounds.left + node.bounds.right) / 2
     const y1 = (node.bounds.top + node.bounds.bottom) / 2
@@ -431,7 +462,11 @@ export class Locator {
     let x2: number, y2: number
     if (target instanceof Locator) {
       const targetNode = target.resolveNode()
-      if (!targetNode) throw actionError(`dragTo(): target ${describeQuery(target.query)} - not found`, stack)
+      if (!targetNode)
+        throw (
+          this.appFailureSince(startedAt, stack) ??
+          actionError(`dragTo(): target ${describeQuery(target.query)} - not found`, stack)
+        )
       x2 = (targetNode.bounds.left + targetNode.bounds.right) / 2
       y2 = (targetNode.bounds.top + targetNode.bounds.bottom) / 2
     } else {
@@ -461,6 +496,7 @@ export class Locator {
     options: { direction: 'up' | 'down' | 'left' | 'right'; distance?: number } & ActionOptions = { direction: 'down' }
   ): Promise<void> {
     const stack = callerStack()
+    const startedAt = Date.now()
     const timeout = options.timeout ?? DEFAULT_TIMEOUT
     const ql = toQueryLocator(this.query, this.nthIndex)
     if (ql) {
@@ -474,7 +510,11 @@ export class Locator {
         scroll_into_view: false,
         wait: { timeout_ms: timeout, quiet_window_ms: 0, conditions: [] },
       })
-      if (!res.success) throw actionError(`scroll(): ${describeQuery(this.query)} - ${res.error}`, stack)
+      if (!res.success)
+        throw (
+          this.appFailureSince(startedAt, stack) ??
+          actionError(`scroll(): ${describeQuery(this.query)} - ${res.error}`, stack)
+        )
       this.onAction?.({
         action: 'scroll',
         target: describeQuery(this.query),
@@ -501,6 +541,7 @@ export class Locator {
     options: ActionOptions & { distance?: number } = {}
   ): Promise<void> {
     const stack = callerStack()
+    const startedAt = Date.now()
     const timeout = options.timeout ?? DEFAULT_TIMEOUT
     const ql = toQueryLocator(this.query, this.nthIndex)
     if (ql) {
@@ -511,7 +552,11 @@ export class Locator {
         scroll_into_view: false,
         wait: { timeout_ms: timeout, quiet_window_ms: 0, conditions: [] },
       })
-      if (!res.success) throw actionError(`swipe(): ${describeQuery(this.query)} - ${res.error}`, stack)
+      if (!res.success)
+        throw (
+          this.appFailureSince(startedAt, stack) ??
+          actionError(`swipe(): ${describeQuery(this.query)} - ${res.error}`, stack)
+        )
       this.onAction?.({
         action: 'swipe',
         target: describeQuery(this.query),
@@ -615,6 +660,7 @@ export class Locator {
   /** Clears an editable field via ACTION_SET_TEXT. */
   async clearText(options: ActionOptions = {}): Promise<void> {
     const stack = callerStack()
+    const startedAt = Date.now()
     const timeout = options.timeout ?? DEFAULT_TIMEOUT
     const ql = toQueryLocator(this.query, this.nthIndex)
     if (ql) {
@@ -625,7 +671,11 @@ export class Locator {
         scroll_into_view: options.scrollIntoView ?? false,
         wait: { timeout_ms: timeout, quiet_window_ms: 0, conditions: [] },
       })
-      if (!res.success) throw actionError(`clearText(): ${describeQuery(this.query)} - ${res.error}`, stack)
+      if (!res.success)
+        throw (
+          this.appFailureSince(startedAt, stack) ??
+          actionError(`clearText(): ${describeQuery(this.query)} - ${res.error}`, stack)
+        )
       this.onAction?.({
         action: 'clearText',
         target: describeQuery(this.query),
@@ -640,20 +690,38 @@ export class Locator {
       options.scrollIntoView ?? false
     )
     const target = this.resolveNode()
-    if (!target) throw actionError(`clearText(): ${describeQuery(this.query)} - not found`, stack)
+    if (!target)
+      throw (
+        this.appFailureSince(startedAt, stack) ??
+        actionError(`clearText(): ${describeQuery(this.query)} - not found`, stack)
+      )
     const res = await this.grpc.interact({
       node_key: target.node_key,
       clear_text: true,
       scroll_into_view: false,
       wait: undefined,
     })
-    if (!res.success) throw actionError(`clearText(): ${describeQuery(this.query)} - ${res.error}`, stack)
+    if (!res.success)
+      throw (
+        this.appFailureSince(startedAt, stack) ??
+        actionError(`clearText(): ${describeQuery(this.query)} - ${res.error}`, stack)
+      )
     this.onAction?.({
       action: 'clearText',
       target: describeQuery(this.query),
       ...(options.scrollIntoView && { scrollIntoView: true }),
       durationMs: deviceDuration(res),
     })
+  }
+
+  /** The crash / ANR of the app under test since `startedAt`, as the error to throw instead. */
+  private appFailureSince(startedAt: number, stack: string): Error | undefined {
+    const failure = this.waiter.appFailureSince(startedAt)
+    if (!failure) return undefined
+    const err = new AppFailureError(failure, describeQuery(this.query))
+    err.stack = `${err.message}
+${stack}`
+    return err
   }
 
   private async assertUnique(action: string, stack: string): Promise<void> {
@@ -796,10 +864,11 @@ function deviceDuration(res: { started_at?: number; finished_at?: number }): num
   return !s || !f ? undefined : f - s
 }
 
-function toQueryLocator(q: LocatorQuery, nthIndex?: number): QueryLocator | null {
+/** The daemon-side form of a locator, or null when it can only be resolved on the client (bounds). */
+export function toQueryLocator(q: LocatorQuery, nthIndex?: number): QueryLocator | null {
   if (q.bounds !== undefined) return null
-  if (nthIndex !== undefined && nthIndex !== 0) return null
   return {
+    ...(nthIndex !== undefined && { index: nthIndex }),
     ...(q.resourceId !== undefined && { resource_id: q.resourceId }),
     ...(q.text !== undefined && { text: q.text }),
     ...(q.contentDesc !== undefined && { content_desc: q.contentDesc }),

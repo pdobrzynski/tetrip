@@ -5,61 +5,21 @@
  * Prereq: mob connect
  */
 
-import { Device } from '../../packages/client/src/Device'
 import { makeTest, expect } from '../../packages/client/src/fixtures'
+import { openDashboard, openScreen } from '../support/app'
 
-const APP = 'com.nova.testapp'
-
+// Each test starts on the Forms screen of a freshly started, logged-in app.
 const test = makeTest({
   scope: 'session',
   verbose: true,
   reset: async (device) => {
-    await toDashboard(device)
-    await goToForms(device)
+    await openDashboard(device)
+    await openScreen(device, 'Go to Forms screen', 'screen_forms')
   },
   beforeSession: async ({ device }) => {
-    device.on('anr', (dialog) => {
-      console.log('anr')
-      dialog.close()
-    })
-    await device.launchApp(APP)
-  },
-  afterSession: async () => {
-    console.log('after session')
+    device.on('anr', (dialog) => dialog.close())
   },
 })
-
-async function login(device: Device) {
-  await device.getById('input_email').type('user@nova.test', { timeout: 20000 })
-  await device.getById('input_password').type('password123')
-  await device.getById('btn_login').tap()
-  await device.getByContentDesc('Dashboard screen').waitFor({ state: 'visible', timeout: 10_000 })
-}
-
-// Brings the app to the dashboard from any screen; cold-restarts when the state is unknown.
-async function toDashboard(device: Device) {
-  const dashboard = device.getByContentDesc('Dashboard screen')
-  if (await dashboard.isVisible()) return
-
-  if (await device.getById('screen_form_result').isVisible()) {
-    await device.goBack()
-    await device.getById('screen_forms').waitFor()
-    await device.goBack()
-  } else if (await device.getById('screen_forms').isVisible()) {
-    await device.goBack()
-  } else {
-    if (!(await device.getById('input_email').isVisible())) {
-      await device.launchApp(APP, { restart: true })
-    }
-    await login(device)
-  }
-  await dashboard.waitFor({ state: 'visible', timeout: 10_000 })
-}
-
-async function goToForms(device: Device) {
-  await device.getByContentDesc('Go to Forms screen').tap()
-  await device.getById('screen_forms').waitFor({ state: 'visible', timeout: 5_000 })
-}
 
 // ── Text inputs ───────────────────────────────────────────────────────────────
 
@@ -87,12 +47,6 @@ test('switch toggles on and off, contentDesc reflects state', async ({ device })
 
   await device.getByContentDesc('Enable feature toggle, currently on').tap()
   await expect(device.getById('switch_enabled')).toHaveDescription('Enable feature toggle, currently off')
-}, 20_000)
-
-test.skip('isChecked snapshot matches switch state', async ({ device }) => {
-  expect(await device.getById('switch_enabled').isChecked()).toBe(false)
-  await device.getById('switch_enabled').tap()
-  expect(await device.getById('switch_enabled').isChecked()).toBe(true)
 }, 20_000)
 
 // ── Radio buttons ─────────────────────────────────────────────────────────────

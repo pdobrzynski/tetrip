@@ -53,11 +53,12 @@ type IndexEntry = {
 }
 
 /**
- * Returns true for errors that are worth retrying - transient timing and
- * transport issues that are not caused by a real product bug.
+ * Returns true for errors that are worth retrying - transport issues between
+ * the test and the daemon, which say nothing about the app under test.
  *
- * Assertion errors (wrong value, wrong state) are intentionally excluded:
- * retrying them masks real failures and wastes time.
+ * Element and assertion timeouts are excluded: a missing element, a failed
+ * expectation, or an app that crashed all surface as timeouts, and retrying
+ * them hides real failures. Pass `retryOn` to opt back in.
  */
 export function defaultShouldRetry(err: unknown): boolean {
   if (!(err instanceof Error)) return false
@@ -65,8 +66,6 @@ export function defaultShouldRetry(err: unknown): boolean {
   if (err.name === 'AssertionError') return false
   // reset() already failed - retrying would just fail again.
   if (err.message.startsWith('reset() failed')) return false
-  // Timeout from waitFor / waitForActionable / waitForEvent / idle.
-  if (/timed?\s*out/i.test(err.message)) return true
   // gRPC transport errors.
   if (err.message.includes('UNAVAILABLE') || err.message.includes('DEADLINE_EXCEEDED')) return true
   // ADB / daemon connection errors.
@@ -813,7 +812,8 @@ function makeRetryBody<F extends (this: unknown, ...args: any[]) => Promise<void
           throw err
         }
         if (attempt >= opts.retries || !opts.shouldRetry(err)) throw err
-        process.stderr.write(`[moblight] retry ${attempt + 1}/${opts.retries} - ${(err as Error).message}\n`)
+        const noReset = opts.reset ? '' : ' (no reset() configured - it starts from the screen this attempt left)'
+        process.stderr.write(`[moblight] retry ${attempt + 1}/${opts.retries}${noReset} - ${(err as Error).message}\n`)
         if (opts.reset) {
           try {
             await opts.reset(resetArg)

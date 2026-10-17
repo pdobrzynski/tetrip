@@ -2,13 +2,13 @@ import { GrpcClient } from '../transport/GrpcClient.js'
 import { AccessibilityNode, AccessibilityTree } from './StateDetector.js'
 import { LocatorQuery, BoundsQuery, normaliseBounds } from '../Locator.js'
 import { NodeDiff, UIEvent } from '../session/EventStream.js'
+import { matchRole } from './roleMatch.js'
 
 interface NodeIndex {
   byText: Map<string, AccessibilityNode[]>
   byContentDesc: Map<string, AccessibilityNode[]>
   byResourceId: Map<string, AccessibilityNode[]>
   byClassName: Map<string, AccessibilityNode[]>
-  byRoleDescription: Map<string, AccessibilityNode[]>
   editable: AccessibilityNode[]
 }
 
@@ -17,7 +17,6 @@ function buildIndex(nodes: AccessibilityNode[]): NodeIndex {
   const byContentDesc = new Map<string, AccessibilityNode[]>()
   const byResourceId = new Map<string, AccessibilityNode[]>()
   const byClassName = new Map<string, AccessibilityNode[]>()
-  const byRoleDescription = new Map<string, AccessibilityNode[]>()
   const editable: AccessibilityNode[] = []
 
   function index(n: AccessibilityNode) {
@@ -25,13 +24,12 @@ function buildIndex(nodes: AccessibilityNode[]): NodeIndex {
     if (n.content_desc) push(byContentDesc, n.content_desc, n)
     if (n.resource_id) push(byResourceId, n.resource_id, n)
     if (n.class_name) push(byClassName, n.class_name.toLowerCase(), n)
-    if (n.role_description) push(byRoleDescription, n.role_description.toLowerCase(), n)
     if (n.editable) editable.push(n)
     for (const child of n.children ?? []) index(child)
   }
 
   for (const n of nodes) index(n)
-  return { byText, byContentDesc, byResourceId, byClassName, byRoleDescription, editable }
+  return { byText, byContentDesc, byResourceId, byClassName, editable }
 }
 
 function push(map: Map<string, AccessibilityNode[]>, key: string, node: AccessibilityNode) {
@@ -100,10 +98,13 @@ export class TreeCache {
   /**
    * Record the daemon tree version an action reported. Until the snapshot
    * reaches it, get() waits for the stream to deliver it (up to CATCH_UP_MS,
-   * then re-fetches). 0 means the daemon has no version to offer.
+   * then re-fetches). 0 means the daemon could not settle the action through
+   * the event stream (none attached yet, e.g. right after a reconnect), so the
+   * snapshot is invalidated and the next get() re-fetches.
    */
   requireVersion(version: number): void {
-    if (version > this.requiredVersion) this.requiredVersion = version
+    if (version === 0) this.invalidate()
+    else if (version > this.requiredVersion) this.requiredVersion = version
   }
 
   /**
@@ -218,7 +219,7 @@ export class TreeCache {
       }
       pool = intersect(pool, byId)
     }
-    if (q.name !== undefined) {
+    if (q.name !== undefined && q.role === undefined) {
       const byName = new Set([...(idx.byText.get(q.name) ?? []), ...(idx.byContentDesc.get(q.name) ?? [])])
       pool = intersect(pool, Array.from(byName))
     }
@@ -231,14 +232,7 @@ export class TreeCache {
       pool = intersect(pool, byCn)
     }
     if (q.role !== undefined) {
-      const lc = q.role.toLowerCase()
-      const byRole: AccessibilityNode[] = []
-      for (const [cn, nodes] of idx.byClassName) {
-        if (cn.includes(lc)) byRole.push(...nodes)
-      }
-      const exact = idx.byRoleDescription.get(lc)
-      if (exact) byRole.push(...exact)
-      pool = intersect(pool, byRole)
+      pool = matchRole(pool ?? this.snapshot.nodes, this.snapshot.nodes, q.role, q.name)
     }
 
     if (q.bounds !== undefined) {

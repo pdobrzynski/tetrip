@@ -26,6 +26,8 @@ export type { BatchBuilder, BatchResult } from './BatchBuilder.js'
 
 export type { PermissionDialog, AndroidPermission } from './session/PermissionDialog.js'
 export type { AnrDialog, AnrType } from './session/AnrDialog.js'
+export { AppFailureError } from './session/AppFailure.js'
+export type { AppFailure } from './session/AppFailure.js'
 
 export type { UIEvent } from './session/EventStream.js'
 export type { AccessibilityTree, AccessibilityNode } from './state/StateDetector.js'

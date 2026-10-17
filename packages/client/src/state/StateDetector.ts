@@ -31,6 +31,10 @@ export interface AccessibilityNode {
   node_key: string
   content_hash: number
   role_description?: string
+  /** Window the node belongs to (AccessibilityWindowInfo id; -1 when windows are unavailable). */
+  window_id?: number
+  /** `application`, `system`, `accessibility_overlay`, ... */
+  window_type?: string
 }
 
 const SCREEN_PATTERNS = /screen|fragment|page|activity|route/i

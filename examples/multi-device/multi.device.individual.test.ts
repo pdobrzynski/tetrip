@@ -1,9 +1,12 @@
 import { makeTest, expect } from '../../packages/client/src/fixtures'
+import { login, openLogin } from '../support/app'
 
+// Each test starts with both devices on the login screen of a freshly started app.
 const test = makeTest({
   devices: ['sender', 'receiver'] as const,
-
-  //reset: async ({ sender, receiver }) => { /* ... */ },
+  reset: async ({ sender, receiver }) => {
+    await Promise.all([openLogin(sender), openLogin(receiver)])
+  },
 })
 
 test('multi-device login', async ({ sender, receiver }) => {
@@ -18,6 +21,7 @@ test('multi-device login', async ({ sender, receiver }) => {
 })
 
 test('multi-device forms screen', async ({ sender, receiver }) => {
+  await Promise.all([login(sender), login(receiver)])
   await sender.getByContentDesc('Go to Forms screen').tap()
   await receiver.getByContentDesc('Go to Forms screen').tap()
   await sender.getById('screen_forms').waitFor({ state: 'visible', timeout: 5_000 })

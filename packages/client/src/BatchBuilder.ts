@@ -1,14 +1,15 @@
 const DEFAULT_TIMEOUT = parseInt(process.env.MOBLIGHT_ACTION_TIMEOUT ?? '5000', 10)
 
 import { GrpcClient } from './transport/GrpcClient.js'
-import type { BatchAction } from './generated/device.js'
+import type { BatchAction, InteractRequest } from './generated/device.js'
 import { WaitCondition_Kind } from './generated/device.js'
 import { TreeCache } from './state/TreeCache.js'
 import { Waiter } from './state/Waiter.js'
-import { Locator, ActionEvent, describeQuery } from './Locator.js'
+import { Locator, ActionEvent, describeQuery, toQueryLocator } from './Locator.js'
 import { callerStack, userError } from './utils/userError.js'
 import { Diagnostics } from './diag/Diagnostics.js'
 import { LOCATOR_NTH } from './internal.js'
+import { AppFailureError } from './session/AppFailure.js'
 import type { AccessibilityNode } from './state/StateDetector.js'
 
 type PendingAction =
@@ -35,8 +36,9 @@ export interface BatchResult {
 /**
  * Queues multiple actions and sends them in a single gRPC round-trip.
  *
- * Locators are resolved from the current TreeCache snapshot at run() time -
- * no extra getTree() RPC is needed if the cache is already warm.
+ * Locator steps are resolved by the daemon when each step runs, so a step can
+ * target an element that an earlier step brings on screen. Bounds-only locators
+ * are the exception: they resolve against the current snapshot at run() time.
  *
  * @example
  * await device.batch()
@@ -138,6 +140,7 @@ export class BatchBuilder {
   async run(options: { timeout?: number } = {}): Promise<BatchResult> {
     const perStepTimeout = options.timeout ?? DEFAULT_TIMEOUT
     const stack = callerStack()
+    const startedAt = Date.now()
 
     this.onAction?.({ action: 'batch', steps: this.pending.map(describePending) })
 
@@ -166,6 +169,12 @@ export class BatchBuilder {
 
     if (!result.success) {
       const step = result.failedAt >= 0 ? ` at step ${result.failedAt}` : ''
+      const failure = this.waiter.appFailureSince(startedAt)
+      if (failure) {
+        const err = new AppFailureError(failure, `batch${step}`)
+        err.stack = `${err.message}\n${stack}`
+        throw err
+      }
       throw userError(`Batch failed${step}: ${result.error}`, stack)
     }
 
@@ -189,6 +198,9 @@ export class BatchBuilder {
     ) {
       return this.resolve(p, step, stack)
     }
+
+    const daemonSide = this.daemonStep(p, timeout)
+    if (daemonSide) return daemonSide
 
     const deadline = Date.now() + timeout
 
@@ -239,14 +251,32 @@ export class BatchBuilder {
       }
       case 'wait_visible': {
         const key = this.nodeKeyOf(p.locator, stepIndex, stack)
-        return { wait: { kind: WaitCondition_Kind.NODE_VISIBLE, node_key: key, timeout_ms: p.timeout, delay_ms: 0 } }
+        return {
+          wait: {
+            kind: WaitCondition_Kind.NODE_VISIBLE,
+            node_key: key,
+            query: undefined,
+            timeout_ms: p.timeout,
+            delay_ms: 0,
+          },
+        }
       }
       case 'wait_hidden': {
         const key = this.nodeKeyOf(p.locator, stepIndex, stack)
-        return { wait: { kind: WaitCondition_Kind.NODE_HIDDEN, node_key: key, timeout_ms: p.timeout, delay_ms: 0 } }
+        return {
+          wait: {
+            kind: WaitCondition_Kind.NODE_HIDDEN,
+            node_key: key,
+            query: undefined,
+            timeout_ms: p.timeout,
+            delay_ms: 0,
+          },
+        }
       }
       case 'delay': {
-        return { wait: { kind: WaitCondition_Kind.DELAY, delay_ms: p.ms, node_key: '', timeout_ms: 0 } }
+        return {
+          wait: { kind: WaitCondition_Kind.DELAY, delay_ms: p.ms, node_key: '', query: undefined, timeout_ms: 0 },
+        }
       }
     }
   }
@@ -291,6 +321,44 @@ export class BatchBuilder {
         `resourceId, contentDesc, or text to fall back on. ${describeQuery(q)}`,
       stack
     )
+  }
+
+  /**
+   * The step as the daemon resolves it when the step runs - by query, so earlier
+   * steps that change the UI cannot leave it aiming at a stale node. Null for
+   * locators the daemon cannot query (bounds); those resolve against the snapshot.
+   */
+  private daemonStep(p: PendingAction, timeout: number): BatchAction | null {
+    if (!('locator' in p)) return null
+    const query = toQueryLocator(p.locator.query, p.locator[LOCATOR_NTH])
+    if (!query) return null
+
+    // No idle wait after the action: steps run back-to-back, so a following
+    // waitVisible can still catch a short-lived element (e.g. a spinner).
+    const interact = (action: Partial<InteractRequest>): BatchAction => ({
+      interact: {
+        query,
+        scroll_into_view: false,
+        wait: { wait_for_idle: false, timeout_ms: timeout, quiet_window_ms: 0, conditions: [] },
+        ...action,
+      },
+    })
+    switch (p.kind) {
+      case 'tap_loc':
+        return interact({ tap: true })
+      case 'longpress_loc':
+        return interact({ long_press: true })
+      case 'type_into':
+        return interact({ type_text: p.text })
+      case 'wait_visible':
+        return {
+          wait: { kind: WaitCondition_Kind.NODE_VISIBLE, query, node_key: '', timeout_ms: p.timeout, delay_ms: 0 },
+        }
+      case 'wait_hidden':
+        return {
+          wait: { kind: WaitCondition_Kind.NODE_HIDDEN, query, node_key: '', timeout_ms: p.timeout, delay_ms: 0 },
+        }
+    }
   }
 
   /** The node `locator` targets in the current snapshot: its `.nth()` match, or the first match. */

@@ -1,8 +1,6 @@
 import { Command } from 'commander'
-import { spawn } from 'child_process'
-import * as grpc from '@grpc/grpc-js'
 import { loadConfig } from '../config'
-import { adbPath, detectDevices, execAdb } from '../adb'
+import { detectDevices, execAdb } from '../adb'
 
 async function loadPool(): Promise<typeof import('@moblight/client/pool')> {
   return await import('@moblight/client/pool')
@@ -58,9 +56,18 @@ export const connectCommand = new Command('connect')
     console.log('\nAll daemons ready. Run `moblight run` to start tests.')
   })
 
+const DAEMON_PACKAGE = 'com.moblight.daemon'
+const DAEMON_INSTRUMENTATION = `${DAEMON_PACKAGE}/.DaemonInstrumentation`
+const READY_POLL_MS = 250
+
 /**
- * Opens a port forward for `serial`, starts the daemon process (detached),
- * then waits until the daemon accepts gRPC connections.
+ * Opens a port forward for `serial`, (re)starts the daemon on the device, then
+ * waits until it answers the handshake.
+ *
+ * The daemon runs detached on the device (nohup, backgrounded), so it does not
+ * depend on this adb session: an adb server restart, a USB hiccup or a closed
+ * terminal leave it running, and clients reconnect to it. Its UiAutomation
+ * connection lives in that `am instrument` process.
  *
  * The port forward is left in place after the call - `moblight run` reuses it.
  */
@@ -69,38 +76,34 @@ export async function connectDevice(serial: string, localPort: number, timeoutMs
   const serialArgs = ['-s', serial]
 
   await execAdb([...serialArgs, 'forward', `tcp:${localPort}`, `tcp:${DEVICE_BASE_PORT}`])
+  // Stop a previous instance, so the readiness check below cannot reach the old one.
+  await execAdb([...serialArgs, 'shell', 'am', 'force-stop', DAEMON_PACKAGE])
+  await execAdb([
+    ...serialArgs,
+    'shell',
+    `nohup am instrument -w ${DAEMON_INSTRUMENTATION} </dev/null >/dev/null 2>&1 &`,
+  ])
 
-  const child = spawn(
-    await adbPath(),
-    [...serialArgs, 'shell', 'am', 'instrument', '-w', 'com.moblight.daemon/.DaemonInstrumentation'],
-    { detached: true, stdio: 'ignore' }
-  )
-  child.unref()
-
-  await waitForGrpc(`localhost:${localPort}`, timeoutMs)
+  await waitForDaemon(localPort, timeoutMs)
 }
 
-function waitForGrpc(address: string, timeoutMs: number): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const channel = new grpc.Channel(address, grpc.credentials.createInsecure(), {})
-    const deadline = new Date(Date.now() + timeoutMs)
-
-    function check() {
-      const state = channel.getConnectivityState(true)
-      if (state === grpc.connectivityState.READY) {
-        channel.close()
-        resolve()
-        return
-      }
-      channel.watchConnectivityState(state, deadline, (err) => {
-        if (err) {
-          channel.close()
-          reject(new Error(`Daemon on ${address} did not start within ${timeoutMs}ms - is the APK installed?`))
-        } else {
-          check()
-        }
-      })
+/**
+ * Retries the handshake until the daemon answers. A handshake that reaches the
+ * daemon but rejects it (outdated APK, lost UiAutomation) fails immediately.
+ */
+async function waitForDaemon(localPort: number, timeoutMs: number): Promise<void> {
+  const { checkDaemonAt } = await import('@moblight/client/internal')
+  const deadline = Date.now() + timeoutMs
+  for (;;) {
+    try {
+      await checkDaemonAt(localPort, Math.max(1, Math.min(2_000, deadline - Date.now())))
+      return
+    } catch (err) {
+      if ((err as Error).message.startsWith('[moblight]')) throw err
     }
-    check()
-  })
+    if (Date.now() >= deadline) {
+      throw new Error(`Daemon on localhost:${localPort} did not start within ${timeoutMs}ms - is the APK installed?`)
+    }
+    await new Promise((r) => setTimeout(r, READY_POLL_MS))
+  }
 }

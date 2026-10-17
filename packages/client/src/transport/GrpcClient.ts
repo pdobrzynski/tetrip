@@ -18,6 +18,9 @@ import type {
   AccessibilityTree as GeneratedTree,
   DiagnosticsRequest,
   DiagnosticEvent,
+  HelloRequest,
+  HelloResponse,
+  KeyboardState,
 } from '../generated/device.js'
 import type { AccessibilityTree } from '../state/StateDetector.js'
 
@@ -52,7 +55,7 @@ const DEADLINE_BUFFER_MS = 5_000
 export class GrpcClient {
   private readonly _client: _Client
 
-  /** Called with the `tree_version` of every action result that carries one. */
+  /** Called with the `tree_version` of every action result (0 when the daemon could not settle it). */
   onTreeVersion: ((version: number) => void) | null = null
 
   constructor(address: string) {
@@ -66,6 +69,10 @@ export class GrpcClient {
         else resolve()
       })
     })
+  }
+
+  hello(req: HelloRequest): Promise<HelloResponse> {
+    return this._unary((m, o, cb) => this._client.hello(req, m, o, cb))
   }
 
   tap(req: TapRequest): Promise<ActionResult> {
@@ -86,6 +93,10 @@ export class GrpcClient {
 
   goBack(): Promise<ActionResult> {
     return this._unary((m, o, cb) => this._client.goBack({}, m, o, cb))
+  }
+
+  getKeyboard(): Promise<KeyboardState> {
+    return this._unary((m, o, cb) => this._client.getKeyboard({}, m, o, cb))
   }
 
   hideKeyboard(): Promise<ActionResult> {
@@ -127,7 +138,10 @@ export class GrpcClient {
   }
 
   batchActions(req: BatchRequest): Promise<BatchResult> {
-    const waitBudget = req.actions.reduce((acc, a) => acc + (a.wait?.timeout_ms ?? 0), 0)
+    const waitBudget = req.actions.reduce(
+      (acc, a) => acc + (a.wait?.timeout_ms ?? 0) + (a.interact?.wait?.timeout_ms ?? 0),
+      0
+    )
     return this._unary((m, o, cb) => this._client.batchActions(req, m, o, cb), waitBudget + DEFAULT_DEADLINE_MS)
   }
 
@@ -150,7 +164,7 @@ export class GrpcClient {
       call(meta, options, (err, res) => {
         if (err) return reject(err)
         const version = (res as { tree_version?: number }).tree_version
-        if (version) this.onTreeVersion?.(version)
+        if (version !== undefined) this.onTreeVersion?.(version)
         resolve(res)
       })
     })

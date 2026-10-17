@@ -1,19 +1,16 @@
 /**
  * Login screen - locators, type, clear, assertions, keyboard (individual edition)
- * Each test resets the app to the login screen via resetApp().
+ * Each test starts on the login screen of a freshly started app.
  *
  * Run:  npx vitest run examples/individual/login.individual.test.ts
  * Prereq: mob connect
  */
 
 import { makeTest, expect } from '../../packages/client/src/fixtures'
+import { openLogin } from '../support/app'
 
-const test = makeTest({
-  reset: async (device) => {
-    await device.launchActivity('com.nova.testapp/com.nova.testapp.MainActivity')
-    await device.getById('input_email').waitFor({ state: 'visible', timeout: 10_000 })
-  },
-})
+// Each test starts on the login screen of a freshly started app.
+const test = makeTest({ reset: openLogin })
 
 // ── Locator varieties ─────────────────────────────────────────────────────────
 
@@ -40,7 +37,8 @@ test('getByRole textbox nth(0) and nth(1) target distinct fields', async ({ devi
   await device.getByRole('textbox').nth(0).type('first@test.com')
   await device.getByRole('textbox').nth(1).type('secret')
   await expect(device.getById('input_email')).toHaveText('first@test.com')
-  await expect(device.getById('input_password')).toHaveText('secret')
+  // Android reports password text masked, one '•' per character.
+  expect((await device.getById('input_password').getText())?.length).toBe('secret'.length)
 }, 20_000)
 
 test('first() and last() on textbox role resolve email and password respectively', async ({ device }) => {
@@ -154,12 +152,13 @@ test('isVisible returns true for visible elements and false for hidden', async (
 
 test('keyboard becomes visible after tapping email input', async ({ device }) => {
   await device.getById('input_email').tap()
+  await device.waitForKeyboard()
   expect(await device.isKeyboardVisible()).toBe(true)
 }, 15_000)
 
 test('hideKeyboard dismisses the soft keyboard', async ({ device }) => {
   await device.getById('input_email').tap()
-  expect(await device.isKeyboardVisible()).toBe(true)
+  await device.waitForKeyboard()
   await device.hideKeyboard()
   expect(await device.isKeyboardVisible()).toBe(false)
 }, 15_000)

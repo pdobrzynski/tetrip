@@ -10,13 +10,10 @@
  */
 
 import { makeTest, expect } from '../../packages/client/src/fixtures'
+import { openLogin } from '../support/app'
 
-const test = makeTest({
-  reset: async (device) => {
-    await device.launchActivity('com.nova.testapp/com.nova.testapp.MainActivity')
-    await device.getById('input_email').waitFor({ state: 'visible', timeout: 10_000 })
-  },
-})
+// Each test starts on the login screen of a freshly started app.
+const test = makeTest({ reset: openLogin })
 
 // ── Login screen ──────────────────────────────────────────────────────────────
 
@@ -57,17 +54,10 @@ test('login screen passes with strict threshold 0.02', async ({ device }) => {
   await expect(device).toHaveView('login-screen-strict', { threshold: 0.02 })
 }, 20_000)
 
-// ── Custom snapshotDir ────────────────────────────────────────────────────────
-
-test.skip('login screen written to custom snapshot directory', async ({ device }) => {
-  await expect(device).toHaveView('login-custom-dir', { snapshotDir: 'visual-snapshots/custom' })
-}, 20_000)
-
-// ── Mismatch detection (only run manually to verify diff output) ──────────────
+// ── Mismatch detection ────────────────────────────────────────────────────────
 
 test('mutated screen produces pixel diff error', async ({ device }) => {
-  // Type something to visually alter the screen, then compare to clean reference.
-  // Expected: throws with "X pixels differ" and writes diff PNG.
+  // Typed text visually alters the screen, so the clean reference must not match.
   await device.getById('input_email').type('mutation@test.com')
-  await expect(device).toHaveView('login-screen')
+  await expect(expect(device).toHaveView('login-screen')).rejects.toThrow(/pixels differ/)
 }, 20_000)

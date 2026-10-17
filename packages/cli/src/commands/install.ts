@@ -87,12 +87,4 @@ export const installCommand = new Command('install')
 async function installOnDevice(serial: string, apkPath: string): Promise<void> {
   const serialArgs = ['-s', serial]
   await execAdb([...serialArgs, 'install', '-r', '-t', apkPath])
-  await execAdb([
-    ...serialArgs,
-    'shell',
-    'pm',
-    'grant',
-    'com.moblight.daemon',
-    'android.permission.WRITE_SECURE_SETTINGS',
-  ])
 }

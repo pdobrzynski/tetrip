@@ -7,7 +7,7 @@ import io.grpc.InsecureServerCredentials
 import java.net.InetAddress
 import java.net.InetSocketAddress
 
-class GrpcServer(private val uiAuto: UiAutomation) {
+class GrpcServer(private val uiAuto: UiAutomation, private val daemonVersion: String) {
     private lateinit var server: Server
 
     fun start(port: Int) {
@@ -17,7 +17,7 @@ class GrpcServer(private val uiAuto: UiAutomation) {
         val bindAddress = InetSocketAddress(InetAddress.getLoopbackAddress(), port)
         server = OkHttpServerBuilder
             .forPort(bindAddress, InsecureServerCredentials.create())
-            .addService(DeviceServiceImpl(uiAuto))
+            .addService(DeviceServiceImpl(uiAuto, daemonVersion))
             .build()
             .start()
 

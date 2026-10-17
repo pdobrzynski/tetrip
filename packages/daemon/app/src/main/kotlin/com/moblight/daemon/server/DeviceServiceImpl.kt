@@ -2,6 +2,7 @@ package com.moblight.daemon.server
 
 import android.app.UiAutomation
 import com.moblight.daemon.bridge.AccessibilityStream
+import com.moblight.daemon.bridge.AppFailureWatcher
 import com.moblight.daemon.bridge.GestureExecutor
 import com.moblight.daemon.bridge.TreeCache
 import com.moblight.daemon.bridge.UiAutomationBridge
@@ -19,16 +20,24 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
+/** Upper bound for awaitTextApplied - a field whose text does not change (same value typed) waits this long. */
+private const val TEXT_APPLY_WAIT_MS = 1_000L
+
 class DeviceServiceImpl(
-    private val uiAuto: UiAutomation
+    private val uiAuto: UiAutomation,
+    private val daemonVersion: String,
 ) : DeviceServiceGrpcKt.DeviceServiceCoroutineImplBase() {
 
-    private val gestures     = GestureExecutor(uiAuto)
     private val bridge       = UiAutomationBridge(uiAuto)
+    private val gestures     = GestureExecutor(uiAuto, bridge)
     private val cache        = TreeCache(bridge)
     private val capture      = ScreenCapture(uiAuto)
     // Signals executeWait to re-check immediately instead of sleeping through its poll interval.
     private val eventSignal  = MutableSharedFlow<Unit>(extraBufferCapacity = 64)
+    init {
+        AccessibilityStream.install(uiAuto) { eventSignal.tryEmit(Unit) }
+    }
+
     // The client's event stream, while one is attached.
     @Volatile private var stream: AccessibilityStream.Handle? = null
 
@@ -98,6 +107,29 @@ class DeviceServiceImpl(
         ActionResult.newBuilder().setSuccess(gestures.swipe(request.x1, request.y1, request.x2, request.y2, request.ms))
     }
 
+    override suspend fun hello(request: HelloRequest): HelloResponse =
+        HelloResponse.newBuilder()
+            .setProtocol(Protocol.VERSION)
+            .setVersion(daemonVersion)
+            .setSdkInt(android.os.Build.VERSION.SDK_INT)
+            .addAllCapabilities(Protocol.CAPABILITIES)
+            .setHealthy(isUiAutomationConnected())
+            .build()
+
+    /**
+     * The UiAutomation connection belongs to the `am instrument` process that
+     * started the daemon; if that dies, every UiAutomation call throws.
+     */
+    private fun isUiAutomationConnected(): Boolean =
+        try {
+            uiAuto.serviceInfo != null
+        } catch (e: IllegalStateException) {
+            false
+        }
+
+    override suspend fun getKeyboard(request: Empty): KeyboardState =
+        KeyboardState.newBuilder().setVisible(gestures.isKeyboardShown()).build()
+
     override suspend fun screenshot(request: Empty): ScreenshotResult =
         capture.takeJpeg()
 
@@ -132,6 +164,10 @@ class DeviceServiceImpl(
                 BatchAction.KindCase.WAIT         -> executeWait(action.wait)
                 BatchAction.KindCase.TAP_BY_KEY   -> executeTapByKey(action.tapByKey.nodeKey, longPress = false)
                 BatchAction.KindCase.LONG_PRESS_BY_KEY -> executeTapByKey(action.longPressByKey.nodeKey, longPress = true)
+                BatchAction.KindCase.INTERACT     -> interact(action.interact, settle = false).let { r ->
+                    ActionResult.newBuilder().setSuccess(r.success).setError(r.error)
+                        .setStartedAt(r.startedAt).setFinishedAt(r.finishedAt).build()
+                }
                 else -> ActionResult.newBuilder().setSuccess(false)
                     .setError("Unknown action kind").build()
             }
@@ -159,6 +195,9 @@ class DeviceServiceImpl(
 
     private suspend fun executeWait(wait: WaitCondition): ActionResult {
         val timeoutMs = if (wait.timeoutMs > 0) wait.timeoutMs.toLong() else 5_000L
+        val target    = if (wait.hasQuery()) describeQuery(wait.query) else wait.nodeKey
+        fun lookup(tree: AccessibilityTree) =
+            if (wait.hasQuery()) findNodeByQuery(tree, wait.query) else findNode(tree, wait.nodeKey)
         val waitId    = if (Diagnostics.enabled) Diagnostics.nextWaitId() else ""
         val t0Ns      = if (Diagnostics.enabled) Diagnostics.monoNs() else 0L
 
@@ -179,12 +218,12 @@ class DeviceServiceImpl(
             }
             WaitCondition.Kind.NODE_VISIBLE -> {
                 if (Diagnostics.enabled) {
-                    Diagnostics.emitWaitStarted(waitId, "node_visible", wait.nodeKey, timeoutMs.toInt())
+                    Diagnostics.emitWaitStarted(waitId, "node_visible", target, timeoutMs.toInt())
                 }
                 val deadline = System.currentTimeMillis() + timeoutMs
                 while (System.currentTimeMillis() < deadline) {
                     cache.invalidate()
-                    val node = findNode(cache.get(), wait.nodeKey)
+                    val node = lookup(cache.get())
                     if (node != null && node.visible) {
                         finish(true, "matched")
                         return ActionResult.newBuilder().setSuccess(true).build()
@@ -197,17 +236,17 @@ class DeviceServiceImpl(
                 }
                 finish(false, "timeout")
                 ActionResult.newBuilder().setSuccess(false)
-                    .setError("Timed out after ${timeoutMs}ms waiting for node visible: ${wait.nodeKey}")
+                    .setError("Timed out after ${timeoutMs}ms waiting for node visible: $target")
                     .build()
             }
             WaitCondition.Kind.NODE_HIDDEN -> {
                 if (Diagnostics.enabled) {
-                    Diagnostics.emitWaitStarted(waitId, "node_hidden", wait.nodeKey, timeoutMs.toInt())
+                    Diagnostics.emitWaitStarted(waitId, "node_hidden", target, timeoutMs.toInt())
                 }
                 val deadline = System.currentTimeMillis() + timeoutMs
                 while (System.currentTimeMillis() < deadline) {
                     cache.invalidate()
-                    val node = findNode(cache.get(), wait.nodeKey)
+                    val node = lookup(cache.get())
                     if (node == null || !node.visible) {
                         finish(true, "matched")
                         return ActionResult.newBuilder().setSuccess(true).build()
@@ -218,7 +257,7 @@ class DeviceServiceImpl(
                 }
                 finish(false, "timeout")
                 ActionResult.newBuilder().setSuccess(false)
-                    .setError("Timed out after ${timeoutMs}ms waiting for node hidden: ${wait.nodeKey}")
+                    .setError("Timed out after ${timeoutMs}ms waiting for node hidden: $target")
                     .build()
             }
             else -> {
@@ -260,7 +299,13 @@ class DeviceServiceImpl(
      *
      * The caller passes no coordinates and does zero client-side polling.
      */
-    override suspend fun interact(request: InteractRequest): InteractResult {
+    override suspend fun interact(request: InteractRequest): InteractResult = interact(request, settle = true)
+
+    /**
+     * [settle] streams the post-action UI and reports its version (see settledVersion).
+     * Batch steps skip it: only the batch's final result needs a settled version.
+     */
+    private suspend fun interact(request: InteractRequest, settle: Boolean): InteractResult {
         val startedAt  = System.currentTimeMillis()
         val timeoutMs  = if (request.wait.timeoutMs > 0) request.wait.timeoutMs.toLong() else 5_000L
         val deadline   = startedAt + timeoutMs
@@ -284,7 +329,7 @@ class DeviceServiceImpl(
                 .setError(msg)
                 .setStartedAt(startedAt)
                 .setFinishedAt(System.currentTimeMillis())
-                .setTreeVersion(settledVersion())
+                .setTreeVersion(if (settle) settledVersion() else 0)
                 .build()
         }
 
@@ -293,11 +338,14 @@ class DeviceServiceImpl(
         val needsEditable = request.actionCase == InteractRequest.ActionCase.TYPE_TEXT ||
                             request.actionCase == InteractRequest.ActionCase.CLEAR_TEXT
 
-        val node = resolveForInteract(request, needsEditable, deadline)
+        val (node, tree) = resolveForInteract(request, needsEditable, deadline)
             ?: return fail(
                 "Timed out after ${timeoutMs}ms: element not found or not actionable - " +
                 describeInteractTarget(request)
             )
+        // Position among the editables of the walk the node was resolved from - a later
+        // walk (the event stream re-walks on every UI change) holds different node objects.
+        fun editableIndex() = tree.nodesList.filter { it.editable }.indexOfFirst { it.nodeKey == node.nodeKey }
 
         // ── 2. Act ────────────────────────────────────────────────────────────
 
@@ -312,16 +360,13 @@ class DeviceServiceImpl(
                 gestures.longPress(cx, cy)
 
             InteractRequest.ActionCase.TYPE_TEXT -> {
-                // The cache is still valid from the resolve step (no invalidate between).
-                val editables = cache.get().nodesList.filter { it.editable }
-                val idx = editables.indexOf(node)
+                val idx = editableIndex()
                 if (idx == -1) return fail("Element is not editable - ${describeInteractTarget(request)}")
                 gestures.typeIntoNth(idx, request.typeText)
             }
 
             InteractRequest.ActionCase.CLEAR_TEXT -> {
-                val editables = cache.get().nodesList.filter { it.editable }
-                val idx = editables.indexOf(node)
+                val idx = editableIndex()
                 if (idx == -1) return fail("Element is not editable - ${describeInteractTarget(request)}")
                 gestures.clearText(idx)
             }
@@ -360,6 +405,11 @@ class DeviceServiceImpl(
 
         if (!actionOk) return fail("Action ${request.actionCase} failed on ${describeInteractTarget(request)}")
 
+        if (request.actionCase == InteractRequest.ActionCase.TYPE_TEXT ||
+            request.actionCase == InteractRequest.ActionCase.CLEAR_TEXT) {
+            awaitTextApplied(node, deadline)
+        }
+
         // ── 3. Wait ───────────────────────────────────────────────────────────
 
         val waitError = waitForIdle(request.wait, deadline)
@@ -371,20 +421,36 @@ class DeviceServiceImpl(
             .apply { if (waitError != null) setError(waitError) }
             .setStartedAt(startedAt)
             .setFinishedAt(System.currentTimeMillis())
-            .setTreeVersion(settledVersion())
+            .setTreeVersion(if (settle) settledVersion() else 0)
             .build()
+    }
+
+    /**
+     * ACTION_SET_TEXT returns once the app has the request, but the field's text
+     * reaches the accessibility tree only on the app's next frame - on a slow
+     * device later than the idle window. Waits (briefly, best effort) for the
+     * text to change, so what the client reads next reflects the edit.
+     */
+    private suspend fun awaitTextApplied(before: AccessibilityNode, deadline: Long) {
+        val until = minOf(deadline, System.currentTimeMillis() + TEXT_APPLY_WAIT_MS)
+        while (System.currentTimeMillis() < until) {
+            cache.invalidate()
+            val now = cache.get().nodesList.find { it.nodeKey == before.nodeKey } ?: return
+            if (now.text != before.text) return
+            withTimeoutOrNull(minOf(until - System.currentTimeMillis(), 50L).coerceAtLeast(1L)) { eventSignal.first() }
+        }
     }
 
     /**
      * Retries until the node described by [request]'s target is visible, enabled,
      * (and editable if [needsEditable] is true), or [deadline] elapses.
-     * Returns null on timeout.
+     * Returns the node with the tree walk it was found in, or null on timeout.
      */
     private suspend fun resolveForInteract(
         request: InteractRequest,
         needsEditable: Boolean,
         deadline: Long,
-    ): AccessibilityNode? {
+    ): Pair<AccessibilityNode, AccessibilityTree>? {
         val startedAt = System.currentTimeMillis()
 
         while (System.currentTimeMillis() < deadline) {
@@ -401,7 +467,7 @@ class DeviceServiceImpl(
                 node.visible &&
                 node.enabled &&
                 (!needsEditable || node.editable)
-            ) return node
+            ) return node to tree
 
             // Auto-scroll: if the node exists but isn't visible yet, scroll the nearest
             // scrollable container forward. Grace period of 200ms avoids a premature scroll
@@ -519,43 +585,15 @@ class DeviceServiceImpl(
         if (q.hasClassName())   add("className='${q.className}'")
         if (q.hasName())        add("name='${q.name}'")
         if (q.hasRole())        add("role='${q.role}'")
+        if (q.hasIndex())       add("index=${q.index}")
     }.joinToString(", ")
 
-    /**
-     * Matches a node against a [QueryLocator]. All present fields must match (AND semantics).
-     * Matching rules mirror the TS client's LocatorQuery:
-     *  - resource_id: suffix match on resource_id
-     *  - text: exact match
-     *  - content_desc: exact match
-     *  - class_name: case-insensitive partial match
-     */
-    private fun findNodeByQuery(
-        tree: AccessibilityTree,
-        query: QueryLocator,
-    ): AccessibilityNode? = tree.nodesList.find { node ->
-        (!query.hasResourceId()  || node.resourceId.endsWith(query.resourceId))                    &&
-        (!query.hasText()        || node.text == query.text)                                       &&
-        (!query.hasContentDesc() || node.contentDesc == query.contentDesc)                         &&
-        (!query.hasClassName()   || node.className.lowercase().contains(query.className.lowercase())) &&
-        (!query.hasName()        || node.text == query.name || node.contentDesc == query.name)     &&
-        (!query.hasRole()        || matchesRole(node, query.role))
-    }
-
-    private fun matchesRole(node: AccessibilityNode, role: String): Boolean {
-        val r = role.lowercase()
-        return node.className.lowercase().contains(r) || node.roleDescription.lowercase() == r
-    }
+    private fun findNodeByQuery(tree: AccessibilityTree, query: QueryLocator): AccessibilityNode? =
+        QueryMatcher.find(tree.nodesList, query)
 
     private fun describeInteractTarget(request: InteractRequest): String = when (request.targetCase) {
         InteractRequest.TargetCase.NODE_KEY -> "node_key='${request.nodeKey}'"
-        InteractRequest.TargetCase.QUERY    -> request.query.let { q ->
-            buildList {
-                if (q.hasResourceId())  add("resourceId='${q.resourceId}'")
-                if (q.hasText())        add("text='${q.text}'")
-                if (q.hasContentDesc()) add("contentDesc='${q.contentDesc}'")
-                if (q.hasClassName())   add("className='${q.className}'")
-            }.joinToString(", ")
-        }
+        InteractRequest.TargetCase.QUERY    -> describeQuery(request.query)
         else -> "(no target)"
     }
 
@@ -591,10 +629,7 @@ class DeviceServiceImpl(
         val streamHandle = try {
             AccessibilityStream.attach(
                 uiAuto,
-                onInvalidate = {
-                    eventSignal.tryEmit(Unit)
-                    cache.invalidateAndDiff()
-                },
+                onInvalidate = { cache.invalidateAndDiff() },
                 onPoll = {
                     val delta = cache.pollAndDiff()
                     if (delta.diffs.isNotEmpty()) eventSignal.tryEmit(Unit)
@@ -608,9 +643,27 @@ class DeviceServiceImpl(
         }
         stream = streamHandle
 
+        val failures = try {
+            AppFailureWatcher(uiAuto).start { failure ->
+                trySend(
+                    UIEvent.newBuilder()
+                        .setType(UIEvent.Type.APP_FAILURE)
+                        .setTimestamp(System.currentTimeMillis())
+                        .setSourceId(failure.packageName)
+                        .setText(failure.reason)
+                        .setAppFailure(failure)
+                        .build()
+                )
+            }
+        } catch (e: Exception) {
+            android.util.Log.w("moblight", "could not start app failure watcher", e)
+            null
+        }
+
         awaitClose {
             if (stream === streamHandle) stream = null
             streamHandle.close()
+            failures?.close()
         }
     }
 }

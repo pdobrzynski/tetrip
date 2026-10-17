@@ -2,6 +2,7 @@
 
 export { LiveSession } from './LiveSession.js'
 export { adbPath, execAdb, ADB_NOT_FOUND_MESSAGE } from './transport/adb.js'
+export { checkDaemonAt } from './transport/handshake.js'
 export const RECORD_ACTION: unique symbol = Symbol('moblight.recordAction')
 export const WAIT_FOR_NODE: unique symbol = Symbol('moblight.waitForNode')
 export const CAPTURE_SCREEN: unique symbol = Symbol('moblight.captureScreen')

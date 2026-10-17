@@ -9,10 +9,11 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import kotlin.math.max
 import kotlinx.coroutines.delay
 
-class GestureExecutor(private val uiAuto: UiAutomation) {
+class GestureExecutor(private val uiAuto: UiAutomation, private val bridge: UiAutomationBridge) {
 
     suspend fun tap(x: Float, y: Float): Boolean {
         val downTime = SystemClock.uptimeMillis()
@@ -61,26 +62,29 @@ class GestureExecutor(private val uiAuto: UiAutomation) {
      * the same ordering used by typeIntoNth.
      */
     fun clearText(index: Int): Boolean {
-        val root = uiAuto.rootInActiveWindow ?: return false
-        val editables = mutableListOf<AccessibilityNodeInfo>()
-        collectEditable(root, editables)
-        val node = editables.getOrNull(index) ?: return false
+        val node = editables().getOrNull(index) ?: return false
         return node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "")
         })
     }
 
+    /** True while an input-method window (the soft keyboard) is on screen. */
+    fun isKeyboardShown(): Boolean =
+        uiAuto.windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+
     /**
-     * Dismisses the soft keyboard by clearing input focus from the currently
-     * focused editable node. Does nothing if no editable has focus.
+     * Dismisses the soft keyboard with Back - which the keyboard consumes, so it
+     * never navigates - and waits for its window to go. Does nothing when no
+     * keyboard is shown. Returns false if it is still up after the wait.
      */
     suspend fun hideKeyboard(): Boolean {
-        val root = uiAuto.rootInActiveWindow ?: return true
-        val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
-            ?: return true  // no input focus → keyboard is already gone
-        val cleared = focused.performAction(AccessibilityNodeInfo.ACTION_CLEAR_FOCUS)
-        if (cleared) delay(100)  // wait for dismiss animation
-        return cleared
+        if (!isKeyboardShown()) return true
+        uiAuto.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+        repeat(20) {
+            if (!isKeyboardShown()) return true
+            delay(50)
+        }
+        return !isKeyboardShown()
     }
 
     suspend fun swipe(x1: Float, y1: Float, x2: Float, y2: Float, durationMs: Int): Boolean {
@@ -116,11 +120,11 @@ class GestureExecutor(private val uiAuto: UiAutomation) {
      * matches "com.example:id/list_items").
      */
     fun scroll(nodeKey: String, forward: Boolean): Boolean {
-        val root = uiAuto.rootInActiveWindow ?: return false
+        val roots = bridge.windowRoots().map { it.root }
         // Key lookup first; fall back to the first scrollable node in the tree so that
         // class-path keys (no viewIdResourceName) don't silently return false.
-        val node = findScrollableByKey(root, nodeKey)
-            ?: findFirstScrollable(root)
+        val node = roots.firstNotNullOfOrNull { findScrollableByKey(it, nodeKey) }
+            ?: roots.firstNotNullOfOrNull { findFirstScrollable(it) }
             ?: return false
         val action = if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
                      else        AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
@@ -160,21 +164,17 @@ class GestureExecutor(private val uiAuto: UiAutomation) {
         val args = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
         }
-        val root = uiAuto.rootInActiveWindow ?: return false
-        val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+        val focused = uiAuto.rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
         if (focused != null) {
             return focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
         }
-        return findFirstEditable(root)
+        return editables().firstOrNull()
             ?.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
             ?: false
     }
 
     suspend fun typeIntoNth(index: Int, text: String): Boolean {
-        val root = uiAuto.rootInActiveWindow ?: return false
-        val editables = mutableListOf<AccessibilityNodeInfo>()
-        collectEditable(root, editables)
-        val node = editables.getOrNull(index) ?: return false
+        val node = editables().getOrNull(index) ?: return false
 
         // ACTION_SET_TEXT injects text directly without input focus - no keyboard needed.
         // ACTION_CLICK was removed: clicking an EditText triggers the soft keyboard animation
@@ -229,14 +229,14 @@ class GestureExecutor(private val uiAuto: UiAutomation) {
         return if (node.isClickable) node else null
     }
 
-    private fun findFirstEditable(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
-        if (node.isEditable) return node
-        for (i in 0 until node.childCount) {
-            val found = findFirstEditable(node.getChild(i) ?: continue)
-            if (found != null) return found
+    /**
+     * Editable fields across the tree's windows, in the same order as the tree
+     * (UiAutomationBridge.getTree), so an index computed from it matches here.
+     */
+    private fun editables(): List<AccessibilityNodeInfo> =
+        mutableListOf<AccessibilityNodeInfo>().also { result ->
+            bridge.windowRoots().forEach { collectEditable(it.root, result) }
         }
-        return null
-    }
 
     private fun collectEditable(node: AccessibilityNodeInfo, result: MutableList<AccessibilityNodeInfo>) {
         if (node.isEditable) result.add(node)

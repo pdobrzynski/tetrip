@@ -122,6 +122,11 @@ export interface ActionResult {
   error: string;
   started_at: number;
   finished_at: number;
+  /**
+   * Stream version that reflects the UI after this action; 0 when no event
+   * stream is attached. A client snapshot is current once it reaches it.
+   */
+  tree_version: number;
 }
 
 export interface Empty {
@@ -135,6 +140,11 @@ export interface ScreenshotResult {
 
 export interface AccessibilityTree {
   nodes: AccessibilityNode[];
+  /**
+   * Stream version this snapshot corresponds to. UIEvents with tree_version <=
+   * this value are already reflected in it.
+   */
+  version: number;
 }
 
 export interface AccessibilityNode {
@@ -262,6 +272,8 @@ export interface BatchResult {
   failed_at: number;
   error: string;
   results: ActionResult[];
+  /** see ActionResult.tree_version */
+  tree_version: number;
 }
 
 export interface NodeDiff {
@@ -399,6 +411,8 @@ export interface InteractResult {
   error: string;
   started_at: number;
   finished_at: number;
+  /** see ActionResult.tree_version */
+  tree_version: number;
 }
 
 export interface DiagnosticsRequest {
@@ -504,6 +518,13 @@ export interface UIEvent {
   event_package: string;
   /** set on NAVIGATION events: incoming screen's resource_id (package prefix stripped) */
   destination: string;
+  /**
+   * Versioned diff stream: diffs transform the tree at base_version into the
+   * tree at tree_version. A client whose snapshot is not at base_version has
+   * missed an update and must re-fetch with GetTree.
+   */
+  base_version: number;
+  tree_version: number;
 }
 
 export enum UIEvent_Type {
@@ -1076,7 +1097,7 @@ export const SwipeRequest = {
 };
 
 function createBaseActionResult(): ActionResult {
-  return { success: false, error: "", started_at: 0, finished_at: 0 };
+  return { success: false, error: "", started_at: 0, finished_at: 0, tree_version: 0 };
 }
 
 export const ActionResult = {
@@ -1092,6 +1113,9 @@ export const ActionResult = {
     }
     if (message.finished_at !== 0) {
       writer.uint32(32).int64(message.finished_at);
+    }
+    if (message.tree_version !== 0) {
+      writer.uint32(40).uint32(message.tree_version);
     }
     return writer;
   },
@@ -1131,6 +1155,13 @@ export const ActionResult = {
 
           message.finished_at = longToNumber(reader.int64() as Long);
           continue;
+        case 5:
+          if (tag !== 40) {
+            break;
+          }
+
+          message.tree_version = reader.uint32();
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -1146,6 +1177,7 @@ export const ActionResult = {
       error: isSet(object.error) ? globalThis.String(object.error) : "",
       started_at: isSet(object.started_at) ? globalThis.Number(object.started_at) : 0,
       finished_at: isSet(object.finished_at) ? globalThis.Number(object.finished_at) : 0,
+      tree_version: isSet(object.tree_version) ? globalThis.Number(object.tree_version) : 0,
     };
   },
 
@@ -1163,6 +1195,9 @@ export const ActionResult = {
     if (message.finished_at !== 0) {
       obj.finished_at = Math.round(message.finished_at);
     }
+    if (message.tree_version !== 0) {
+      obj.tree_version = Math.round(message.tree_version);
+    }
     return obj;
   },
 
@@ -1175,6 +1210,7 @@ export const ActionResult = {
     message.error = object.error ?? "";
     message.started_at = object.started_at ?? 0;
     message.finished_at = object.finished_at ?? 0;
+    message.tree_version = object.tree_version ?? 0;
     return message;
   },
 };
@@ -1312,13 +1348,16 @@ export const ScreenshotResult = {
 };
 
 function createBaseAccessibilityTree(): AccessibilityTree {
-  return { nodes: [] };
+  return { nodes: [], version: 0 };
 }
 
 export const AccessibilityTree = {
   encode(message: AccessibilityTree, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
     for (const v of message.nodes) {
       AccessibilityNode.encode(v!, writer.uint32(10).fork()).ldelim();
+    }
+    if (message.version !== 0) {
+      writer.uint32(16).uint32(message.version);
     }
     return writer;
   },
@@ -1337,6 +1376,13 @@ export const AccessibilityTree = {
 
           message.nodes.push(AccessibilityNode.decode(reader, reader.uint32()));
           continue;
+        case 2:
+          if (tag !== 16) {
+            break;
+          }
+
+          message.version = reader.uint32();
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -1349,6 +1395,7 @@ export const AccessibilityTree = {
   fromJSON(object: any): AccessibilityTree {
     return {
       nodes: globalThis.Array.isArray(object?.nodes) ? object.nodes.map((e: any) => AccessibilityNode.fromJSON(e)) : [],
+      version: isSet(object.version) ? globalThis.Number(object.version) : 0,
     };
   },
 
@@ -1356,6 +1403,9 @@ export const AccessibilityTree = {
     const obj: any = {};
     if (message.nodes?.length) {
       obj.nodes = message.nodes.map((e) => AccessibilityNode.toJSON(e));
+    }
+    if (message.version !== 0) {
+      obj.version = Math.round(message.version);
     }
     return obj;
   },
@@ -1366,6 +1416,7 @@ export const AccessibilityTree = {
   fromPartial<I extends Exact<DeepPartial<AccessibilityTree>, I>>(object: I): AccessibilityTree {
     const message = createBaseAccessibilityTree();
     message.nodes = object.nodes?.map((e) => AccessibilityNode.fromPartial(e)) || [];
+    message.version = object.version ?? 0;
     return message;
   },
 };
@@ -2349,7 +2400,7 @@ export const BatchRequest = {
 };
 
 function createBaseBatchResult(): BatchResult {
-  return { success: false, failed_at: 0, error: "", results: [] };
+  return { success: false, failed_at: 0, error: "", results: [], tree_version: 0 };
 }
 
 export const BatchResult = {
@@ -2365,6 +2416,9 @@ export const BatchResult = {
     }
     for (const v of message.results) {
       ActionResult.encode(v!, writer.uint32(34).fork()).ldelim();
+    }
+    if (message.tree_version !== 0) {
+      writer.uint32(40).uint32(message.tree_version);
     }
     return writer;
   },
@@ -2404,6 +2458,13 @@ export const BatchResult = {
 
           message.results.push(ActionResult.decode(reader, reader.uint32()));
           continue;
+        case 5:
+          if (tag !== 40) {
+            break;
+          }
+
+          message.tree_version = reader.uint32();
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -2421,6 +2482,7 @@ export const BatchResult = {
       results: globalThis.Array.isArray(object?.results)
         ? object.results.map((e: any) => ActionResult.fromJSON(e))
         : [],
+      tree_version: isSet(object.tree_version) ? globalThis.Number(object.tree_version) : 0,
     };
   },
 
@@ -2438,6 +2500,9 @@ export const BatchResult = {
     if (message.results?.length) {
       obj.results = message.results.map((e) => ActionResult.toJSON(e));
     }
+    if (message.tree_version !== 0) {
+      obj.tree_version = Math.round(message.tree_version);
+    }
     return obj;
   },
 
@@ -2450,6 +2515,7 @@ export const BatchResult = {
     message.failed_at = object.failed_at ?? 0;
     message.error = object.error ?? "";
     message.results = object.results?.map((e) => ActionResult.fromPartial(e)) || [];
+    message.tree_version = object.tree_version ?? 0;
     return message;
   },
 };
@@ -3158,7 +3224,7 @@ export const InteractRequest = {
 };
 
 function createBaseInteractResult(): InteractResult {
-  return { success: false, error: "", started_at: 0, finished_at: 0 };
+  return { success: false, error: "", started_at: 0, finished_at: 0, tree_version: 0 };
 }
 
 export const InteractResult = {
@@ -3174,6 +3240,9 @@ export const InteractResult = {
     }
     if (message.finished_at !== 0) {
       writer.uint32(32).int64(message.finished_at);
+    }
+    if (message.tree_version !== 0) {
+      writer.uint32(40).uint32(message.tree_version);
     }
     return writer;
   },
@@ -3213,6 +3282,13 @@ export const InteractResult = {
 
           message.finished_at = longToNumber(reader.int64() as Long);
           continue;
+        case 5:
+          if (tag !== 40) {
+            break;
+          }
+
+          message.tree_version = reader.uint32();
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -3228,6 +3304,7 @@ export const InteractResult = {
       error: isSet(object.error) ? globalThis.String(object.error) : "",
       started_at: isSet(object.started_at) ? globalThis.Number(object.started_at) : 0,
       finished_at: isSet(object.finished_at) ? globalThis.Number(object.finished_at) : 0,
+      tree_version: isSet(object.tree_version) ? globalThis.Number(object.tree_version) : 0,
     };
   },
 
@@ -3245,6 +3322,9 @@ export const InteractResult = {
     if (message.finished_at !== 0) {
       obj.finished_at = Math.round(message.finished_at);
     }
+    if (message.tree_version !== 0) {
+      obj.tree_version = Math.round(message.tree_version);
+    }
     return obj;
   },
 
@@ -3257,6 +3337,7 @@ export const InteractResult = {
     message.error = object.error ?? "";
     message.started_at = object.started_at ?? 0;
     message.finished_at = object.finished_at ?? 0;
+    message.tree_version = object.tree_version ?? 0;
     return message;
   },
 };
@@ -4451,7 +4532,17 @@ export const DiagnosticEvent = {
 };
 
 function createBaseUIEvent(): UIEvent {
-  return { type: 0, source_id: "", text: "", timestamp: 0, diffs: [], event_package: "", destination: "" };
+  return {
+    type: 0,
+    source_id: "",
+    text: "",
+    timestamp: 0,
+    diffs: [],
+    event_package: "",
+    destination: "",
+    base_version: 0,
+    tree_version: 0,
+  };
 }
 
 export const UIEvent = {
@@ -4476,6 +4567,12 @@ export const UIEvent = {
     }
     if (message.destination !== "") {
       writer.uint32(58).string(message.destination);
+    }
+    if (message.base_version !== 0) {
+      writer.uint32(64).uint32(message.base_version);
+    }
+    if (message.tree_version !== 0) {
+      writer.uint32(72).uint32(message.tree_version);
     }
     return writer;
   },
@@ -4536,6 +4633,20 @@ export const UIEvent = {
 
           message.destination = reader.string();
           continue;
+        case 8:
+          if (tag !== 64) {
+            break;
+          }
+
+          message.base_version = reader.uint32();
+          continue;
+        case 9:
+          if (tag !== 72) {
+            break;
+          }
+
+          message.tree_version = reader.uint32();
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -4554,6 +4665,8 @@ export const UIEvent = {
       diffs: globalThis.Array.isArray(object?.diffs) ? object.diffs.map((e: any) => NodeDiff.fromJSON(e)) : [],
       event_package: isSet(object.event_package) ? globalThis.String(object.event_package) : "",
       destination: isSet(object.destination) ? globalThis.String(object.destination) : "",
+      base_version: isSet(object.base_version) ? globalThis.Number(object.base_version) : 0,
+      tree_version: isSet(object.tree_version) ? globalThis.Number(object.tree_version) : 0,
     };
   },
 
@@ -4580,6 +4693,12 @@ export const UIEvent = {
     if (message.destination !== "") {
       obj.destination = message.destination;
     }
+    if (message.base_version !== 0) {
+      obj.base_version = Math.round(message.base_version);
+    }
+    if (message.tree_version !== 0) {
+      obj.tree_version = Math.round(message.tree_version);
+    }
     return obj;
   },
 
@@ -4595,6 +4714,8 @@ export const UIEvent = {
     message.diffs = object.diffs?.map((e) => NodeDiff.fromPartial(e)) || [];
     message.event_package = object.event_package ?? "";
     message.destination = object.destination ?? "";
+    message.base_version = object.base_version ?? 0;
+    message.tree_version = object.tree_version ?? 0;
     return message;
   },
 };

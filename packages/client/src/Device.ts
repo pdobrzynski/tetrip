@@ -3,10 +3,14 @@ const DEFAULT_TIMEOUT = parseInt(process.env.MOBLIGHT_ACTION_TIMEOUT ?? '5000', 
 import { EventEmitter } from 'events'
 import { AdbTunnel } from './transport/AdbTunnel.js'
 import { GrpcClient } from './transport/GrpcClient.js'
-import { EventStream, UIEvent } from './session/EventStream.js'
-import { PermissionDialog, AndroidPermission, detectPermissionDialog, isPermissionDialogPresent } from './session/PermissionDialog.js'
+import { EventStream, UIEvent, describeStreamFailure, eventTypes } from './session/EventStream.js'
+import {
+  PermissionDialog,
+  AndroidPermission,
+  detectPermissionDialog,
+  isPermissionDialogPresent,
+} from './session/PermissionDialog.js'
 import { AnrDialog, detectAnrDialog, isAnrDialogPresent } from './session/AnrDialog.js'
-import { StateGraph } from './state/StateGraph.js'
 import { StateDetector, AccessibilityTree, AccessibilityNode } from './state/StateDetector.js'
 import { TreeCache } from './state/TreeCache.js'
 import { Waiter } from './state/Waiter.js'
@@ -15,7 +19,7 @@ import { userError } from './utils/userError.js'
 import { BatchBuilder } from './BatchBuilder.js'
 import { Diagnostics } from './diag/Diagnostics.js'
 import { DiagnosticsStreamConsumer } from './diag/DiagnosticsStream.js'
-import { RECORD_ACTION } from './internal.js'
+import { CAPTURE_SCREEN, RECORD_ACTION } from './internal.js'
 
 export type NavigationEvent = { from: string; to: string; fromLabel: string; toLabel: string }
 
@@ -81,7 +85,7 @@ export class Device {
   private _currentLabel: string | null = null
   private _permissionDialogOpen = false
   private _anrDialogOpen = false
-  private readonly graph = new StateGraph()
+  private currentHash: string | null = null
 
   /** @internal - diagnostics stream consumer; null when MOBLIGHT_DIAG is off. */
   private diagnosticsStream: DiagnosticsStreamConsumer | null = null
@@ -99,15 +103,11 @@ export class Device {
     private readonly tunnel: AdbTunnel
   ) {
     this.treeCache = new TreeCache(grpc)
+    grpc.onTreeVersion = (version) => this.treeCache.requireVersion(version)
     this.waiter = new Waiter(events, this.treeCache)
     events.on('event', async (event: UIEvent) => {
-      // Empty-diff events (FRAME_STABLE, no-op FOCUS_CHANGED) carry no tree
-      // change - the cached snapshot is still valid. Invalidating here would
-      // force the next read to issue a full getTree() RPC, defeating the
-      // local-cache design. applyDiffs() self-invalidates when no snapshot
-      // exists yet, so the unpopulated case is handled too.
-      if (event.diffs?.length > 0) this.treeCache.applyDiffs(event.diffs)
-      this.publicEmitter.emit(event.type, event)
+      this.treeCache.applyEvent(event)
+      for (const type of eventTypes(event)) this.publicEmitter.emit(type, event)
       this.publicEmitter.emit('*', event)
       const permDialog = detectPermissionDialog(event, this.grpc, this.treeCache)
       if (permDialog && !this._permissionDialogOpen) {
@@ -120,17 +120,23 @@ export class Device {
         this.publicEmitter.emit('anr', anrDialog)
       }
 
-      const prevHash = this.graph.currentHash
+      const prevHash = this.currentHash
       const prevLabel = this._currentLabel
-      const tree = await this.treeCache.get()
+      let tree: AccessibilityTree
+      try {
+        tree = await this.treeCache.get()
+      } catch {
+        // Daemon unreachable - waits and actions surface the error to the test.
+        return
+      }
 
       if (this._permissionDialogOpen && !isPermissionDialogPresent(tree)) this._permissionDialogOpen = false
       if (this._anrDialogOpen && !isAnrDialogPresent(tree)) this._anrDialogOpen = false
 
       const hash = this.detector.hash(tree)
       const label = event.destination || this.detector.label(tree)
-      this.graph.record(hash)
-      
+      this.currentHash = hash
+
       if (!this.stateLabels.has(hash)) {
         this.stateLabels.set(hash, label)
       }
@@ -186,6 +192,12 @@ export class Device {
   /** True once the daemon's event stream closes unexpectedly (process crashed or was killed). */
   get crashed(): boolean {
     return this.events.crashed
+  }
+
+  /** Why the daemon's event stream stopped, as a user-facing message, or null while it is healthy. */
+  get streamFailure(): string | null {
+    const failure = this.events.failure
+    return failure ? describeStreamFailure(failure) : null
   }
 
   async waitFor(predicate: (tree: AccessibilityTree) => boolean, timeout = DEFAULT_TIMEOUT): Promise<void> {
@@ -275,13 +287,14 @@ export class Device {
     packageId: string,
     { clearData = true, timeout = 10_000 }: { clearData?: boolean; timeout?: number } = {}
   ): Promise<void> {
+    const stack = callerStack()
     await this.tunnel.shell('am', 'force-stop', packageId)
     if (clearData) {
       await this.tunnel.shell('pm', 'clear', packageId)
     }
-    await this.tunnel.shell('monkey', '-p', packageId, '-c', 'android.intent.category.LAUNCHER', '1')
-    this.treeCache.invalidate()
-    await this.waiter.waitUntil((tree) => tree.nodes.length > 0, timeout)
+    const out = await this.tunnel.shell('monkey', '-p', packageId, '-c', 'android.intent.category.LAUNCHER', '1')
+    if (!out.includes('Events injected: 1')) throw userError(`resetApp(${packageId}) failed: ${out.trim()}`, stack)
+    await this.waitForForeground(packageId, timeout, `resetApp(${packageId})`, stack)
   }
 
   /**
@@ -304,8 +317,7 @@ export class Device {
     }
     const out = await this.tunnel.shell('monkey', '-p', packageId, '-c', 'android.intent.category.LAUNCHER', '1')
     if (!out.includes('Events injected: 1')) throw userError(`launchApp(${packageId}) failed: ${out.trim()}`, stack)
-    this.treeCache.invalidate()
-    await this.waiter.waitUntil((tree) => tree.nodes.length > 0, timeout, `launchApp(${packageId})`, stack)
+    await this.waitForForeground(packageId, timeout, `launchApp(${packageId})`, stack)
   }
 
   /**
@@ -330,8 +342,24 @@ export class Device {
     const stack = callerStack()
     const out = await this.tunnel.shell('am', 'start', '-n', component)
     if (out.includes('Error')) throw userError(`launchActivity(${component}) failed: ${out.trim()}`, stack)
+    const packageId = component.split('/')[0]!
+    await this.waitForForeground(packageId, timeout, `launchActivity(${component})`, stack)
+  }
+
+  /**
+   * Resolves once `packageId` owns the foreground window - or a permission
+   * dialog is showing, since apps commonly request permissions on launch.
+   * Until then the tree still shows whatever was on screen before (launcher,
+   * previous app), so a non-empty tree is not enough.
+   */
+  private waitForForeground(packageId: string, timeout: number, label: string, stack: string): Promise<void> {
     this.treeCache.invalidate()
-    await this.waiter.waitUntil((tree) => tree.nodes.length > 0, timeout, `launchActivity(${component})`, stack)
+    return this.waiter.waitUntil(
+      (tree) => tree.nodes.some((n) => n.package_name === packageId) || isPermissionDialogPresent(tree),
+      timeout,
+      `${label} - waiting for the app to reach the foreground`,
+      stack
+    )
   }
 
   /**
@@ -378,7 +406,7 @@ export class Device {
 
   /** Returns true if the soft keyboard is currently shown. */
   async isKeyboardVisible(): Promise<boolean> {
-    const tree: AccessibilityTree = await this.grpc.getTree()
+    const tree: AccessibilityTree = await this.treeCache.get()
     return tree.nodes.some((n: AccessibilityNode) => n.focused && n.editable)
   }
 
@@ -393,6 +421,11 @@ export class Device {
       await this.grpc.hideKeyboard()
       await this.idle(100, 1000)
     }
+    return this[CAPTURE_SCREEN](deadlineMs)
+  }
+
+  /** @internal - screenshot exactly as the screen is, with no side effects. Used for trace captures. */
+  async [CAPTURE_SCREEN](deadlineMs?: number): Promise<Buffer> {
     const result = await this.grpc.screenshot(deadlineMs)
     return Buffer.from(result.jpeg)
   }
@@ -456,6 +489,9 @@ export class Device {
 
   /**
    * Subscribe to daemon or synthetic device events.
+   *
+   * `NODE_APPEARED` / `NODE_DISAPPEARED` fire for every event whose diffs add /
+   * remove a node, whatever its `type` - one screen change can fire both.
    *
    * @example
    * device.on('NODE_APPEARED', event => console.log(event.diffs))

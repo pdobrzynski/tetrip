@@ -178,11 +178,7 @@ export default function TraceViewer({ adapter }: Props) {
 
         {/* Diagnostics swimlanes - only when the run wrote diagnostics.jsonl */}
         {diagnostics && diagnostics.events.length > 0 && (
-          <DiagnosticsTimeline
-            bundle={diagnostics}
-            totalMs={totalMs}
-            cursorMs={curStep?.entry.ms}
-          />
+          <DiagnosticsTimeline bundle={diagnostics} totalMs={totalMs} cursorMs={curStep?.entry.ms} />
         )}
       </div>
 

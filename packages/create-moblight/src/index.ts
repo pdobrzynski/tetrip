@@ -125,10 +125,7 @@ function writePackageJson(dir: string, name: string): void {
 function writeGitignore(dir: string): void {
   const path = join(dir, '.gitignore')
   if (existsSync(path)) return
-  writeFileSync(
-    path,
-    ['node_modules/', 'results/', 'traces/', '.moblight/', '*.log', ''].join('\n'),
-  )
+  writeFileSync(path, ['node_modules/', 'results/', 'traces/', '.moblight/', '*.log', ''].join('\n'))
 }
 
 function runInstall(pm: PM, cwd: string): boolean {

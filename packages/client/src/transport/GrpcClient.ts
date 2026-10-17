@@ -52,6 +52,9 @@ const DEADLINE_BUFFER_MS = 5_000
 export class GrpcClient {
   private readonly _client: _Client
 
+  /** Called with the `tree_version` of every action result that carries one. */
+  onTreeVersion: ((version: number) => void) | null = null
+
   constructor(address: string) {
     this._client = new _GeneratedClient(address, grpc.credentials.createInsecure())
   }
@@ -99,7 +102,7 @@ export class GrpcClient {
 
   getTree(): Promise<AccessibilityTree> {
     return this._unary<GeneratedTree>((m, o, cb) => this._client.getTree({}, m, o, cb)).then(
-      (t) => t as unknown as AccessibilityTree,
+      (t) => t as unknown as AccessibilityTree
     )
   }
 
@@ -125,17 +128,14 @@ export class GrpcClient {
 
   batchActions(req: BatchRequest): Promise<BatchResult> {
     const waitBudget = req.actions.reduce((acc, a) => acc + (a.wait?.timeout_ms ?? 0), 0)
-    return this._unary(
-      (m, o, cb) => this._client.batchActions(req, m, o, cb),
-      waitBudget + DEFAULT_DEADLINE_MS,
-    )
+    return this._unary((m, o, cb) => this._client.batchActions(req, m, o, cb), waitBudget + DEFAULT_DEADLINE_MS)
   }
 
   interact(req: InteractRequest): Promise<InteractResult> {
     const waitMs = req.wait?.timeout_ms ?? 0
     return this._unary(
       (m, o, cb) => this._client.interact(req, m, o, cb),
-      waitMs > 0 ? waitMs + DEADLINE_BUFFER_MS : DEFAULT_DEADLINE_MS,
+      waitMs > 0 ? waitMs + DEADLINE_BUFFER_MS : DEFAULT_DEADLINE_MS
     )
   }
 
@@ -148,8 +148,10 @@ export class GrpcClient {
     const options: grpc.CallOptions = { deadline: Date.now() + deadlineMs }
     return new Promise((resolve, reject) => {
       call(meta, options, (err, res) => {
-        if (err) reject(err)
-        else resolve(res)
+        if (err) return reject(err)
+        const version = (res as { tree_version?: number }).tree_version
+        if (version) this.onTreeVersion?.(version)
+        resolve(res)
       })
     })
   }

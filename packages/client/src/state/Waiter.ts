@@ -1,4 +1,4 @@
-import { EventStream } from '../session/EventStream.js'
+import { EventStream, StreamFailure, describeStreamFailure } from '../session/EventStream.js'
 import { AccessibilityTree } from './StateDetector.js'
 import { TreeCache } from './TreeCache.js'
 import { Diagnostics } from '../diag/Diagnostics.js'
@@ -34,6 +34,7 @@ export class Waiter {
         done = true
         clearTimeout(timer)
         this.stream.off('event', onEvent)
+        this.stream.off('failure', onFailure)
         if (Diagnostics.enabled) {
           Diagnostics.emitWaitResolved({
             wait_id: waitId,
@@ -55,12 +56,33 @@ export class Waiter {
 
       const onEvent = async () => {
         if (done) return
-        const tree = await this.treeCache.get()
-        if (predicate(tree)) finish()
+        try {
+          const tree = await this.treeCache.get()
+          if (predicate(tree)) finish()
+        } catch (err) {
+          const cause = err instanceof Error ? err : new Error(String(err))
+          const message = label ? `${label} failed: ${cause.message}` : cause.message
+          const wrapped = new Error(message, { cause })
+          if (stack) wrapped.stack = `${message}\n${stack}`
+          finish(wrapped)
+        }
+      }
+
+      // No more events will arrive once the stream has failed - report why
+      // instead of waiting out the timeout.
+      const onFailure = (failure: StreamFailure) => {
+        const reason = describeStreamFailure(failure)
+        const message = label ? `${reason}\n\n  ${label}` : reason
+        const err = new Error(message)
+        if (stack) err.stack = `${message}\n${stack}`
+        finish(err)
       }
 
       this.stream.on('event', onEvent)
-      onEvent()
+      this.stream.on('failure', onFailure)
+      void onEvent().then(() => {
+        if (!done && this.stream.failure) onFailure(this.stream.failure)
+      })
     })
   }
 

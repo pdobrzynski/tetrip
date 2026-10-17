@@ -1,6 +1,6 @@
 {
   "name": "@moblight/client",
-  "version": "0.1.0",
+  "version": "0.0.1",
   "private": false,
   "description": "TypeScript test client for moblight - Device, Locator, fixtures, and assertions for event-driven Android UI testing.",
   "license": "MIT",
@@ -27,7 +27,7 @@
     "qa"
   ],
   "engines": {
-    "node": ">=20"
+    "node": ">=20.19"
   },
   "publishConfig": {
     "access": "public"

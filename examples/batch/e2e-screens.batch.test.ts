@@ -6,8 +6,7 @@
  * Prereq: mob connect (daemon running, port 7777 forwarded)
  */
 
-import { makeTest } from '../../packages/client/src/fixtures'
-import { expect } from '../../packages/client/src'
+import { makeTest, expect } from '../../packages/client/src/fixtures'
 
 const test = makeTest({ scope: 'file', verbose: true })
 

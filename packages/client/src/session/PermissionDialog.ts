@@ -79,15 +79,18 @@ export class PermissionDialog {
    */
   async allow(): Promise<void> {
     const stack = callerStack()
-    await this.tapFirst([
-      { resourceId: 'permission_allow_button' },
-      { text: 'Allow all the time' },
-      { text: 'Allow' },
-      { resourceId: 'permission_allow_foreground_only_button' },
-      { text: 'While using the app' },
-      { text: 'Allow only while using the app' },
-      { text: 'Only while using the app' },
-    ], { stack })
+    await this.tapFirst(
+      [
+        { resourceId: 'permission_allow_button' },
+        { text: 'Allow all the time' },
+        { text: 'Allow' },
+        { resourceId: 'permission_allow_foreground_only_button' },
+        { text: 'While using the app' },
+        { text: 'Allow only while using the app' },
+        { text: 'Only while using the app' },
+      ],
+      { stack }
+    )
   }
 
   /**
@@ -105,14 +108,11 @@ export class PermissionDialog {
       ],
       { throws: false, stack }
     )
-    if (!hit) await this.tapFirst(
-      [
-        { resourceId: 'permission_allow_button' },
-        { text: 'Allow all the time' },
-        { text: 'Allow' },
-      ],
-      { stack }
-    )
+    if (!hit)
+      await this.tapFirst(
+        [{ resourceId: 'permission_allow_button' }, { text: 'Allow all the time' }, { text: 'Allow' }],
+        { stack }
+      )
   }
 
   /**
@@ -121,10 +121,10 @@ export class PermissionDialog {
    */
   async allowOnce(): Promise<void> {
     const stack = callerStack()
-    const hit = await this.tapFirst(
-      [{ resourceId: 'permission_allow_one_time_button' }, { text: 'Only this time' }],
-      { throws: false, stack }
-    )
+    const hit = await this.tapFirst([{ resourceId: 'permission_allow_one_time_button' }, { text: 'Only this time' }], {
+      throws: false,
+      stack,
+    })
     if (!hit) {
       const hit2 = await this.tapFirst(
         [
@@ -135,24 +135,20 @@ export class PermissionDialog {
         ],
         { throws: false, stack }
       )
-      if (!hit2) await this.tapFirst(
-        [
-          { resourceId: 'permission_allow_button' },
-          { text: 'Allow all the time' },
-          { text: 'Allow' },
-        ],
-        { stack }
-      )
+      if (!hit2)
+        await this.tapFirst(
+          [{ resourceId: 'permission_allow_button' }, { text: 'Allow all the time' }, { text: 'Allow' }],
+          { stack }
+        )
     }
   }
 
   /** Taps "Don't allow" / "Deny". */
   async deny(): Promise<void> {
     const stack = callerStack()
-    await this.tapFirst(
-      [{ resourceId: 'permission_deny_button' }, { text: "Don't allow" }, { text: 'Deny' }],
-      { stack }
-    )
+    await this.tapFirst([{ resourceId: 'permission_deny_button' }, { text: "Don't allow" }, { text: 'Deny' }], {
+      stack,
+    })
   }
 
   private async tapFirst(
@@ -210,15 +206,18 @@ const PERMISSION_WINDOW_SUBSTRINGS = ['permissioncontroller', 'packageinstaller'
  *  3. Diff-based fallback: ADDED nodes contain permission controller resource IDs
  *     (locale-independent, catches cases where the window signal is absent).
  *
- * Only checked on NAVIGATION and NODE_APPEARED events - permission dialogs
- * cannot arrive via TEXT_CHANGED, FOCUS_CHANGED, or FRAME_STABLE.
+ * The event type is not consulted: a dialog's nodes often arrive in the same
+ * diff batch as the removal of the screen beneath it, which the daemon types
+ * NODE_DISAPPEARED.
  *
  * The permission group is inferred from dialog text keywords (English only -
  * falls back to `'unknown'` on other locales).
  */
-export function detectPermissionDialog(event: UIEvent, grpc: GrpcClient, treeCache: TreeCache): PermissionDialog | null {
-  if (event.type !== 'NAVIGATION' && event.type !== 'NODE_APPEARED') return null
-
+export function detectPermissionDialog(
+  event: UIEvent,
+  grpc: GrpcClient,
+  treeCache: TreeCache
+): PermissionDialog | null {
   const added = event.diffs.filter((d) => d.kind === 'ADDED')
 
   const isPermissionWindow =

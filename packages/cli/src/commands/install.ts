@@ -1,12 +1,8 @@
 import { Command } from 'commander'
-import { execFile } from 'child_process'
-import { promisify } from 'util'
 import path from 'path'
 import fs from 'fs'
 import { loadConfig } from '../config'
-import { detectDevices } from '../adb'
-
-const execFileAsync = promisify(execFile)
+import { detectDevices, execAdb } from '../adb'
 
 function findBundledApk(): string {
   let dir = __dirname
@@ -27,7 +23,7 @@ function findBundledApk(): string {
 export const installCommand = new Command('install')
   .description(
     'Install the moblight daemon APK on connected devices.\n' +
-      'With no --serial flag, installs on ALL devices (from config or adb auto-detect) in parallel.',
+      'With no --serial flag, installs on ALL devices (from config or adb auto-detect) in parallel.'
   )
   .option('-s, --serial <serial>', 'Target a specific device by serial')
   .action(async (opts: { serial?: string }) => {
@@ -46,7 +42,7 @@ export const installCommand = new Command('install')
         apkPath = findBundledApk()
       } catch (e) {
         console.error((e as Error).message)
-        console.error('Build the daemon with: cd packages/daemon && ./gradlew assembleDebug')
+        console.error('The moblight package looks incomplete - reinstall it.')
         process.exit(1)
       }
     }
@@ -90,8 +86,8 @@ export const installCommand = new Command('install')
 
 async function installOnDevice(serial: string, apkPath: string): Promise<void> {
   const serialArgs = ['-s', serial]
-  await execFileAsync('adb', [...serialArgs, 'install', '-r', '-t', apkPath])
-  await execFileAsync('adb', [
+  await execAdb([...serialArgs, 'install', '-r', '-t', apkPath])
+  await execAdb([
     ...serialArgs,
     'shell',
     'pm',

@@ -1,20 +1,20 @@
 import { makeTest, expect } from '../../packages/client/src/fixtures'
 
 const test = makeTest({
-    devices: ['sender', 'receiver'] as const,
-    
-    //reset: async ({ sender, receiver }) => { /* ... */ },
+  devices: ['sender', 'receiver'] as const,
+
+  //reset: async ({ sender, receiver }) => { /* ... */ },
 })
 
 test('multi-device login', async ({ sender, receiver }) => {
   await sender.getById('input_email').type('user@nova.test')
-    await receiver.getById('input_email').type('user@nova.test')
+  await receiver.getById('input_email').type('user@nova.test')
   await sender.getById('input_password').type('password123')
-    await receiver.getById('input_password').type('password123')
+  await receiver.getById('input_password').type('password123')
   await sender.getById('btn_login').tap()
-    await receiver.getById('btn_login').tap()
+  await receiver.getById('btn_login').tap()
   await sender.getByContentDesc('Dashboard screen').waitFor({ state: 'visible', timeout: 10_000 })
-    await receiver.getByContentDesc('Dashboard screen').waitFor({ state: 'visible', timeout: 10_000 })
+  await receiver.getByContentDesc('Dashboard screen').waitFor({ state: 'visible', timeout: 10_000 })
 })
 
 test('multi-device forms screen', async ({ sender, receiver }) => {

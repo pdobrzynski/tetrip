@@ -2,11 +2,7 @@
 // client-side aliases. Lets the rest of the client import from
 // `./diag/types` without reaching into `generated/device.ts`.
 
-export {
-  DiagnosticCategory,
-  diagnosticCategoryFromJSON,
-  diagnosticCategoryToJSON,
-} from '../generated/device.js'
+export { DiagnosticCategory, diagnosticCategoryFromJSON, diagnosticCategoryToJSON } from '../generated/device.js'
 
 export type {
   ActionStarted,

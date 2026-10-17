@@ -1,7 +1,7 @@
 import { GrpcClient } from './transport/GrpcClient.js'
 import { EventStream, UIEvent, NodeDiff } from './session/EventStream.js'
 import { ScreenshotPoller } from './session/ScreenshotPoller.js'
-import { AccessibilityNode } from './state/StateDetector.js'
+import { AccessibilityNode, AccessibilityTree } from './state/StateDetector.js'
 
 type EventCallback = (event: UIEvent) => void
 type ScreenshotCallback = (jpegBuf: Buffer) => void
@@ -15,6 +15,8 @@ export class LiveSession {
   private readonly events: EventStream
   private readonly screenshots: ScreenshotPoller
   private nodeMap = new Map<string, AccessibilityNode>()
+  private treeVersion = 0
+  private resyncing: Promise<void> | null = null
 
   private constructor(private readonly grpc: GrpcClient) {
     this.events = new EventStream(grpc)
@@ -30,9 +32,7 @@ export class LiveSession {
   async initialSnapshot(): Promise<{ nodes: AccessibilityNode[]; screenshot: Buffer | null }> {
     const [tree, frame] = await Promise.allSettled([this.grpc.getTree(), this.grpc.screenshot()])
 
-    if (tree.status === 'fulfilled') {
-      for (const n of tree.value.nodes) this.nodeMap.set(nodeKey(n), n)
-    }
+    if (tree.status === 'fulfilled') this.replaceNodes(tree.value)
 
     return {
       nodes: Array.from(this.nodeMap.values()),
@@ -46,8 +46,12 @@ export class LiveSession {
 
   start(onEvent: EventCallback, onFrame: ScreenshotCallback): void {
     this.events.on('event', (event: UIEvent) => {
-      this.applyDiffs(event.diffs ?? [])
-      onEvent(event)
+      if (this.applyEvent(event)) onEvent(event)
+      else
+        this.resync().then(
+          () => onEvent(event),
+          () => {}
+        )
     })
     this.screenshots.on('frame', (f: { jpeg: Buffer }) => onFrame(f.jpeg))
     this.events.start()
@@ -84,6 +88,35 @@ export class LiveSession {
     this.events.stop()
     this.screenshots.stop()
     this.grpc.close()
+  }
+
+  /** Returns false when the event doesn't follow the current snapshot and a resync is needed. */
+  private applyEvent(event: UIEvent): boolean {
+    if (!event.tree_version) {
+      this.applyDiffs(event.diffs ?? [])
+      return true
+    }
+    if (event.tree_version <= this.treeVersion) return true
+    if (event.base_version !== this.treeVersion) return false
+    this.applyDiffs(event.diffs ?? [])
+    this.treeVersion = event.tree_version
+    return true
+  }
+
+  private resync(): Promise<void> {
+    this.resyncing ??= this.grpc
+      .getTree()
+      .then((tree) => this.replaceNodes(tree))
+      .finally(() => {
+        this.resyncing = null
+      })
+    return this.resyncing
+  }
+
+  private replaceNodes(tree: AccessibilityTree): void {
+    this.nodeMap.clear()
+    for (const n of tree.nodes) this.nodeMap.set(nodeKey(n), n)
+    this.treeVersion = tree.version ?? 0
   }
 
   private applyDiffs(diffs: NodeDiff[]): void {

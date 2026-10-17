@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { TreeCache } from '../state/TreeCache.js'
 import type { GrpcClient } from '../transport/GrpcClient.js'
 import type { AccessibilityNode, AccessibilityTree } from '../state/StateDetector.js'
@@ -106,6 +106,160 @@ describe('TreeCache.applyDiffs()', () => {
 
     cache.applyDiffs([])
     expect(cache.query({ text: 'A' })).toHaveLength(1)
+  })
+})
+
+// ── applyEvent (versioned stream) ─────────────────────────────────────────────
+
+describe('TreeCache.applyEvent()', () => {
+  function countingGrpc(...trees: AccessibilityTree[]) {
+    const calls = { n: 0 }
+    const grpc = {
+      getTree: () => Promise.resolve(trees[Math.min(calls.n++, trees.length - 1)]!),
+    } as unknown as GrpcClient
+    return { grpc, calls }
+  }
+
+  const added = (key: string, text: string) => [{ kind: 'ADDED' as const, key, node: node({ node_key: key, text }) }]
+
+  it('applies diffs that start from the snapshot version', async () => {
+    const { grpc, calls } = countingGrpc({ ...tree(node({ node_key: 'a', text: 'A' })), version: 3 })
+    const cache = new TreeCache(grpc)
+    await cache.get()
+
+    cache.applyEvent({ diffs: added('b', 'B'), base_version: 3, tree_version: 4 })
+    await cache.get()
+    expect(cache.query({ text: 'B' })).toHaveLength(1)
+    expect(calls.n).toBe(1)
+
+    cache.applyEvent({ diffs: added('c', 'C'), base_version: 4, tree_version: 5 })
+    expect(cache.query({ text: 'C' })).toHaveLength(1)
+  })
+
+  it('ignores events the snapshot already covers', async () => {
+    const { grpc, calls } = countingGrpc({ ...tree(node({ node_key: 'a', text: 'A' })), version: 6 })
+    const cache = new TreeCache(grpc)
+    await cache.get()
+
+    cache.applyEvent({ diffs: added('b', 'B'), base_version: 4, tree_version: 5 })
+    await cache.get()
+    expect(cache.query({ text: 'B' })).toHaveLength(0)
+    expect(calls.n).toBe(1)
+  })
+
+  it('re-fetches when an update was missed', async () => {
+    const { grpc, calls } = countingGrpc(
+      { ...tree(node({ node_key: 'a', text: 'A' })), version: 3 },
+      {
+        ...tree(
+          node({ node_key: 'a', text: 'A' }),
+          node({ node_key: 'b', text: 'B' }),
+          node({ node_key: 'c', text: 'C' })
+        ),
+        version: 6,
+      }
+    )
+    const cache = new TreeCache(grpc)
+    await cache.get()
+
+    // 3 → 4 was never delivered
+    cache.applyEvent({ diffs: added('c', 'C'), base_version: 4, tree_version: 5 })
+    await cache.get()
+    expect(calls.n).toBe(2)
+    expect(cache.query({ text: 'B' })).toHaveLength(1)
+    expect(cache.query({ text: 'C' })).toHaveLength(1)
+  })
+
+  it('applied diffs do not undo invalidate()', async () => {
+    const { grpc, calls } = countingGrpc({ ...tree(node({ node_key: 'a' })), version: 1 })
+    const cache = new TreeCache(grpc)
+    await cache.get()
+
+    cache.invalidate()
+    cache.applyEvent({ diffs: added('b', 'B'), base_version: 1, tree_version: 2 })
+    await cache.get()
+    expect(calls.n).toBe(2)
+  })
+
+  it('unversioned events (tree_version 0) apply as before', async () => {
+    const cache = new TreeCache(stubGrpc(tree(node({ node_key: 'a', text: 'A' }))))
+    await cache.get()
+
+    cache.applyEvent({ diffs: added('b', 'B'), base_version: 0, tree_version: 0 })
+    expect(cache.query({ text: 'B' })).toHaveLength(1)
+  })
+})
+
+// ── requireVersion (read-after-action) ────────────────────────────────────────
+
+describe('TreeCache.requireVersion()', () => {
+  const changed = (key: string, checked: boolean) => [
+    { kind: 'CHANGED' as const, key, node: node({ node_key: key, checked }) },
+  ]
+
+  it('get() waits until the stream delivers the version an action reported', async () => {
+    const getTree = vi.fn(() => Promise.resolve({ ...tree(node({ node_key: 'cb', checked: false })), version: 50 }))
+    const cache = new TreeCache({ getTree } as unknown as GrpcClient)
+    await cache.get()
+
+    cache.requireVersion(51) // tap() returned; its diff is still in flight on the stream
+    let settled = false
+    const read = cache.get().then(() => (settled = true))
+    await new Promise((r) => setTimeout(r, 20))
+    expect(settled).toBe(false)
+
+    cache.applyEvent({ diffs: changed('cb', true), base_version: 50, tree_version: 51 })
+    await read
+    expect(cache.query({})[0]!.checked).toBe(true)
+    expect(getTree).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not wait for a version the snapshot already has', async () => {
+    const cache = new TreeCache(stubGrpc({ ...tree(node({ node_key: 'a' })), version: 7 }))
+    await cache.get()
+    cache.requireVersion(7)
+    cache.requireVersion(0) // no stream attached on the daemon
+    await expect(cache.get()).resolves.toBeDefined()
+  })
+
+  it('re-fetches when the version does not arrive in time', async () => {
+    vi.useFakeTimers()
+    try {
+      const getTree = vi
+        .fn()
+        .mockResolvedValueOnce({ ...tree(node({ node_key: 'cb', checked: false })), version: 50 })
+        // A restarted daemon numbers from 1 again - the re-fetch must still settle.
+        .mockResolvedValueOnce({ ...tree(node({ node_key: 'cb', checked: true })), version: 2 })
+      const cache = new TreeCache({ getTree } as unknown as GrpcClient)
+      await cache.get()
+
+      cache.requireVersion(51)
+      const read = cache.get()
+      await vi.advanceTimersByTimeAsync(TreeCache.CATCH_UP_MS)
+      await read
+      expect(getTree).toHaveBeenCalledTimes(2)
+      expect(cache.query({})[0]!.checked).toBe(true)
+      await expect(cache.get()).resolves.toBeDefined()
+      expect(getTree).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a missed update while waiting re-fetches immediately', async () => {
+    const getTree = vi
+      .fn()
+      .mockResolvedValueOnce({ ...tree(node({ node_key: 'cb', checked: false })), version: 50 })
+      .mockResolvedValueOnce({ ...tree(node({ node_key: 'cb', checked: true })), version: 52 })
+    const cache = new TreeCache({ getTree } as unknown as GrpcClient)
+    await cache.get()
+
+    cache.requireVersion(52)
+    const read = cache.get()
+    cache.applyEvent({ diffs: changed('cb', true), base_version: 51, tree_version: 52 }) // 50 → 51 lost
+    await read
+    expect(getTree).toHaveBeenCalledTimes(2)
+    expect(cache.query({})[0]!.checked).toBe(true)
   })
 })
 

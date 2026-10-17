@@ -30,19 +30,11 @@ export const initCommand = new Command('init')
     let wrote = 0
     let skipped = 0
 
-    wrote += writeIfMissing(
-      join(templates, 'moblight.config.ts'),
-      join(cwd, 'moblight.config.ts'),
-      force,
-    )
+    wrote += writeIfMissing(join(templates, 'moblight.config.ts'), join(cwd, 'moblight.config.ts'), force)
       ? 1
       : (skipped++, 0)
 
-    wrote += writeIfMissing(
-      join(templates, 'tests/example.test.ts'),
-      join(cwd, 'tests/example.test.ts'),
-      force,
-    )
+    wrote += writeIfMissing(join(templates, 'tests/example.test.ts'), join(cwd, 'tests/example.test.ts'), force)
       ? 1
       : (skipped++, 0)
 

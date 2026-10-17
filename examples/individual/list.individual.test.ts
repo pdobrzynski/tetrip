@@ -7,7 +7,9 @@
 
 import { makeTest, expect } from '../../packages/client/src/fixtures'
 
-const test = makeTest({ scope: 'session', verbose: true,
+const test = makeTest({
+  scope: 'session',
+  verbose: true,
   // skipResetIf: async (device) => {
   //   return await device.getById('input_email').isVisible()
   // },
@@ -31,8 +33,8 @@ const test = makeTest({ scope: 'session', verbose: true,
   },
   afterSession: async () => {
     console.log('dupa')
-  }
- })
+  },
+})
 
 async function login(device: any) {
   await device.getById('input_email').type('user@nova.test')

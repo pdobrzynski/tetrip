@@ -217,10 +217,7 @@ export class DiagnosticsBus {
 
   // ── internals ─────────────────────────────────────────────────────────────
 
-  private build(
-    category: DiagnosticCategory,
-    payload: Partial<DiagnosticEvent>,
-  ): DiagnosticEvent {
+  private build(category: DiagnosticCategory, payload: Partial<DiagnosticEvent>): DiagnosticEvent {
     return {
       mono_ns: this.monoNs(),
       wall_ms: 0,

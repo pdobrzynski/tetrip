@@ -10,7 +10,7 @@ import { ActionEvent } from './Locator.js'
 import { MoblightConfig, TraceMode } from './config.js'
 import { PoolClient } from './pool/PoolClient.js'
 import { Diagnostics } from './diag/Diagnostics.js'
-import { setTestFilepath } from './internal.js'
+import { CAPTURE_SCREEN, setTestFilepath } from './internal.js'
 import type { DiagnosticEvent } from './generated/device.js'
 import AdmZip from 'adm-zip'
 
@@ -42,7 +42,6 @@ function detachListeners(device: Device, listeners: DeviceListeners): void {
   if (listeners.action) device.off('action', listeners.action)
   if (listeners.permission) device.off('permission', listeners.permission)
 }
-
 
 type IndexEntry = {
   name: string
@@ -161,8 +160,7 @@ function updateTraceIndex(traceDir: string, entry: IndexEntry): void {
       .replace(/^_|_$/g, '')
       .toLowerCase()
     writeFileSync(join(indexDir, `${safeName}.json`), JSON.stringify(entry))
-  } catch {
-  }
+  } catch {}
 }
 
 type DeviceFixtures = {
@@ -299,7 +297,10 @@ export type MultiDeviceMakeTestOptions<Names extends readonly string[]> = Omit<
  * `afterSession`, `devices`, and `serials` are intentionally excluded - they are
  * per-file concerns that don't have a meaningful global default.
  */
-export type GlobalTestOptions = Omit<MakeTestOptions, 'scope' | 'reset' | 'skipResetIf' | 'beforeSession' | 'afterSession' | 'devices' | 'serials'>
+export type GlobalTestOptions = Omit<
+  MakeTestOptions,
+  'scope' | 'reset' | 'skipResetIf' | 'beforeSession' | 'afterSession' | 'devices' | 'serials'
+>
 
 /** Module-level defaults merged with every `makeTest()` call. */
 let _globalDefaults: GlobalTestOptions = {}
@@ -333,7 +334,11 @@ function connectOptions(
 ): { timeout?: number; port?: number } {
   return {
     ...(config?.daemon?.timeout !== undefined && { timeout: config.daemon.timeout }),
-    ...(portOverride !== undefined ? { port: portOverride } : config?.daemon?.port !== undefined ? { port: config.daemon.port } : {}),
+    ...(portOverride !== undefined
+      ? { port: portOverride }
+      : config?.daemon?.port !== undefined
+        ? { port: config.daemon.port }
+        : {}),
   }
 }
 
@@ -381,28 +386,52 @@ function installTraceListeners(device: Device, opts: TraceListenerOpts): { state
   const uiListener = opts.verbose
     ? (event: UIEvent) => {
         state.entries.push({
-          ms: Date.now() - state.t0, seq: state.seq++, kind: 'ui',
-          type: event.type, source_id: event.source_id ?? '', text: event.text ?? '',
-          server_ts: event.timestamp, diff_count: event.diffs?.length ?? 0,
+          ms: Date.now() - state.t0,
+          seq: state.seq++,
+          kind: 'ui',
+          type: event.type,
+          source_id: event.source_id ?? '',
+          text: event.text ?? '',
+          server_ts: event.timestamp,
+          diff_count: event.diffs?.length ?? 0,
           diffs: (event.diffs ?? []).map((d) => ({
-            kind: d.kind, key: d.key,
-            node: d.node ? {
-              node_key: d.node.node_key, resource_id: d.node.resource_id,
-              class_name: d.node.class_name, text: d.node.text,
-              content_desc: d.node.content_desc, bounds: d.node.bounds,
-              clickable: d.node.clickable, focused: d.node.focused,
-              visible: d.node.visible, enabled: d.node.enabled,
-              checked: d.node.checked, editable: d.node.editable,
-              scrollable: d.node.scrollable, content_hash: d.node.content_hash,
-            } : null,
+            kind: d.kind,
+            key: d.key,
+            node: d.node
+              ? {
+                  node_key: d.node.node_key,
+                  resource_id: d.node.resource_id,
+                  class_name: d.node.class_name,
+                  text: d.node.text,
+                  content_desc: d.node.content_desc,
+                  bounds: d.node.bounds,
+                  clickable: d.node.clickable,
+                  focused: d.node.focused,
+                  visible: d.node.visible,
+                  enabled: d.node.enabled,
+                  checked: d.node.checked,
+                  editable: d.node.editable,
+                  scrollable: d.node.scrollable,
+                  content_hash: d.node.content_hash,
+                }
+              : null,
           })),
         })
       }
     : (event: UIEvent) => {
         state.entries.push({
-          ms: Date.now() - state.t0, kind: 'ui',
-          type: event.type, source_id: event.source_id ?? '', text: event.text ?? '',
-          diffs: event.diffs?.map((d) => ({ kind: d.kind, key: d.key, text: d.node?.text ?? '', visible: d.node?.visible ?? false })) ?? [],
+          ms: Date.now() - state.t0,
+          kind: 'ui',
+          type: event.type,
+          source_id: event.source_id ?? '',
+          text: event.text ?? '',
+          diffs:
+            event.diffs?.map((d) => ({
+              kind: d.kind,
+              key: d.key,
+              text: d.node?.text ?? '',
+              visible: d.node?.visible ?? false,
+            })) ?? [],
         })
       }
 
@@ -413,7 +442,7 @@ function installTraceListeners(device: Device, opts: TraceListenerOpts): { state
     const step = state.actionStep++
     state.entries.push({ ms: Date.now() - state.t0, kind: 'action', ...event })
     if (opts.screenshots === 'on-action') {
-      state.pendingShots.push({ step, ms: Date.now() - state.t0, promise: device.screenshot().catch(() => null) })
+      state.pendingShots.push({ step, ms: Date.now() - state.t0, promise: device[CAPTURE_SCREEN]().catch(() => null) })
     }
   }
   const navigationListener = (event: NavigationEvent) => {
@@ -456,16 +485,20 @@ async function finalizeDeviceTrace(
     screenshots: 'off' | 'on-failure' | 'on-action'
     traceDir: string
     zipName: string
-  },
+  }
 ): Promise<void> {
   if (opts.testState === 'fail' && opts.screenshots !== 'off') {
     const failMs = Date.now() - state.t0
-    const failBuf = await device.screenshot().catch(() => null)
+    const failBuf = await device[CAPTURE_SCREEN]().catch(() => null)
     if (failBuf) state.pendingShots.push({ step: -1, ms: failMs, promise: Promise.resolve(failBuf) })
   }
   state.entries.unshift({
-    ms: 0, kind: 'meta',
-    test: opts.testName, status: opts.testState, duration: opts.duration, retries: opts.retryCount,
+    ms: 0,
+    kind: 'meta',
+    test: opts.testName,
+    status: opts.testState,
+    duration: opts.duration,
+    retries: opts.retryCount,
   } satisfies MetaEntry)
   const screenshotBuffers = new Map<string, Buffer>()
   await Promise.all(
@@ -475,8 +508,8 @@ async function finalizeDeviceTrace(
         const file = `screenshots/${step === -1 ? 'failure' : step}.jpg`
         state.entries.push({ ms, kind: 'screenshot', step, file })
         screenshotBuffers.set(file, buf)
-      }),
-    ),
+      })
+    )
   )
   state.entries.sort((a, b) => a.ms - b.ms)
   const zip = new AdmZip()
@@ -526,7 +559,10 @@ async function withSingleDevice(
     serial?: string
     config?: MoblightConfig
     listeners?: DeviceListeners
-    sessionHooks?: { before?: (ctx: { device: Device }) => Promise<void>; after?: (ctx: { device: Device }) => Promise<void> }
+    sessionHooks?: {
+      before?: (ctx: { device: Device }) => Promise<void>
+      after?: (ctx: { device: Device }) => Promise<void>
+    }
   },
   use: (device: Device) => Promise<void>
 ): Promise<void> {
@@ -673,7 +709,10 @@ async function runTraceFixture(opts: {
   const testState = opts.task.result?.state
   if (!shouldSaveTrace(opts.traceMode, testState, opts.retryState.count)) return
 
-  const safeName = opts.task.name.replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '').toLowerCase()
+  const safeName = opts.task.name
+    .replace(/[^a-z0-9]+/gi, '_')
+    .replace(/^_|_$/g, '')
+    .toLowerCase()
   mkdirSync(opts.traceDir, { recursive: true })
 
   for (const [key, { state }] of installations) {
@@ -707,14 +746,17 @@ async function runGuards<A>(
     stateCheck?: (arg: A) => Promise<void>
     reset?: (arg: A) => Promise<void>
     skipResetIf?: (arg: A) => Promise<boolean>
-  },
+  }
 ): Promise<void> {
   if (opts.stateCheck) {
     try {
       await opts.stateCheck(arg)
     } catch (err) {
       const msg = `stateCheck() failed - previous test may have left bad state: ${(err as Error).message ?? err}`
-      if (err instanceof Error) { err.message = msg; throw err }
+      if (err instanceof Error) {
+        err.message = msg
+        throw err
+      }
       throw new Error(msg)
     }
   }
@@ -725,11 +767,21 @@ async function runGuards<A>(
         await opts.reset(arg)
       } catch (err) {
         const msg = `reset() failed before test - ${(err as Error).message ?? err}`
-        if (err instanceof Error) { err.message = msg; throw err }
+        if (err instanceof Error) {
+          err.message = msg
+          throw err
+        }
         throw new Error(msg)
       }
     }
   }
+}
+
+function streamFailure(devices: Device[]): string | null {
+  for (const d of devices) {
+    if (d.streamFailure) return d.streamFailure
+  }
+  return null
 }
 
 /** Wrap a test body so it retries on transient errors. */
@@ -744,28 +796,30 @@ function makeRetryBody<F extends (this: unknown, ...args: any[]) => Promise<void
     getDevices: (args: Parameters<F>) => { devices: Device[]; resetArg: any }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     reset?: (arg: any) => Promise<void>
-  },
+  }
 ): F {
   return async function (this: unknown, ...args: Parameters<F>) {
     const { devices, resetArg } = opts.getDevices(args)
     for (let attempt = 0; ; attempt++) {
-      if (devices.some((d) => d.crashed)) throw new Error(
-        '[moblight] daemon crashed - instrumentation process exited unexpectedly. ' +
-        'Restart the daemon with `pnpm mob:connect` before re-running the suite.',
-      )
+      const failure = streamFailure(devices)
+      if (failure) throw new Error(failure)
       opts.retryState.count = attempt
       try {
         return await fn.apply(this, args)
       } catch (err) {
-        if (devices.some((d) => d.crashed)) {
-          process.stderr.write('[moblight] daemon crashed - restart with `pnpm mob:connect` before re-running\n')
+        const failureAfter = streamFailure(devices)
+        if (failureAfter) {
+          process.stderr.write(`${failureAfter}\n`)
           throw err
         }
         if (attempt >= opts.retries || !opts.shouldRetry(err)) throw err
         process.stderr.write(`[moblight] retry ${attempt + 1}/${opts.retries} - ${(err as Error).message}\n`)
         if (opts.reset) {
-          try { await opts.reset(resetArg) }
-          catch (e) { throw new Error(`reset() failed during retry ${attempt + 1}: ${(e as Error).message}`) }
+          try {
+            await opts.reset(resetArg)
+          } catch (e) {
+            throw new Error(`reset() failed during retry ${attempt + 1}: ${(e as Error).message}`)
+          }
         }
       }
     }
@@ -782,7 +836,7 @@ function withRetryProxy<T extends object>(
   helpers: Record<string, unknown>,
   retries: number,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  wrap: (fn: any) => any,
+  wrap: (fn: any) => any
 ): T {
   if (!retries) {
     return new Proxy(t, {
@@ -821,7 +875,7 @@ function withRetryProxy<T extends object>(
  *
  * @example
  * // my-flow.test.ts
- * import { test, expect } from '../packages/client/src.js'
+ * import { test, expect } from '@moblight/client/fixtures'
  *
  * test('login', async ({ device }) => {
  *   await device.getById('btn_login').tap()
@@ -848,7 +902,8 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
   const envScreenshots = process.env.MOBLIGHT_SCREENSHOTS as 'off' | 'on-failure' | 'on-action' | undefined
   const envTraceDir = process.env.MOBLIGHT_TRACE_DIR
   const envRetries = process.env.MOBLIGHT_RETRIES != null ? parseInt(process.env.MOBLIGHT_RETRIES, 10) : undefined
-  const envVerbose = process.env.MOBLIGHT_VERBOSE === 'true' ? true : process.env.MOBLIGHT_VERBOSE === 'false' ? false : undefined
+  const envVerbose =
+    process.env.MOBLIGHT_VERBOSE === 'true' ? true : process.env.MOBLIGHT_VERBOSE === 'false' ? false : undefined
 
   const merged = { ..._globalDefaults, ...options }
 
@@ -889,10 +944,7 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
     }
 
     fixtureSpec['_trace'] = [
-      async (
-        { _devicesMap, task }: { _devicesMap: Map<string, Device>; task: TaskInfo },
-        use: () => Promise<void>
-      ) =>
+      async ({ _devicesMap, task }: { _devicesMap: Map<string, Device>; task: TaskInfo }, use: () => Promise<void>) =>
         runTraceFixture({
           devicesByName: _devicesMap,
           task,
@@ -921,7 +973,22 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
 
     const multiHelpers = {
       makeTest: (overrides: MakeTestOptions = {}) =>
-        makeTest({ devices: merged.devices, serials: serialsOption, config, traceDir, traceMode, verbose, screenshots, listeners, reset, skipResetIf, stateCheck, retries, retryOn, ...overrides } as MultiDeviceMakeTestOptions<typeof deviceNames>),
+        makeTest({
+          devices: merged.devices,
+          serials: serialsOption,
+          config,
+          traceDir,
+          traceMode,
+          verbose,
+          screenshots,
+          listeners,
+          reset,
+          skipResetIf,
+          stateCheck,
+          retries,
+          retryOn,
+          ...overrides,
+        } as MultiDeviceMakeTestOptions<typeof deviceNames>),
       // Session scope isn't supported with multi-device; these are no-ops so
       // shared user code that calls them on a multi-device test object doesn't
       // crash, but they don't actually wire anything.
@@ -976,10 +1043,7 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
         // Session scope: pass session hooks so they fire once per worker (Vitest
         // calls teardown only after all files complete on `scope: 'worker'`).
         // Other scopes get no hooks → withSingleDevice skips them.
-        withSingleDevice(
-          { serial, config, listeners, ...(scope === 'session' && { sessionHooks }) },
-          use
-        ),
+        withSingleDevice({ serial, config, listeners, ...(scope === 'session' && { sessionHooks }) }, use),
       { scope: scope === 'session' ? 'worker' : scope },
     ],
 
@@ -1009,9 +1073,30 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
 
   const helpers = {
     makeTest: (overrides: MakeTestOptions = {}) =>
-      makeTest({ serial, scope, config, traceDir, traceMode, verbose, screenshots, listeners, reset, skipResetIf, stateCheck, retries, retryOn, beforeSession, afterSession, ...overrides }),
-    beforeSession: (fn: (ctx: { device: Device }) => Promise<void>) => { sessionHooks.before = fn },
-    afterSession: (fn: (ctx: { device: Device }) => Promise<void>) => { sessionHooks.after = fn },
+      makeTest({
+        serial,
+        scope,
+        config,
+        traceDir,
+        traceMode,
+        verbose,
+        screenshots,
+        listeners,
+        reset,
+        skipResetIf,
+        stateCheck,
+        retries,
+        retryOn,
+        beforeSession,
+        afterSession,
+        ...overrides,
+      }),
+    beforeSession: (fn: (ctx: { device: Device }) => Promise<void>) => {
+      sessionHooks.before = fn
+    },
+    afterSession: (fn: (ctx: { device: Device }) => Promise<void>) => {
+      sessionHooks.after = fn
+    },
     ...vitestHooks,
   } as const
 

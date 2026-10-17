@@ -1,20 +1,20 @@
 import { Command } from 'commander'
-import { execFile } from 'child_process'
-import { promisify } from 'util'
 import * as path from 'path'
 import * as grpc from '@grpc/grpc-js'
 import type { MoblightConfig } from '@moblight/client'
 import { loadConfig } from '../config'
-import { detectDevices } from '../adb'
+import { detectDevices, execAdb } from '../adb'
 import { connectDevice } from './connect'
-
-const execFileAsync = promisify(execFile)
 
 async function loadPool(): Promise<typeof import('@moblight/client/pool')> {
   return await import('@moblight/client/pool')
 }
 
 const SUPPORTED_VITEST = '^4 || ^5'
+
+// A running daemon accepts a connection within milliseconds; this only bounds
+// how long `run` takes to report one that isn't running.
+const DAEMON_PROBE_MS = 3_000
 async function loadVitestNode(): Promise<typeof import('vitest/node')> {
   try {
     return await import('vitest/node')
@@ -81,9 +81,9 @@ export const runCommand = new Command('run')
 
       if (!opts.skipCheck) {
         console.log('\nChecking daemons...')
-        const checkTimeout = Math.max(config.daemon?.timeout ?? 15_000, 1_000)
+        const startTimeout = Math.max(config.daemon?.timeout ?? 15_000, 1_000)
 
-        const results = await Promise.all(pool.map((d) => checkDaemon(d.serial, d.localPort, checkTimeout)))
+        const results = await Promise.all(pool.map((d) => checkDaemon(d.serial, d.localPort, DAEMON_PROBE_MS)))
         const failed = pool.filter((_, i) => !results[i])
 
         if (failed.length > 0) {
@@ -92,12 +92,13 @@ export const runCommand = new Command('run')
             for (const d of failed) {
               console.error(`  ${d.serial}  -  run: moblight connect -s ${d.serial}`)
             }
+            console.error('\nOr pass --auto-connect to start missing daemons automatically.')
             process.exit(1)
           }
 
           console.log('\nStarting daemons...')
           const connectResults = await Promise.allSettled(
-            failed.map((d) => connectDevice(d.serial, d.localPort, checkTimeout))
+            failed.map((d) => connectDevice(d.serial, d.localPort, startTimeout))
           )
           let anyFailed = false
           for (let i = 0; i < failed.length; i++) {
@@ -134,11 +135,15 @@ export const runCommand = new Command('run')
       process.env.MOBLIGHT_TRACE_DIR = config.trace?.outputDir ?? path.join(outDir, 'traces')
       if (config.trace?.verbose != null) process.env.MOBLIGHT_VERBOSE = String(config.trace.verbose)
       if (config.retries != null) process.env.MOBLIGHT_RETRIES = String(config.retries)
-      if (config.defaultTimeout?.actionTimeout != null) process.env.MOBLIGHT_ACTION_TIMEOUT = String(config.defaultTimeout.actionTimeout)
-      if (config.defaultTimeout?.expectTimeout != null) process.env.MOBLIGHT_EXPECT_TIMEOUT = String(config.defaultTimeout.expectTimeout)
-      if (config.defaultTimeout?.visualTimeout != null) process.env.MOBLIGHT_VISUAL_TIMEOUT = String(config.defaultTimeout.visualTimeout)
+      if (config.defaultTimeout?.actionTimeout != null)
+        process.env.MOBLIGHT_ACTION_TIMEOUT = String(config.defaultTimeout.actionTimeout)
+      if (config.defaultTimeout?.expectTimeout != null)
+        process.env.MOBLIGHT_EXPECT_TIMEOUT = String(config.defaultTimeout.expectTimeout)
+      if (config.defaultTimeout?.visualTimeout != null)
+        process.env.MOBLIGHT_VISUAL_TIMEOUT = String(config.defaultTimeout.visualTimeout)
       if (config.visualTesting?.snapshotDir) process.env.MOBLIGHT_SNAPSHOT_DIR = config.visualTesting.snapshotDir
-      if (config.visualTesting?.threshold != null) process.env.MOBLIGHT_VISUAL_THRESHOLD = String(config.visualTesting.threshold)
+      if (config.visualTesting?.threshold != null)
+        process.env.MOBLIGHT_VISUAL_THRESHOLD = String(config.visualTesting.threshold)
 
       const testPatterns = patterns.length > 0 ? patterns : (config.testMatch ?? [])
 
@@ -194,7 +199,7 @@ function buildOutputFile(config: MoblightConfig): Record<string, string> | undef
 async function checkDaemon(serial: string, localPort: number, timeoutMs: number): Promise<boolean> {
   try {
     const { DEVICE_BASE_PORT } = await loadPool()
-    await execFileAsync('adb', ['-s', serial, 'forward', `tcp:${localPort}`, `tcp:${DEVICE_BASE_PORT}`])
+    await execAdb(['-s', serial, 'forward', `tcp:${localPort}`, `tcp:${DEVICE_BASE_PORT}`])
     return await probeGrpc(`localhost:${localPort}`, timeoutMs)
   } catch {
     return false

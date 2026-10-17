@@ -331,9 +331,7 @@ function TreeNode({
           {hasChildren ? (isExpanded ? '▼' : '▶') : ''}
         </span>
         <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          <span style={{ fontSize: 12, color: active ? 'var(--color-accent)' : 'var(--color-text)' }}>
-            {typeLabel}
-          </span>
+          <span style={{ fontSize: 12, color: active ? 'var(--color-accent)' : 'var(--color-text)' }}>{typeLabel}</span>
           {shortId && (
             <span
               style={{
@@ -736,7 +734,7 @@ function Diff({ d }: { d: TraceDiff }) {
   // Verbose diffs carry the node; lightweight diffs carry flat text/visible.
   const isVerbose = d.node !== undefined
   const node = isVerbose ? d.node : null
-  const txt = node ? (node.text ?? node.content_desc ?? '') : (!isVerbose ? d.text : '')
+  const txt = node ? (node.text ?? node.content_desc ?? '') : !isVerbose ? d.text : ''
 
   return (
     <div style={{ display: 'flex', gap: 6, alignItems: 'center', padding: '1px 12px 1px 24px', overflowX: 'auto' }}>

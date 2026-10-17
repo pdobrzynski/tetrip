@@ -29,7 +29,10 @@ export const showTraceCommand = new Command('show-trace')
     const dist = findViewerDist()
 
     if (!dist) {
-      console.error('Viewer not built. Run:\n' + '  pnpm build:viewer')
+      console.error(
+        'Trace viewer assets are missing from the moblight package - reinstall it.\n' +
+          '(Working in the moblight repo? Build them with: pnpm build)'
+      )
       process.exit(1)
     }
 
@@ -209,10 +212,7 @@ function json(res: ServerResponse, data: unknown) {
 }
 
 function findViewerDist(): string | null {
-  const candidates = [
-    join(__dirname, '../../../viewer/dist'),
-    join(__dirname, '../../viewer-dist'),
-  ]
+  const candidates = [join(__dirname, '../../../viewer/dist'), join(__dirname, '../../viewer-dist')]
   return candidates.find((p) => existsSync(p) && existsSync(join(p, 'index.html'))) ?? null
 }
 

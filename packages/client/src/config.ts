@@ -1,7 +1,7 @@
 export type TraceMode = 'off' | 'on' | 'on-failure' | 'on-retry'
 
 export interface MoblightConfig {
-  /** Connected devices to target. If omitted, uses the first detected device. */
+  /** Devices to run on. If omitted, `moblight run` uses every device listed by `adb devices`, in parallel. */
   devices?: Array<{ serial: string; name?: string }>
 
   daemon?: {
@@ -110,7 +110,6 @@ type ReporterType = 'html' | 'json' | 'junit'
  *
  * export default defineConfig({
  *   devices: [{ serial: 'emulator-5554', name: 'Pixel 8 API 35' }],
- *   runner: 'vitest',
  *   reporter: ['html', 'json'],
  * })
  * ```

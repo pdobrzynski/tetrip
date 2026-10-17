@@ -8,6 +8,7 @@ import com.moblight.daemon.proto.NodeDiff
 import com.moblight.daemon.proto.UIEvent
 import java.io.Closeable
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -44,24 +45,38 @@ object AccessibilityStream {
         "AccessibilityStream already attached - only one streamEvents client is supported at a time"
     )
 
+    /** An attached stream. [close] detaches it. */
+    interface Handle : Closeable {
+        /**
+         * Diffs the live tree now and streams any change, in order with the
+         * event-driven and watchdog dispatches. Returns the stream version
+         * that reflects the UI at the time of the call.
+         */
+        fun flush(): Int
+    }
+
     /**
      * Registers an accessibility-event listener and starts coalescing events into
-     * UIEvent emissions. Returns a [Closeable] that cancels the coroutine scope
-     * and clears the listener - caller must invoke [Closeable.close] when the
-     * stream ends, otherwise orphaned scopes keep firing into closed flows.
+     * UIEvent emissions. Returns a [Handle] whose close() cancels the coroutine
+     * scope and clears the listener - caller must invoke it when the stream ends,
+     * otherwise orphaned scopes keep firing into closed flows.
      *
      * Throws [AlreadyAttachedException] if another caller is already attached.
      */
     fun attach(
         uiAuto: UiAutomation,
-        onInvalidate: () -> List<NodeDiff>,
-        onPoll: () -> List<NodeDiff>,
+        onInvalidate: () -> TreeDelta,
+        onPoll: () -> TreeDelta,
         emit: (UIEvent) -> Unit,
-    ): Closeable {
+    ): Handle {
         if (!attached.compareAndSet(false, true)) throw AlreadyAttachedException()
         val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+        // Diff and send under one lock so deltas reach the client in version order.
+        val dispatchLock = Any()
+        // debounceJob and knownWindowIds are only touched on the accessibility
+        // callback thread; lastEventTime is also read by the coroutines below.
         var debounceJob: Job? = null
-        var lastEventTime = 0L
+        val lastEventTime = AtomicLong(0L)
         var knownWindowIds = emptySet<Int>()
 
         uiAuto.setOnAccessibilityEventListener { event ->
@@ -79,7 +94,7 @@ object AccessibilityStream {
             // appearances - let them through. Everything else with no source is noise.
             if (event.source == null && !isWindowTransition) return@setOnAccessibilityEventListener
 
-            lastEventTime = System.currentTimeMillis()
+            lastEventTime.set(System.currentTimeMillis())
             debounceJob?.cancel()
 
             if (isWindowTransition) {
@@ -101,23 +116,25 @@ object AccessibilityStream {
 
                 // Screen transitions need immediate notification - don't wait for idle.
                 debounceJob = scope.launch {
-                    val diffs = onInvalidate()
-                    dispatchEvent(diffs, emit, pkg, isWindowTransition = true)
+                    synchronized(dispatchLock) {
+                        dispatchEvent(onInvalidate(), emit, pkg, isWindowTransition = true)
+                    }
                 }
             } else {
                 // All other events: coalesce until the UI goes quiet for IDLE_MS,
                 // or unconditionally after MAX_COALESCE_MS to bound animation storms.
-                val capturedLastEventTime = lastEventTime
+                val capturedLastEventTime = lastEventTime.get()
                 debounceJob = scope.launch {
                     val deadline = capturedLastEventTime + MAX_COALESCE_MS
                     while (true) {
                         delay(IDLE_MS)
-                        val idle = System.currentTimeMillis() - lastEventTime >= IDLE_MS
+                        val idle = System.currentTimeMillis() - lastEventTime.get() >= IDLE_MS
                         val overdue = System.currentTimeMillis() >= deadline
                         if (idle || overdue) break
                     }
-                    val diffs = onInvalidate()
-                    dispatchEvent(diffs, emit)
+                    synchronized(dispatchLock) {
+                        dispatchEvent(onInvalidate(), emit)
+                    }
                 }
             }
         }
@@ -129,32 +146,45 @@ object AccessibilityStream {
         scope.launch {
             while (true) {
                 delay(POLL_INTERVAL_MS)
-                if (System.currentTimeMillis() - lastEventTime < POLL_QUIESCE_MS) continue
-                val diffs = onPoll()
-                if (diffs.isNotEmpty()) dispatchEvent(diffs, emit)
+                if (System.currentTimeMillis() - lastEventTime.get() < POLL_QUIESCE_MS) continue
+                synchronized(dispatchLock) {
+                    val delta = onPoll()
+                    if (delta.diffs.isNotEmpty()) dispatchEvent(delta, emit)
+                }
             }
         }
 
-        return Closeable {
-            uiAuto.setOnAccessibilityEventListener(null)
-            scope.cancel()
-            attached.set(false)
+        return object : Handle {
+            override fun flush(): Int = synchronized(dispatchLock) {
+                val delta = onPoll()
+                if (delta.diffs.isNotEmpty()) dispatchEvent(delta, emit)
+                delta.treeVersion
+            }
+
+            override fun close() {
+                uiAuto.setOnAccessibilityEventListener(null)
+                scope.cancel()
+                attached.set(false)
+            }
         }
     }
 
     private fun dispatchEvent(
-        diffs: List<NodeDiff>,
+        delta: TreeDelta,
         emit: (UIEvent) -> Unit,
         eventPackage: String = "",
         isWindowTransition: Boolean = false,
     ) {
         try {
+            val diffs = delta.diffs
             val destination = if (isWindowTransition) extractDestination(diffs) else null
             val type = if (destination != null) UIEvent.Type.NAVIGATION else typeFromDiffs(diffs)
             val builder = UIEvent.newBuilder()
                 .setType(type)
                 .setTimestamp(System.currentTimeMillis())
                 .addAllDiffs(diffs)
+                .setBaseVersion(delta.baseVersion)
+                .setTreeVersion(delta.treeVersion)
             if (eventPackage.isNotEmpty()) builder.setEventPackage(eventPackage)
             if (destination != null) builder.setDestination(destination)
             emit(builder.build())

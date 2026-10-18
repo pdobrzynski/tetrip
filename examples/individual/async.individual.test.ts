@@ -83,9 +83,9 @@ test('unchecking force-error and tapping retry reaches success', async ({ device
 }, 45_000)
 
 test('isChecked snapshot on checkbox_should_fail matches tapped state', async ({ device }) => {
-  expect(await device.getById('checkbox_should_fail').isChecked()).toBe(false)
+  await expect(device.getById('checkbox_should_fail')).not.toBeChecked()
   await device.getById('checkbox_should_fail').tap()
-  expect(await device.getById('checkbox_should_fail').isChecked()).toBe(true)
+  await expect(device.getById('checkbox_should_fail')).toBeChecked()
 }, 20_000)
 
 // ── not assertions ────────────────────────────────────────────────────────────

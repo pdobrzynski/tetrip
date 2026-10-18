@@ -19,7 +19,9 @@ class GrpcServer(
         // Bind to loopback only - adb-forward already routes through the device's
         // localhost. Listening on 0.0.0.0 would expose the daemon to anything on
         // the same Wi-Fi. Other apps on the device share loopback, hence the token.
-        val bindAddress = InetSocketAddress(InetAddress.getLoopbackAddress(), port)
+        // IPv4 explicitly: getLoopbackAddress() is ::1 on Android, and older adbd
+        // (API 26-28) forwards only to 127.0.0.1.
+        val bindAddress = InetSocketAddress(InetAddress.getByName("127.0.0.1"), port)
         server = OkHttpServerBuilder
             .forPort(bindAddress, InsecureServerCredentials.create())
             .addService(ServerInterceptors.intercept(DeviceServiceImpl(uiAuto, daemonVersion), AuthInterceptor(token)))

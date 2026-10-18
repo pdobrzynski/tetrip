@@ -171,7 +171,7 @@ jobs:
 
             # Start daemon and forward tcp:7777 - exits once gRPC is ready.
             # On failure, dump whether the daemon process is alive and why it died, then fail.
-            pnpm mob:connect --timeout 30000 || { echo '--- daemon process ---'; adb shell ps -A | grep -i moblight; echo '--- logcat ---'; adb logcat -d -s moblight:V AndroidRuntime:V ActivityManager:V TestRunner:V System.err:V | tail -n 300; exit 1; }
+            pnpm mob:connect --timeout 30000 || { echo '--- daemon process ---'; adb shell ps -A | grep -i moblight; echo '--- listening on :7777 (0x1E61) ---'; adb shell cat /proc/net/tcp /proc/net/tcp6 | grep -i ':1E61'; echo '--- logcat ---'; adb logcat -d -s moblight:V AndroidRuntime:V ActivityManager:V TestRunner:V System.err:V | tail -n 300; exit 1; }
 
             # Examples verified stable on an emulator: individual actions + assertions,
             # read-after-action state, and daemon-resolved batches with a permission dialog.

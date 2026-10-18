@@ -4,6 +4,7 @@ import { readFileSync, readdirSync, existsSync, statSync } from 'fs'
 import { resolve, join, extname } from 'path'
 import { spawn } from 'child_process'
 import AdmZip from 'adm-zip'
+import { isLocalHost } from '../localGuard'
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -36,7 +37,13 @@ export const showTraceCommand = new Command('show-trace')
       process.exit(1)
     }
 
-    const server = createServer((req, res) => handleRequest(req, res, traceDir, dist))
+    const server = createServer((req, res) => {
+      if (!isLocalHost(req.headers.host, port)) {
+        res.writeHead(403).end()
+        return
+      }
+      handleRequest(req, res, traceDir, dist)
+    })
 
     server.listen(port, 'localhost', () => {
       const url = target ? `http://localhost:${port}/?trace=${encodeURIComponent(target)}` : `http://localhost:${port}/`
@@ -116,14 +123,43 @@ function serveTraceIndex(res: ServerResponse, traceDir: string) {
   json(res, entries)
 }
 
-function serveTrace(res: ServerResponse, traceDir: string, name: string) {
-  const safe = name
+function slug(s: string): string {
+  return s
     .replace(/[^a-z0-9]+/gi, '_')
     .replace(/^_|_$/g, '')
     .toLowerCase()
-  const zipPath = join(traceDir, `${safe}.zip`)
+}
 
-  if (!existsSync(zipPath)) {
+/**
+ * The zip for a trace id (what the viewer sends) or, for `show-trace <test name>`,
+ * the most recent trace of a test with that name.
+ */
+function findZip(traceDir: string, key: string): string | null {
+  const direct = join(traceDir, `${slug(key)}.zip`)
+  if (existsSync(direct)) return direct
+  const indexDir = join(traceDir, '.index')
+  if (!existsSync(indexDir)) return null
+  let best: { id: string; savedAt: number } | null = null
+  for (const f of readdirSync(indexDir)) {
+    if (!f.endsWith('.json')) continue
+    try {
+      const entry = JSON.parse(readFileSync(join(indexDir, f), 'utf-8')) as {
+        id?: string
+        name: string
+        savedAt: number
+      }
+      if (entry.id && entry.name === key && (!best || entry.savedAt > best.savedAt))
+        best = { id: entry.id, savedAt: entry.savedAt }
+    } catch {}
+  }
+  const zip = best && join(traceDir, `${best.id}.zip`)
+  return zip && existsSync(zip) ? zip : null
+}
+
+function serveTrace(res: ServerResponse, traceDir: string, name: string) {
+  const zipPath = findZip(traceDir, name)
+
+  if (!zipPath) {
     res.writeHead(404).end('Trace not found')
     return
   }
@@ -139,13 +175,9 @@ function serveTrace(res: ServerResponse, traceDir: string, name: string) {
 }
 
 function serveDiagnostics(res: ServerResponse, traceDir: string, name: string) {
-  const safe = name
-    .replace(/[^a-z0-9]+/gi, '_')
-    .replace(/^_|_$/g, '')
-    .toLowerCase()
-  const zipPath = join(traceDir, `${safe}.zip`)
+  const zipPath = findZip(traceDir, name)
 
-  if (!existsSync(zipPath)) {
+  if (!zipPath) {
     res.writeHead(404).end('Trace not found')
     return
   }
@@ -170,15 +202,10 @@ function serveScreenshot(res: ServerResponse, traceDir: string, rest: string) {
     return
   }
 
-  const safeName = rest
-    .slice(0, slash)
-    .replace(/[^a-z0-9]+/gi, '_')
-    .replace(/^_|_$/g, '')
-    .toLowerCase()
   const file = rest.slice(slash + 1)
-  const zipPath = join(traceDir, `${safeName}.zip`)
+  const zipPath = findZip(traceDir, rest.slice(0, slash))
 
-  if (!existsSync(zipPath)) {
+  if (!zipPath) {
     res.writeHead(404).end('Trace not found')
     return
   }

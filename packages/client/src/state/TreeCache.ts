@@ -2,7 +2,6 @@ import { GrpcClient } from '../transport/GrpcClient.js'
 import { AccessibilityNode, AccessibilityTree } from './StateDetector.js'
 import { LocatorQuery, BoundsQuery, normaliseBounds } from '../Locator.js'
 import { NodeDiff, UIEvent } from '../session/EventStream.js'
-import { matchRole } from './roleMatch.js'
 
 interface NodeIndex {
   byText: Map<string, AccessibilityNode[]>
@@ -219,10 +218,6 @@ export class TreeCache {
       }
       pool = intersect(pool, byId)
     }
-    if (q.name !== undefined && q.role === undefined) {
-      const byName = new Set([...(idx.byText.get(q.name) ?? []), ...(idx.byContentDesc.get(q.name) ?? [])])
-      pool = intersect(pool, Array.from(byName))
-    }
     if (q.className !== undefined) {
       const lc = q.className.toLowerCase()
       const byCn: AccessibilityNode[] = []
@@ -230,9 +225,6 @@ export class TreeCache {
         if (cn.includes(lc)) byCn.push(...nodes)
       }
       pool = intersect(pool, byCn)
-    }
-    if (q.role !== undefined) {
-      pool = matchRole(pool ?? this.snapshot.nodes, this.snapshot.nodes, q.role, q.name)
     }
 
     if (q.bounds !== undefined) {

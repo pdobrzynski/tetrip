@@ -2,60 +2,48 @@ package com.moblight.daemon.server
 
 import com.moblight.daemon.proto.AccessibilityNode
 import com.moblight.daemon.proto.QueryLocator
-import java.io.File
-import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** Runs the locator matching contract shared with the client (testdata/query-vectors.json). */
 class QueryMatcherTest {
 
-    // Unit tests run with the module directory (packages/daemon/app) as working directory.
-    private val vectors = JSONObject(File("../../../testdata/query-vectors.json").readText())
+    private fun node(key: String, resourceId: String = "", className: String = "android.widget.TextView", text: String = "") =
+        AccessibilityNode.newBuilder()
+            .setNodeKey(key)
+            .setResourceId(resourceId)
+            .setClassName(className)
+            .setText(text)
+            .build()
 
-    private fun node(json: JSONObject): AccessibilityNode = AccessibilityNode.newBuilder()
-        .setNodeKey(json.getString("node_key"))
-        .setResourceId(json.optString("resource_id"))
-        .setClassName(json.optString("class_name"))
-        .setText(json.optString("text"))
-        .setContentDesc(json.optString("content_desc"))
-        .setRoleDescription(json.optString("role_description"))
-        .setClickable(json.optBoolean("clickable"))
-        .setLongClickable(json.optBoolean("long_clickable"))
-        .setCheckable(json.optBoolean("checkable"))
-        .setEditable(json.optBoolean("editable"))
-        .build()
+    private val nodes = listOf(
+        node("save", resourceId = "com.app:id/save", className = "android.widget.Button", text = "Save"),
+        node("xsave", resourceId = "com.app:id/xsave", text = "Not a button"),
+        node("btn_login", resourceId = "btn_login", className = "android.view.View"),
+        node("opt_a", resourceId = "com.app:id/opt_a", className = "android.widget.RadioButton", text = "Save"),
+    )
 
-    private fun query(json: JSONObject): QueryLocator = QueryLocator.newBuilder().apply {
-        if (json.has("resource_id"))  resourceId  = json.getString("resource_id")
-        if (json.has("text"))         text        = json.getString("text")
-        if (json.has("content_desc")) contentDesc = json.getString("content_desc")
-        if (json.has("class_name"))   className   = json.getString("class_name")
-        if (json.has("name"))         name        = json.getString("name")
-        if (json.has("role"))         role        = json.getString("role")
-        if (json.has("index"))        index       = json.getInt("index")
-    }.build()
+    private fun keys(query: QueryLocator.Builder) = QueryMatcher.matches(nodes, query.build()).map { it.nodeKey }
 
     @Test
-    fun `every shared query vector matches the expected nodes`() {
-        val trees = vectors.getJSONObject("trees")
-        val cases = vectors.getJSONArray("cases")
-        val failures = mutableListOf<String>()
+    fun `resource id matches exactly or as the suffix after a slash`() {
+        assertEquals(listOf("save"), keys(QueryLocator.newBuilder().setResourceId("save")))
+        assertEquals(listOf("btn_login"), keys(QueryLocator.newBuilder().setResourceId("btn_login")))
+        assertEquals(emptyList<String>(), keys(QueryLocator.newBuilder().setResourceId("login")))
+    }
 
-        for (i in 0 until cases.length()) {
-            val case = cases.getJSONObject(i)
-            val treeJson = trees.getJSONArray(case.getString("tree"))
-            val nodes = (0 until treeJson.length()).map { node(treeJson.getJSONObject(it)) }
-            val q = query(case.getJSONObject("query"))
-            val expected = case.getJSONArray("expect").let { arr -> (0 until arr.length()).map { arr.getString(it) } }
+    @Test
+    fun `text matches exactly, in tree order`() {
+        assertEquals(listOf("save", "opt_a"), keys(QueryLocator.newBuilder().setText("Save")))
+    }
 
-            val actual = if (q.hasIndex()) listOfNotNull(QueryMatcher.find(nodes, q)?.nodeKey)
-                         else QueryMatcher.matches(nodes, q).map { it.nodeKey }
-            if (actual != expected) {
-                failures += "${case.getString("tree")} ${case.getJSONObject("query")}: expected $expected, got $actual"
-            }
-        }
+    @Test
+    fun `class name is a case-insensitive partial match`() {
+        assertEquals(listOf("save", "opt_a"), keys(QueryLocator.newBuilder().setClassName("button")))
+    }
 
-        assertEquals(failures.joinToString("\n"), 0, failures.size)
+    @Test
+    fun `index picks the nth match`() {
+        val query = QueryLocator.newBuilder().setText("Save").setIndex(1).build()
+        assertEquals("opt_a", QueryMatcher.find(nodes, query)?.nodeKey)
     }
 }

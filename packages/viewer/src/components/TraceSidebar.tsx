@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { IndexEntry } from '../types'
+import { traceKey, type IndexEntry } from '../types'
 
 type Props = {
   traces: IndexEntry[]
@@ -167,13 +167,23 @@ export default function TraceSidebar({ traces, selected, onSelect, error }: Prop
                   </button>
                   {!isCollapsed &&
                     items.map((t) => (
-                      <TraceItem key={t.name} entry={t} active={t.name === selected} onClick={() => onSelect(t.name)} />
+                      <TraceItem
+                        key={traceKey(t)}
+                        entry={t}
+                        active={traceKey(t) === selected}
+                        onClick={() => onSelect(traceKey(t))}
+                      />
                     ))}
                 </div>
               )
             })
           : visible.map((t) => (
-              <TraceItem key={t.name} entry={t} active={t.name === selected} onClick={() => onSelect(t.name)} />
+              <TraceItem
+                key={traceKey(t)}
+                entry={t}
+                active={traceKey(t) === selected}
+                onClick={() => onSelect(traceKey(t))}
+              />
             ))}
       </div>
     </aside>

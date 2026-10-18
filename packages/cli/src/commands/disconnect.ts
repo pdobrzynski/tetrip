@@ -32,7 +32,9 @@ export const disconnectCommand = new Command('disconnect')
   })
 
 async function disconnectOne(serial: string, localPort: number): Promise<void> {
+  const { removeToken } = await import('@moblight/client/internal')
   const serialArgs = ['-s', serial]
+  removeToken(serial)
   try {
     await execAdb([...serialArgs, 'shell', 'am', 'force-stop', 'com.moblight.daemon'])
     console.log(`  ${serial}  daemon stopped`)

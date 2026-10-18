@@ -184,8 +184,7 @@ message QueryLocator {
   optional string text         = 2;  // exact match
   optional string content_desc = 3;  // exact match
   optional string class_name   = 4;  // case-insensitive partial match
-  optional string name         = 5;  // OR match: node.text OR node.content_desc (used by getByRole)
-  optional string role         = 6;  // OR match: class_name contains OR role_description equals (case-insensitive)
+  reserved 5, 6;
   optional int32  index        = 7;  // nth match in tree order (0-based); first match when unset
 }
 
@@ -227,8 +226,9 @@ message InteractRequest {
     GestureAction swipe_finger   = 15;  // swipe in finger direction ('left' = finger moves left)
   }
 
-  // If true, scrolls the nearest scrollable container forward during resolution
-  // when the target node is in the tree but not yet visible. Off by default.
+  // If true, scrolls the target's scrollable container (or the largest one on
+  // screen when the target is not in the tree) during resolution until the
+  // target is visible: forward, then backward. Off by default.
   bool scroll_into_view = 21;
 
   InteractWaitOptions wait = 20;

@@ -377,6 +377,16 @@ describe('TreeCache.query()', () => {
     expect(cache.query({ resourceId: 'btn_other' })).toHaveLength(0)
   })
 
+  it('resourceId: suffix match only after a slash', async () => {
+    const a = node({ node_key: 'a', resource_id: 'com.app:id/save' })
+    const b = node({ node_key: 'b', resource_id: 'com.app:id/xsave' })
+    const c = node({ node_key: 'c', resource_id: 'btn_login' })
+    const cache = new TreeCache(stubGrpc(tree(a, b, c)))
+    await cache.get()
+    expect(cache.query({ resourceId: 'save' }).map((n) => n.node_key)).toEqual(['a'])
+    expect(cache.query({ resourceId: 'login' })).toHaveLength(0)
+  })
+
   it('className: case-insensitive partial match', async () => {
     const a = node({ node_key: 'a', class_name: 'android.widget.Button' })
     const cache = new TreeCache(stubGrpc(tree(a)))
@@ -385,19 +395,6 @@ describe('TreeCache.query()', () => {
     expect(cache.query({ className: 'button' })).toHaveLength(1)
     expect(cache.query({ className: 'BUTTON' })).toHaveLength(1)
     expect(cache.query({ className: 'TextView' })).toHaveLength(0)
-  })
-
-  it('name: matches text OR contentDesc', async () => {
-    const a = node({ node_key: 'a', text: 'Dashboard' })
-    const b = node({ node_key: 'b', content_desc: 'Dashboard' })
-    const c = node({ node_key: 'c', text: 'Other' })
-    const cache = new TreeCache(stubGrpc(tree(a, b, c)))
-    await cache.get()
-    const result = cache.query({ name: 'Dashboard' })
-    expect(result).toHaveLength(2)
-    const keys = result.map((n) => n.node_key)
-    expect(keys).toContain('a')
-    expect(keys).toContain('b')
   })
 
   it('multiple fields: intersection narrows the candidate set', async () => {

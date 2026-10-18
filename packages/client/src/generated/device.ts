@@ -382,14 +382,6 @@ export interface QueryLocator {
   class_name?:
     | string
     | undefined;
-  /** OR match: node.text OR node.content_desc (used by getByRole) */
-  name?:
-    | string
-    | undefined;
-  /** OR match: class_name contains OR role_description equals (case-insensitive) */
-  role?:
-    | string
-    | undefined;
   /** nth match in tree order (0-based); first match when unset */
   index?: number | undefined;
 }
@@ -3032,15 +3024,7 @@ export const NodeDiff = {
 };
 
 function createBaseQueryLocator(): QueryLocator {
-  return {
-    resource_id: undefined,
-    text: undefined,
-    content_desc: undefined,
-    class_name: undefined,
-    name: undefined,
-    role: undefined,
-    index: undefined,
-  };
+  return { resource_id: undefined, text: undefined, content_desc: undefined, class_name: undefined, index: undefined };
 }
 
 export const QueryLocator = {
@@ -3056,12 +3040,6 @@ export const QueryLocator = {
     }
     if (message.class_name !== undefined) {
       writer.uint32(34).string(message.class_name);
-    }
-    if (message.name !== undefined) {
-      writer.uint32(42).string(message.name);
-    }
-    if (message.role !== undefined) {
-      writer.uint32(50).string(message.role);
     }
     if (message.index !== undefined) {
       writer.uint32(56).int32(message.index);
@@ -3104,20 +3082,6 @@ export const QueryLocator = {
 
           message.class_name = reader.string();
           continue;
-        case 5:
-          if (tag !== 42) {
-            break;
-          }
-
-          message.name = reader.string();
-          continue;
-        case 6:
-          if (tag !== 50) {
-            break;
-          }
-
-          message.role = reader.string();
-          continue;
         case 7:
           if (tag !== 56) {
             break;
@@ -3140,8 +3104,6 @@ export const QueryLocator = {
       text: isSet(object.text) ? globalThis.String(object.text) : undefined,
       content_desc: isSet(object.content_desc) ? globalThis.String(object.content_desc) : undefined,
       class_name: isSet(object.class_name) ? globalThis.String(object.class_name) : undefined,
-      name: isSet(object.name) ? globalThis.String(object.name) : undefined,
-      role: isSet(object.role) ? globalThis.String(object.role) : undefined,
       index: isSet(object.index) ? globalThis.Number(object.index) : undefined,
     };
   },
@@ -3160,12 +3122,6 @@ export const QueryLocator = {
     if (message.class_name !== undefined) {
       obj.class_name = message.class_name;
     }
-    if (message.name !== undefined) {
-      obj.name = message.name;
-    }
-    if (message.role !== undefined) {
-      obj.role = message.role;
-    }
     if (message.index !== undefined) {
       obj.index = Math.round(message.index);
     }
@@ -3181,8 +3137,6 @@ export const QueryLocator = {
     message.text = object.text ?? undefined;
     message.content_desc = object.content_desc ?? undefined;
     message.class_name = object.class_name ?? undefined;
-    message.name = object.name ?? undefined;
-    message.role = object.role ?? undefined;
     message.index = object.index ?? undefined;
     return message;
   },

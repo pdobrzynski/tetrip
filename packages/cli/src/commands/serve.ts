@@ -5,6 +5,7 @@ import { join, extname } from 'path'
 import { spawn } from 'child_process'
 import { WebSocketServer, WebSocket } from 'ws'
 import type { LiveSession } from '@moblight/client/internal'
+import { generateViewerToken, isLocalHost, isTrustedUpgrade } from '../localGuard'
 
 async function loadInternal(): Promise<typeof import('@moblight/client/internal')> {
   return await import('@moblight/client/internal')
@@ -69,11 +70,20 @@ export const serveCommand = new Command('serve')
     let currentNodes: object[] = initNodes
     let currentScreenshot: string | null = initShot ? initShot.toString('base64') : null
 
+    const viewerToken = generateViewerToken()
+
     const httpServer = createServer((req: IncomingMessage, res: ServerResponse) => {
+      if (!isLocalHost(req.headers.host, httpPort)) {
+        res.writeHead(403).end()
+        return
+      }
       serveStatic(req, res, dist)
     })
 
-    const wss = new WebSocketServer({ server: httpServer })
+    const wss = new WebSocketServer({
+      server: httpServer,
+      verifyClient: ({ req }: { req: IncomingMessage }) => isTrustedUpgrade(req, httpPort, viewerToken),
+    })
     const clients = new Set<WebSocket>()
 
     function broadcast(msg: ServerMsg): void {
@@ -122,7 +132,7 @@ export const serveCommand = new Command('serve')
     )
 
     httpServer.listen(httpPort, 'localhost', () => {
-      const url = `http://localhost:${httpPort}/?mode=live`
+      const url = `http://localhost:${httpPort}/?mode=live&t=${viewerToken}`
       console.log(`\nMoblight live inspector  →  ${url}\n`)
       openInBrowser(url)
       console.log('Press Ctrl+C to stop.\n')

@@ -5,7 +5,7 @@ import type { BatchAction, InteractRequest } from './generated/device.js'
 import { WaitCondition_Kind } from './generated/device.js'
 import { TreeCache } from './state/TreeCache.js'
 import { Waiter } from './state/Waiter.js'
-import { Locator, ActionEvent, describeQuery, toQueryLocator } from './Locator.js'
+import { Locator, ActionEvent, MASKED_TEXT, describeQuery, toQueryLocator } from './Locator.js'
 import { callerStack, userError } from './utils/userError.js'
 import { Diagnostics } from './diag/Diagnostics.js'
 import { LOCATOR_NTH } from './internal.js'
@@ -17,8 +17,8 @@ type PendingAction =
   | { kind: 'tap_loc'; locator: Locator }
   | { kind: 'long_press'; x: number; y: number }
   | { kind: 'longpress_loc'; locator: Locator }
-  | { kind: 'type_text'; text: string }
-  | { kind: 'type_into'; locator: Locator; text: string }
+  | { kind: 'type_text'; text: string; secret: boolean }
+  | { kind: 'type_into'; locator: Locator; text: string; secret: boolean }
   | { kind: 'swipe'; x1: number; y1: number; x2: number; y2: number; ms: number }
   | { kind: 'go_back' }
   | { kind: 'hide_keyboard' }
@@ -87,15 +87,16 @@ export class BatchBuilder {
   /**
    * Type text into the currently focused element.
    * Use typeInto() when you need to target a specific field.
+   * `secret` keeps the text out of traces; text for password fields always is.
    */
-  typeText(text: string): this {
-    this.pending.push({ kind: 'type_text', text })
+  typeText(text: string, { secret = false }: { secret?: boolean } = {}): this {
+    this.pending.push({ kind: 'type_text', text, secret })
     return this
   }
 
-  /** Type text into the element matched by a locator. */
-  typeInto(locator: Locator, text: string): this {
-    this.pending.push({ kind: 'type_into', locator, text })
+  /** Type text into the element matched by a locator. Masking in traces works as for typeText(). */
+  typeInto(locator: Locator, text: string, { secret = false }: { secret?: boolean } = {}): this {
+    this.pending.push({ kind: 'type_into', locator, text, secret })
     return this
   }
 
@@ -142,7 +143,10 @@ export class BatchBuilder {
     const stack = callerStack()
     const startedAt = Date.now()
 
-    this.onAction?.({ action: 'batch', steps: this.pending.map(describePending) })
+    if (this.onAction) {
+      await this.treeCache.get()
+      this.onAction({ action: 'batch', steps: this.pending.map((p) => describePending(p, this.isSecret(p))) })
+    }
 
     // Mint a client-side batch_id so each BatchStep emission in this run is
     // grouped together in the viewer. Daemon-side BatchSteps will carry their
@@ -361,6 +365,13 @@ export class BatchBuilder {
     }
   }
 
+  /** True when a step's text must not appear in traces: marked secret, or aimed at a password field. */
+  private isSecret(p: PendingAction): boolean {
+    if (p.kind === 'type_into') return p.secret || this.match(p.locator)?.password === true
+    if (p.kind === 'type_text') return p.secret || this.treeCache.query({}).some((n) => n.focused && n.password)
+    return false
+  }
+
   /** The node `locator` targets in the current snapshot: its `.nth()` match, or the first match. */
   private match(locator: Locator): AccessibilityNode | undefined {
     const nodes = this.treeCache.query(locator.query)
@@ -373,7 +384,7 @@ function describeLocator(locator: Locator): string {
   return nth === undefined ? describeQuery(locator.query) : `${describeQuery(locator.query)}.nth(${nth})`
 }
 
-function describePending(p: PendingAction): string {
+function describePending(p: PendingAction, secret: boolean): string {
   switch (p.kind) {
     case 'tap':
       return `tap(${p.x}, ${p.y})`
@@ -384,9 +395,9 @@ function describePending(p: PendingAction): string {
     case 'longpress_loc':
       return `longPress(${describeLocator(p.locator)})`
     case 'type_text':
-      return `typeText("${p.text}")`
+      return `typeText("${secret ? MASKED_TEXT : p.text}")`
     case 'type_into':
-      return `typeInto(${describeLocator(p.locator)}, "${p.text}")`
+      return `typeInto(${describeLocator(p.locator)}, "${secret ? MASKED_TEXT : p.text}")`
     case 'swipe':
       return `swipe(${p.x1},${p.y1} → ${p.x2},${p.y2} ${p.ms}ms)`
     case 'go_back':

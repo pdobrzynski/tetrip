@@ -1,9 +1,10 @@
 import { createRequire } from 'module'
 import * as grpc from '@grpc/grpc-js'
 import { GrpcClient } from './GrpcClient.js'
+import { tokenFor } from './token.js'
 
 /** Protocol this client speaks. Bump together with the daemon's Protocol.VERSION. */
-export const PROTOCOL_VERSION = 2
+export const PROTOCOL_VERSION = 3
 
 const { version: CLIENT_VERSION } = createRequire(import.meta.url)('../../package.json') as { version: string }
 
@@ -26,6 +27,12 @@ export async function handshake(client: GrpcClient): Promise<DaemonInfo> {
   try {
     res = await client.hello({ protocol: PROTOCOL_VERSION, client_version: CLIENT_VERSION })
   } catch (err) {
+    if ((err as { code?: number }).code === grpc.status.UNAUTHENTICATED) {
+      throw new Error(
+        '[moblight] The daemon rejected this session: it was started by another `moblight connect`, or without one. ' +
+          'Run `npx moblight connect` again on this machine.'
+      )
+    }
     if ((err as { code?: number }).code === grpc.status.UNIMPLEMENTED) {
       throw new Error(
         `[moblight] The daemon on the device predates @moblight/client ${CLIENT_VERSION} (protocol ${PROTOCOL_VERSION}). ${REINSTALL}`
@@ -54,9 +61,9 @@ export async function handshake(client: GrpcClient): Promise<DaemonInfo> {
   return { protocol: res.protocol, version: res.version, sdkInt: res.sdk_int, capabilities: res.capabilities }
 }
 
-/** Connects to the daemon forwarded to `localhost:port` and runs the handshake. Used by `moblight run`. */
-export async function checkDaemonAt(port: number, timeoutMs: number): Promise<DaemonInfo> {
-  const client = new GrpcClient(`localhost:${port}`)
+/** Connects to the daemon on `serial`, forwarded to `localhost:port`, and runs the handshake. Used by `moblight run`. */
+export async function checkDaemonAt(port: number, timeoutMs: number, serial?: string): Promise<DaemonInfo> {
+  const client = new GrpcClient(`localhost:${port}`, await tokenFor(port, serial))
   try {
     await client.waitReady(timeoutMs)
     return await handshake(client)

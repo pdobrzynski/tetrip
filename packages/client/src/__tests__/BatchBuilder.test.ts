@@ -125,3 +125,47 @@ describe('BatchBuilder with bounds locators', () => {
     expect(sent).toHaveLength(0)
   })
 })
+
+// ── secrets: typed text kept out of the trace's step descriptions ─────────────
+
+describe('BatchBuilder step descriptions', () => {
+  function recordSteps(tree: AccessibilityTree) {
+    const { locator } = setup(tree)
+    const steps: string[] = []
+    const grpc = {
+      getTree: () => Promise.resolve(tree),
+      batchActions: () => Promise.resolve({ success: true, failed_at: -1, error: '', results: [] }),
+    } as unknown as GrpcClient
+    const cache = new TreeCache(grpc)
+    const waiter = { nextChange: () => new Promise<void>((r) => setTimeout(r, 5)) } as unknown as Waiter
+    const batch = new BatchBuilder(cache, waiter, grpc, (e) => {
+      if (e.action === 'batch') steps.push(...e.steps)
+    })
+    return { batch, locator, steps }
+  }
+
+  const fields = [
+    node({ node_key: 'email:0/0', resource_id: 'input_email', editable: true }),
+    node({ node_key: 'password:0/1', resource_id: 'input_password', editable: true, password: true, focused: true }),
+  ]
+
+  it('masks text typed into a password field', async () => {
+    const { batch, locator, steps } = recordSteps({ nodes: fields })
+    await batch
+      .typeInto(locator({ resourceId: 'input_email' }), 'user@example.com')
+      .typeInto(locator({ resourceId: 'input_password' }), 'hunter2')
+      .run()
+    expect(steps[0]).toContain('user@example.com')
+    expect(steps[1]).not.toContain('hunter2')
+    expect(steps[1]).toContain('••••••')
+  })
+
+  it('masks typeText() while a password field has focus, and text marked secret', async () => {
+    const { batch, locator, steps } = recordSteps({ nodes: fields })
+    await batch
+      .typeText('hunter2')
+      .typeInto(locator({ resourceId: 'input_email' }), 'api-key-123', { secret: true })
+      .run()
+    expect(steps.join('\n')).not.toMatch(/hunter2|api-key-123/)
+  })
+})

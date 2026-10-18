@@ -31,8 +31,6 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.0")
 
     testImplementation("junit:junit:4.13.2")
-    // Real org.json for unit tests - android.jar only ships stubs.
-    testImplementation("org.json:json:20240303")
 }
 
 protobuf {

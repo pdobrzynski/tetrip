@@ -1,10 +1,17 @@
 export type IndexEntry = {
+  /** Base name of the trace zip. Missing in traces saved before it existed, which used `name`. */
+  id?: string
   name: string
   status: string | undefined
   duration: number | undefined
   retries: number
   savedAt: number
   file?: string
+}
+
+/** What to ask the trace server for to load this entry. */
+export function traceKey(entry: IndexEntry): string {
+  return entry.id ?? entry.name
 }
 
 /** Subset of AccessibilityNode fields embedded in a verbose UI diff. */

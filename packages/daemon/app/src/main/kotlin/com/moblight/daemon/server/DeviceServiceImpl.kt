@@ -88,7 +88,9 @@ class DeviceServiceImpl(
     }
 
     override suspend fun scroll(request: ScrollRequest): ActionResult = timed("scroll", request.nodeKey) {
-        ActionResult.newBuilder().setSuccess(gestures.scroll(request.nodeKey, request.forward))
+        val tree = cache.get()
+        val container = ScrollTargets.containerFor(tree.nodesList, findNode(tree, request.nodeKey))
+        ActionResult.newBuilder().setSuccess(container != null && gestures.scroll(container, request.forward))
     }
 
     override suspend fun pressKey(request: PressKeyRequest): ActionResult = timed("press_key", request.key) {
@@ -452,6 +454,13 @@ class DeviceServiceImpl(
         deadline: Long,
     ): Pair<AccessibilityNode, AccessibilityTree>? {
         val startedAt = System.currentTimeMillis()
+        // scrollIntoView goes forward first, turns back at the end of the range,
+        // and stops once both ends were reached. A scroll animates, so the tree is
+        // re-read only once the UI settles, and the target is checked once more at
+        // an end before turning around.
+        var forward = true
+        var exhausted = false
+        var atEnd = false
 
         while (System.currentTimeMillis() < deadline) {
             cache.invalidate()
@@ -469,17 +478,24 @@ class DeviceServiceImpl(
                 (!needsEditable || node.editable)
             ) return node to tree
 
-            // Auto-scroll: if the node exists but isn't visible yet, scroll the nearest
-            // scrollable container forward. Grace period of 200ms avoids a premature scroll
-            // on elements that are mid-animation or just about to appear.
+            // Auto-scroll: if the node is missing or not visible yet, scroll its container
+            // (see ScrollTargets). Grace period of 200ms avoids a premature scroll on
+            // elements that are mid-animation or just about to appear.
             if (request.scrollIntoView &&
+                !exhausted &&
                 (node == null || !node.visible) &&
                 System.currentTimeMillis() - startedAt > 200
             ) {
-                val scrollable = tree.nodesList.find { it.scrollable }
-                if (scrollable != null) {
-                    gestures.scroll(scrollable.resourceId.ifEmpty { scrollable.nodeKey }, forward = true)
-                    withTimeoutOrNull(200L) { eventSignal.first() }
+                val container = ScrollTargets.containerFor(tree.nodesList, node)
+                if (container != null) {
+                    val moved = gestures.scroll(container, forward)
+                    if (!moved && atEnd) {
+                        atEnd = false
+                        if (forward) forward = false else exhausted = true
+                        continue
+                    }
+                    atEnd = !moved
+                    settle(deadline)
                     continue  // cache.invalidate() at top of loop handles the fresh fetch
                 }
             }
@@ -489,6 +505,16 @@ class DeviceServiceImpl(
             withTimeoutOrNull(minOf(remaining, 50L)) { eventSignal.first() }
         }
         return null
+    }
+
+    /** Waits until no UI event arrived for 150ms (at most 1s, and not past [deadline]), e.g. after a scroll. */
+    private suspend fun settle(deadline: Long) {
+        val until = minOf(deadline, System.currentTimeMillis() + 1_000L)
+        while (System.currentTimeMillis() < until) {
+            withTimeoutOrNull(minOf(150L, until - System.currentTimeMillis()).coerceAtLeast(1L)) {
+                eventSignal.first()
+            } ?: return
+        }
     }
 
     /**
@@ -583,8 +609,6 @@ class DeviceServiceImpl(
         if (q.hasText())        add("text='${q.text}'")
         if (q.hasContentDesc()) add("contentDesc='${q.contentDesc}'")
         if (q.hasClassName())   add("className='${q.className}'")
-        if (q.hasName())        add("name='${q.name}'")
-        if (q.hasRole())        add("role='${q.role}'")
         if (q.hasIndex())       add("index=${q.index}")
     }.joinToString(", ")
 

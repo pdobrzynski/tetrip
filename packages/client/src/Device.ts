@@ -4,6 +4,7 @@ import { EventEmitter } from 'events'
 import { AdbTunnel } from './transport/AdbTunnel.js'
 import { GrpcClient } from './transport/GrpcClient.js'
 import { handshake } from './transport/handshake.js'
+import { tokenFor } from './transport/token.js'
 import { EventStream, UIEvent, describeStreamFailure, eventTypes } from './session/EventStream.js'
 import {
   PermissionDialog,
@@ -57,20 +58,6 @@ export type KeyCode =
   | 'dpad_left'
   | 'dpad_right'
   | 'dpad_center'
-
-/**
- * Logical role identifiers, matched against the widget class or roleDescription
- * (see state/roleMatch.ts for the exact rules).
- */
-export type Role =
-  | 'button' // *Button (not RadioButton / ToggleButton) / Compose Button
-  | 'textbox' // *EditText, *AutoCompleteTextView / Compose TextField
-  | 'checkbox' // *CheckBox / Compose Checkbox
-  | 'radio' // *RadioButton / Compose RadioButton
-  | 'switch' // *Switch, *SwitchCompat, *SwitchMaterial / Compose Switch
-  | 'slider' // *SeekBar, *Slider / Compose Slider
-  | 'img' // *ImageView / Compose Image
-  | 'tab' // *TabView / Compose Tab
 
 /** How often waitForKeyboard() re-checks when no UI event arrives. */
 const KEYBOARD_POLL_MS = 100
@@ -188,7 +175,7 @@ export class Device {
     { timeout = 15_000, port = 7777 }: { timeout?: number; port?: number } = {}
   ): Promise<Device> {
     const tunnel = await AdbTunnel.open(serial, port)
-    const grpc = new GrpcClient(`localhost:${port}`)
+    const grpc = new GrpcClient(`localhost:${port}`, await tokenFor(port, serial))
     try {
       await grpc.waitReady(timeout)
     } catch {
@@ -265,24 +252,6 @@ export class Device {
    */
   getByBounds(bounds: BoundsQuery): Locator {
     return new Locator({ bounds }, this.waiter, this.treeCache, this.grpc, undefined, this.emitAction)
-  }
-
-  /**
-   * Find by widget role. Pass `{ name }` to narrow by accessible name.
-   *
-   * @example
-   * device.getByRole('button', { name: 'Log in' })
-   * device.getByRole('textbox')
-   */
-  getByRole(role: Role, options?: { name?: string }): Locator {
-    return new Locator(
-      { role, name: options?.name },
-      this.waiter,
-      this.treeCache,
-      this.grpc,
-      undefined,
-      this.emitAction
-    )
   }
 
   /**

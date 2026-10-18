@@ -10,6 +10,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
+import com.moblight.daemon.proto.AccessibilityNode
 import kotlin.math.max
 import kotlinx.coroutines.delay
 
@@ -119,45 +120,37 @@ class GestureExecutor(private val uiAuto: UiAutomation, private val bridge: UiAu
      * node_key supports exact resource_id match and suffix match (e.g. "list_items"
      * matches "com.example:id/list_items").
      */
-    fun scroll(nodeKey: String, forward: Boolean): Boolean {
-        val roots = bridge.windowRoots().map { it.root }
-        // Key lookup first; fall back to the first scrollable node in the tree so that
-        // class-path keys (no viewIdResourceName) don't silently return false.
-        val node = roots.firstNotNullOfOrNull { findScrollableByKey(it, nodeKey) }
-            ?: roots.firstNotNullOfOrNull { findFirstScrollable(it) }
-            ?: return false
+    /**
+     * Scrolls [container] (a node of the flattened tree) one page with
+     * ACTION_SCROLL_FORWARD/BACKWARD. Returns false when it is already at
+     * that end of its range, or no longer on screen.
+     */
+    fun scroll(container: AccessibilityNode, forward: Boolean): Boolean {
+        val b = container.bounds
+        val target = Rect(b.left, b.top, b.right, b.bottom)
+        val node = bridge.windowRoots().firstNotNullOfOrNull { findScrollableAt(it.root, target) } ?: return false
         val action = if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
                      else        AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
         return node.performAction(action)
     }
 
-    private fun findScrollableByKey(root: AccessibilityNodeInfo, key: String): AccessibilityNodeInfo? {
-        // Fast path: resource ID lookup (handles fully qualified IDs).
-        root.findAccessibilityNodeInfosByViewId(key)
-            .firstOrNull { it.isScrollable }
-            ?.let { return it }
-
-        // Suffix walk: matches short keys like "list_items" → "com.example:id/list_items".
-        return walkForScrollable(root, key)
-    }
-
-    private fun walkForScrollable(node: AccessibilityNodeInfo, key: String): AccessibilityNodeInfo? {
-        val id = node.viewIdResourceName
-        if (node.isScrollable && id != null && (id == key || id.endsWith("/$key"))) return node
-        for (i in 0 until node.childCount) {
-            val found = walkForScrollable(node.getChild(i) ?: continue, key)
-            if (found != null) return found
+    /** The scrollable whose bounds are exactly [target], else the deepest scrollable containing its center. */
+    private fun findScrollableAt(root: AccessibilityNodeInfo, target: Rect): AccessibilityNodeInfo? {
+        var deepest: AccessibilityNodeInfo? = null
+        fun visit(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+            val bounds = Rect()
+            node.getBoundsInScreen(bounds)
+            if (!bounds.contains(target.centerX(), target.centerY())) return null
+            if (node.isScrollable) {
+                if (bounds == target) return node
+                deepest = node
+            }
+            for (i in 0 until node.childCount) {
+                visit(node.getChild(i) ?: continue)?.let { return it }
+            }
+            return null
         }
-        return null
-    }
-
-    private fun findFirstScrollable(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
-        if (node.isScrollable) return node
-        for (i in 0 until node.childCount) {
-            val found = findFirstScrollable(node.getChild(i) ?: continue)
-            if (found != null) return found
-        }
-        return null
+        return visit(root) ?: deepest
     }
 
     fun type(text: String): Boolean {

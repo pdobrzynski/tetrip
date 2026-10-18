@@ -46,6 +46,7 @@
   "scripts": {
     "build": "tsc && node scripts/copy-viewer.mjs",
     "dev": "ts-node src/index.ts",
+    "test": "vitest run",
     "prepublishOnly": "pnpm -w build"
   },
   "dependencies": {

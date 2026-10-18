@@ -61,7 +61,7 @@ export interface MoblightConfig {
      * - `'on-failure'` - save only failing tests' traces
      * - `'on-retry'`   - save the trace of each retry attempt
      *
-     * @default 'on'
+     * @default 'on-failure'
      */
     mode?: TraceMode
     /**

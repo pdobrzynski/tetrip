@@ -44,6 +44,8 @@ function detachListeners(device: Device, listeners: DeviceListeners): void {
 }
 
 type IndexEntry = {
+  /** Base name of the trace zip: unique per file, describe chain, test and retry attempt. */
+  id: string
   name: string
   status: string | undefined
   duration: number | undefined
@@ -150,15 +152,28 @@ type TraceEntry =
   | NavigationTraceEntry
   | ScreenshotTraceEntry
 
+function slug(s: string): string {
+  return s
+    .replace(/[^a-z0-9]+/gi, '_')
+    .replace(/^_|_$/g, '')
+    .toLowerCase()
+}
+
+/**
+ * The trace's file name. Built from Vitest's full name (file path, describe
+ * chain, test name), so same-named tests in different files or describe blocks
+ * do not overwrite each other; each retry attempt gets its own.
+ */
+function traceId(task: TaskInfo, retryCount: number): string {
+  const base = slug(task.fullName ?? task.name)
+  return retryCount > 0 ? `${base}_retry${retryCount}` : base
+}
+
 function updateTraceIndex(traceDir: string, entry: IndexEntry): void {
   try {
     const indexDir = join(traceDir, '.index')
     mkdirSync(indexDir, { recursive: true })
-    const safeName = entry.name
-      .replace(/[^a-z0-9]+/gi, '_')
-      .replace(/^_|_$/g, '')
-      .toLowerCase()
-    writeFileSync(join(indexDir, `${safeName}.json`), JSON.stringify(entry))
+    writeFileSync(join(indexDir, `${entry.id}.json`), JSON.stringify(entry))
   } catch {}
 }
 
@@ -222,7 +237,7 @@ export type MakeTestOptions = {
    * - `'on-failure'` - save only failing tests' traces
    * - `'on-retry'`   - save the trace of each retry attempt
    *
-   * @default 'on'
+   * @default 'on-failure'
    */
   traceMode?: TraceMode
   /**
@@ -671,6 +686,8 @@ const vitestHooks = { beforeAll, beforeEach, afterAll, afterEach, describe } as 
 
 type TaskInfo = {
   name: string
+  /** Vitest's `file > describe > test` name. */
+  fullName?: string
   file?: { filepath?: string }
   result?: { state?: string; duration?: number }
 }
@@ -708,15 +725,12 @@ async function runTraceFixture(opts: {
   const testState = opts.task.result?.state
   if (!shouldSaveTrace(opts.traceMode, testState, opts.retryState.count)) return
 
-  const safeName = opts.task.name
-    .replace(/[^a-z0-9]+/gi, '_')
-    .replace(/^_|_$/g, '')
-    .toLowerCase()
+  const id = traceId(opts.task, opts.retryState.count)
   mkdirSync(opts.traceDir, { recursive: true })
 
   for (const [key, { state }] of installations) {
     const device = opts.devicesByName.get(key)!
-    const zipName = key ? `${safeName}_${key}` : safeName
+    const zipName = key ? `${id}_${key}` : id
     await finalizeDeviceTrace(device, state, {
       testName: opts.task.name,
       testState,
@@ -729,6 +743,7 @@ async function runTraceFixture(opts: {
   }
 
   updateTraceIndex(opts.traceDir, {
+    id,
     name: opts.task.name,
     file: opts.task.file?.filepath,
     status: testState,
@@ -913,7 +928,7 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
       serials: serialsOption = {} as Record<string, string>,
       config = {},
       traceDir = envTraceDir ?? 'results/traces',
-      traceMode = envTraceMode ?? 'on',
+      traceMode = envTraceMode ?? 'on-failure',
       verbose = envVerbose ?? false,
       screenshots = envScreenshots ?? 'on-failure',
       listeners,
@@ -1021,7 +1036,7 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
     scope = 'test',
     config = {},
     traceDir = envTraceDir ?? 'results/traces',
-    traceMode = envTraceMode ?? 'on',
+    traceMode = envTraceMode ?? 'on-failure',
     verbose = envVerbose ?? false,
     screenshots = envScreenshots ?? 'on-failure',
     listeners,

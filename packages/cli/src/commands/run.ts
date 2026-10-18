@@ -116,7 +116,9 @@ export const runCommand = new Command('run')
         }
 
         const { checkDaemonAt } = await import('@moblight/client/internal')
-        const versions = await Promise.allSettled(pool.map((d) => checkDaemonAt(d.localPort, DAEMON_PROBE_MS)))
+        const versions = await Promise.allSettled(
+          pool.map((d) => checkDaemonAt(d.localPort, DAEMON_PROBE_MS, d.serial))
+        )
         const incompatible = versions.flatMap((r, i) =>
           r.status === 'rejected' ? [[pool[i]!, r.reason] as const] : []
         )

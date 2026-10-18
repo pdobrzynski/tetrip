@@ -47,6 +47,13 @@ describe('handshake()', () => {
     await expect(handshake(daemon(unimplemented))).rejects.toThrow(/predates.*moblight install/s)
   })
 
+  it('tells the user to reconnect when the daemon rejects the session token', async () => {
+    const unauthenticated = Object.assign(new Error('16 UNAUTHENTICATED: missing or wrong session token'), {
+      code: grpc.status.UNAUTHENTICATED,
+    })
+    await expect(handshake(daemon(unauthenticated))).rejects.toThrow(/rejected this session.*moblight connect/s)
+  })
+
   it('passes other transport errors through unchanged', async () => {
     const unavailable = Object.assign(new Error('14 UNAVAILABLE: Connection refused'), {
       code: grpc.status.UNAVAILABLE,

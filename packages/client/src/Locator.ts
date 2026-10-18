@@ -54,12 +54,8 @@ export interface LocatorQuery {
   resourceId?: string
   /** Partial case-insensitive match on node.class_name */
   className?: string
-  /** Matches node.text OR node.content_desc */
-  name?: string
   /** Match by screen bounds. Supports optional tolerance in pixels. */
   bounds?: BoundsQuery
-  /** OR match: class_name contains role OR role_description equals role (case-insensitive). Used by getByRole. */
-  role?: string
 }
 
 /** Stable, user-facing attribute names readable via {@link Locator.getAttribute}. */
@@ -161,9 +157,21 @@ const CHECK_FN: Record<ActionCheck, (node: AccessibilityNode | undefined) => boo
 export interface ActionOptions {
   /** Timeout in ms. Default: 5000. */
   timeout?: number
-  /** Scroll the nearest scrollable container while waiting for visibility. Default: false. */
+  /**
+   * Scroll the target's container (or, if the target is not in the tree yet, the
+   * largest list on screen) until the target is visible - forward first, then back.
+   * Has no effect on bounds locators. Default: false.
+   */
   scrollIntoView?: boolean
 }
+
+export interface TypeOptions extends ActionOptions {
+  /** Keep the text out of traces. Text typed into password fields is always kept out. */
+  secret?: boolean
+}
+
+/** Shown in traces in place of text typed into password fields or with `secret: true`. */
+export const MASKED_TEXT = '••••••'
 
 export class Locator {
   constructor(
@@ -190,6 +198,11 @@ export class Locator {
     return this.nthIndex === undefined ? all[0] : all[this.nthIndex]
   }
 
+  /** `text` as it may appear in a trace. */
+  private traceText(text: string, secret?: boolean): string {
+    return secret || this.resolveNode()?.password ? MASKED_TEXT : text
+  }
+
   private emitResolved(matched: boolean, startedAtNs: number): void {
     if (!Diagnostics.enabled) return
     Diagnostics.emitLocatorResolved({
@@ -204,7 +217,7 @@ export class Locator {
    * Returns a new Locator with additional query constraints (AND semantics).
    *
    * @example
-   * device.getByRole('button').filter({ text: 'Submit' })
+   * device.locator({ className: 'Button' }).filter({ text: 'Submit' })
    */
   filter(criteria: LocatorQuery): Locator {
     return new Locator(
@@ -221,7 +234,7 @@ export class Locator {
    * Returns a new Locator targeting only the nth match (0-indexed).
    *
    * @example
-   * await device.getByRole('checkbox').nth(1).tap()
+   * await device.locator({ className: 'CheckBox' }).nth(1).tap()
    */
   nth(n: number): Locator {
     return new Locator(this.query, this.waiter, this.treeCache, this.grpc, n, this.onAction)
@@ -250,7 +263,7 @@ export class Locator {
    * Snapshot: all matching nodes as individual Locators.
    *
    * @example
-   * const checkboxes = await device.getByRole('checkbox').all()
+   * const checkboxes = await device.locator({ className: 'CheckBox' }).all()
    * for (const cb of checkboxes) await cb.tap()
    */
   async all(): Promise<Locator[]> {
@@ -309,11 +322,7 @@ export class Locator {
       })
       return
     }
-    const node = await this.waitForActionable(
-      ['attached', 'visible', 'enabled'],
-      timeout,
-      options.scrollIntoView ?? false
-    )
+    const node = await this.waitForActionable(['attached', 'visible', 'enabled'], timeout)
     const res = await this.grpc.tap({
       x: (node.bounds.left + node.bounds.right) / 2,
       y: (node.bounds.top + node.bounds.bottom) / 2,
@@ -334,7 +343,7 @@ export class Locator {
   /**
    * Types text into editable element.
    */
-  async type(text: string, options: ActionOptions = {}): Promise<void> {
+  async type(text: string, options: TypeOptions = {}): Promise<void> {
     const stack = callerStack()
     const startedAt = Date.now()
     const timeout = options.timeout ?? DEFAULT_TIMEOUT
@@ -355,17 +364,13 @@ export class Locator {
       this.onAction?.({
         action: 'type',
         target: describeQuery(this.query),
-        text,
+        text: this.traceText(text, options.secret),
         ...(options.scrollIntoView && { scrollIntoView: true }),
         durationMs: deviceDuration(res),
       })
       return
     }
-    await this.waitForActionable(
-      ['attached', 'visible', 'enabled', 'editable'],
-      timeout,
-      options.scrollIntoView ?? false
-    )
+    await this.waitForActionable(['attached', 'visible', 'enabled', 'editable'], timeout)
     const target = this.resolveNode()
     if (!target)
       throw (
@@ -390,7 +395,7 @@ export class Locator {
     this.onAction?.({
       action: 'type',
       target: describeQuery(this.query),
-      text,
+      text: this.traceText(text, options.secret),
       ...(options.scrollIntoView && { scrollIntoView: true }),
       durationMs: deviceDuration(res),
     })
@@ -422,11 +427,7 @@ export class Locator {
       })
       return
     }
-    const node = await this.waitForActionable(
-      ['attached', 'visible', 'enabled'],
-      timeout,
-      options.scrollIntoView ?? false
-    )
+    const node = await this.waitForActionable(['attached', 'visible', 'enabled'], timeout)
     const res = await this.grpc.longPress({
       x: (node.bounds.left + node.bounds.right) / 2,
       y: (node.bounds.top + node.bounds.bottom) / 2,
@@ -684,11 +685,7 @@ export class Locator {
       })
       return
     }
-    await this.waitForActionable(
-      ['attached', 'visible', 'enabled', 'editable'],
-      timeout,
-      options.scrollIntoView ?? false
-    )
+    await this.waitForActionable(['attached', 'visible', 'enabled', 'editable'], timeout)
     const target = this.resolveNode()
     if (!target)
       throw (
@@ -746,13 +743,8 @@ ${stack}`
     return this.waiter.waitUntil((_tree) => predicate(this.resolveNode()), timeout, label, stack)
   }
 
-  private async waitForActionable(
-    checks: ActionCheck[],
-    timeout: number,
-    scrollIntoView = false
-  ): Promise<AccessibilityNode> {
+  private async waitForActionable(checks: ActionCheck[], timeout: number): Promise<AccessibilityNode> {
     const deadline = Date.now() + timeout
-    const startTime = Date.now()
 
     const waitId = Diagnostics.enabled ? Diagnostics.nextWaitId() : ''
     const waitT0 = Diagnostics.enabled ? Diagnostics.monoNs() : 0
@@ -802,20 +794,6 @@ ${stack}`
         const err = new Error(`${describeQuery(this.query)} not actionable after ${timeout}ms\n${lines}`)
         Error.captureStackTrace(err, this.waitForActionable)
         throw err
-      }
-
-      if (scrollIntoView && checks.includes('visible') && !CHECK_FN.visible(node) && Date.now() - startTime > 200) {
-        const tree = await this.treeCache.get()
-        const scrollable = tree.nodes.find((n) => n.scrollable)
-        if (scrollable) {
-          await this.grpc.scroll({
-            node_key: scrollable.resource_id || scrollable.node_key,
-            forward: true,
-          })
-          await this.waiter.nextChange(200)
-          this.treeCache.invalidate()
-          continue
-        }
       }
 
       await this.waiter.nextChange(100)
@@ -873,8 +851,6 @@ export function toQueryLocator(q: LocatorQuery, nthIndex?: number): QueryLocator
     ...(q.text !== undefined && { text: q.text }),
     ...(q.contentDesc !== undefined && { content_desc: q.contentDesc }),
     ...(q.className !== undefined && { class_name: q.className }),
-    ...(q.name !== undefined && { name: q.name }),
-    ...(q.role !== undefined && { role: q.role }),
   }
 }
 
@@ -884,8 +860,6 @@ export function describeQuery(query: LocatorQuery): string {
   if (query.contentDesc !== undefined) parts.push(`contentDesc: '${query.contentDesc}'`)
   if (query.resourceId !== undefined) parts.push(`resourceId: '${query.resourceId}'`)
   if (query.className !== undefined) parts.push(`className: '${query.className}'`)
-  if (query.name !== undefined) parts.push(`name: '${query.name}'`)
-  if (query.role !== undefined) parts.push(`role: '${query.role}'`)
   if (query.bounds !== undefined) {
     const { left, top, right, bottom, tolerance } = normaliseBounds(query.bounds)
     const t = tolerance > 0 ? ` ±${tolerance}px` : ''

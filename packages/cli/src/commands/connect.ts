@@ -70,10 +70,14 @@ const READY_POLL_MS = 250
  * connection lives in that `am instrument` process.
  *
  * The port forward is left in place after the call - `moblight run` reuses it.
+ * Each start gets a fresh session token, stored for the clients on this
+ * machine; the daemon rejects RPCs without it.
  */
 export async function connectDevice(serial: string, localPort: number, timeoutMs: number): Promise<void> {
   const { DEVICE_BASE_PORT } = await loadPool()
+  const { generateToken, writeToken } = await import('@moblight/client/internal')
   const serialArgs = ['-s', serial]
+  const token = generateToken()
 
   await execAdb([...serialArgs, 'forward', `tcp:${localPort}`, `tcp:${DEVICE_BASE_PORT}`])
   // Stop a previous instance, so the readiness check below cannot reach the old one.
@@ -81,22 +85,23 @@ export async function connectDevice(serial: string, localPort: number, timeoutMs
   await execAdb([
     ...serialArgs,
     'shell',
-    `nohup am instrument -w ${DAEMON_INSTRUMENTATION} </dev/null >/dev/null 2>&1 &`,
+    `nohup am instrument -w -e moblightToken ${token} ${DAEMON_INSTRUMENTATION} </dev/null >/dev/null 2>&1 &`,
   ])
+  writeToken(serial, token)
 
-  await waitForDaemon(localPort, timeoutMs)
+  await waitForDaemon(serial, localPort, timeoutMs)
 }
 
 /**
  * Retries the handshake until the daemon answers. A handshake that reaches the
  * daemon but rejects it (outdated APK, lost UiAutomation) fails immediately.
  */
-async function waitForDaemon(localPort: number, timeoutMs: number): Promise<void> {
+async function waitForDaemon(serial: string, localPort: number, timeoutMs: number): Promise<void> {
   const { checkDaemonAt } = await import('@moblight/client/internal')
   const deadline = Date.now() + timeoutMs
   for (;;) {
     try {
-      await checkDaemonAt(localPort, Math.max(1, Math.min(2_000, deadline - Date.now())))
+      await checkDaemonAt(localPort, Math.max(1, Math.min(2_000, deadline - Date.now())), serial)
       return
     } catch (err) {
       if ((err as Error).message.startsWith('[moblight]')) throw err

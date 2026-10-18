@@ -222,8 +222,62 @@ function describePatterns(patterns: Array<string | RegExp>): string {
 }
 
 export interface VisualMatchOptions {
+  /** Per-pixel colour tolerance (0-1) passed to pixelmatch. Default 0.1, or MOBLIGHT_VISUAL_THRESHOLD. */
   threshold?: number
+  /** Number of differing pixels allowed before the assertion fails. Default 0. */
+  maxDiffPixels?: number
+  /** Share of differing pixels (0-1) allowed before the assertion fails. Default 0. */
+  maxDiffPixelRatio?: number
+  /** Elements to leave out of the comparison (clocks, avatars, ads); every match is painted over. */
+  mask?: Locator[]
   snapshotDir?: string
+}
+
+type Rect = { left: number; top: number; right: number; bottom: number }
+
+/** Colour masked regions are painted with, in the baseline and the screenshot alike. */
+const MASK_RGBA = [255, 0, 255, 255] as const
+
+/** Paints `rects` over an RGBA image in place, clipped to the image. */
+export function paintMasks(rgba: Uint8Array, width: number, height: number, rects: Rect[]): void {
+  for (const r of rects) {
+    const x0 = Math.max(0, Math.floor(r.left))
+    const x1 = Math.min(width, Math.ceil(r.right))
+    const y0 = Math.max(0, Math.floor(r.top))
+    const y1 = Math.min(height, Math.ceil(r.bottom))
+    for (let y = y0; y < y1; y++) {
+      for (let x = x0; x < x1; x++) rgba.set(MASK_RGBA, (y * width + x) * 4)
+    }
+  }
+}
+
+/** True when `numDiff` of `total` pixels is within the allowed difference. */
+export function withinTolerance(
+  numDiff: number,
+  total: number,
+  opts: Pick<VisualMatchOptions, 'maxDiffPixels' | 'maxDiffPixelRatio'>
+): boolean {
+  return numDiff <= (opts.maxDiffPixels ?? 0) || numDiff / total <= (opts.maxDiffPixelRatio ?? 0)
+}
+
+/**
+ * A missing baseline is written and passes locally, so the first run records
+ * it. On CI it fails: a baseline nobody reviewed would make the check pass
+ * forever. MOBLIGHT_UPDATE_SNAPSHOTS writes it anywhere.
+ */
+function mayWriteMissingBaseline(): boolean {
+  return Boolean(process.env.MOBLIGHT_UPDATE_SNAPSHOTS) || !process.env.CI
+}
+
+async function maskRects(locators: Locator[]): Promise<Rect[]> {
+  const rects: Rect[] = []
+  for (const locator of locators) {
+    for (const match of await locator.all()) {
+      const bounds = await match.getAttribute('bounds')
+      if (bounds) rects.push(bounds)
+    }
+  }
+  return rects
 }
 
 class DeviceAssert {
@@ -234,36 +288,53 @@ class DeviceAssert {
     const threshold = opts.threshold ?? parseFloat(process.env.MOBLIGHT_VISUAL_THRESHOLD ?? '0.1')
 
     const testFile = getTestFilepath(this.device)
-    const autoDir = testFile
-      ? path.join(
-          path.dirname(testFile),
-          path
-            .basename(testFile)
-            .replace(/\.tsx?$/, '')
-            .replace(/\./g, '-') + '-visual'
-        )
+    const fileDir = testFile
+      ? path
+          .basename(testFile)
+          .replace(/\.tsx?$/, '')
+          .replace(/\./g, '-') + '-visual'
       : 'visual-snapshots'
+    const autoDir = testFile ? path.join(path.dirname(testFile), fileDir) : fileDir
     const snapshotDir = opts.snapshotDir ?? process.env.MOBLIGHT_SNAPSHOT_DIR ?? autoDir
     const refPath = path.resolve(snapshotDir, `${name}.png`)
 
+    // One folder per test file, like the baselines: same-named views in
+    // different files do not overwrite each other's diffs.
     const traceDir = process.env.MOBLIGHT_TRACE_DIR
-    const diffDir = path.resolve(traceDir ? path.join(path.dirname(traceDir), 'visual-diffs') : 'visual-diffs')
+    const diffRoot = path.resolve(traceDir ? path.join(path.dirname(traceDir), 'visual-diffs') : 'visual-diffs')
+    const diffDir = path.join(diffRoot, fileDir)
     const diffPath = path.join(diffDir, `${name}.png`)
+
+    const fail = (msg: string, extra: { numDiff?: number; diffPct?: string; diffDataUrl?: string } = {}): never => {
+      this.device[RECORD_ACTION]({ action: 'visualAssert', name, result: 'fail', ...extra })
+      const err = new Error(msg)
+      err.stack = `${msg}\n${stack}`
+      throw err
+    }
 
     let jpegBuf: Buffer
     let width: number
     let height: number
     let actualRgba: Uint8Array
+    let masks: Rect[]
 
     try {
+      masks = await maskRects(opts.mask ?? [])
       jpegBuf = await this.device.screenshot(DEFAULT_VISUAL_TIMEOUT)
       ;({ data: actualRgba, width, height } = jpeg.decode(jpegBuf, { useTArray: true }))
     } catch (err) {
       if (err instanceof Error) err.stack = `${err.message}\n${stack}`
       throw err
     }
+    paintMasks(actualRgba, width, height, masks)
 
     if (!fs.existsSync(refPath) || process.env.MOBLIGHT_UPDATE_SNAPSHOTS) {
+      if (!mayWriteMissingBaseline()) {
+        fail(
+          `toHaveView("${name}"): no baseline at ${refPath}. ` +
+            'Record it locally (or run with MOBLIGHT_UPDATE_SNAPSHOTS=1) and commit it.'
+        )
+      }
       const ref = new PNG({ width, height })
       ref.data = Buffer.from(actualRgba)
       fs.mkdirSync(path.dirname(refPath), { recursive: true })
@@ -275,27 +346,26 @@ class DeviceAssert {
     const refPng = PNG.sync.read(fs.readFileSync(refPath))
 
     if (refPng.width !== width || refPng.height !== height) {
-      const msg = `toHaveView("${name}"): size mismatch - reference ${refPng.width}×${refPng.height}, actual ${width}×${height}`
-      this.device[RECORD_ACTION]({ action: 'visualAssert', name, result: 'fail' })
-      const err = new Error(msg)
-      err.stack = `${msg}\n${stack}`
-      throw err
+      fail(
+        `toHaveView("${name}"): size mismatch - reference ${refPng.width}×${refPng.height}, actual ${width}×${height}`
+      )
     }
 
+    paintMasks(refPng.data, width, height, masks)
     const diff = new PNG({ width, height })
     const numDiff = pixelmatch(refPng.data, Buffer.from(actualRgba), diff.data, width, height, { threshold })
 
-    if (numDiff > 0) {
+    if (!withinTolerance(numDiff, width * height, opts)) {
       const diffBuf = PNG.sync.write(diff)
       const diffPct = ((numDiff / (width * height)) * 100).toFixed(2)
       const diffDataUrl = `data:image/png;base64,${diffBuf.toString('base64')}`
       fs.mkdirSync(diffDir, { recursive: true })
       fs.writeFileSync(diffPath, diffBuf)
-      this.device[RECORD_ACTION]({ action: 'visualAssert', name, result: 'fail', numDiff, diffPct, diffDataUrl })
-      const msg = `toHaveView("${name}"): ${numDiff} pixels differ (${diffPct}%). Diff → ${diffPath}`
-      const err = new Error(msg)
-      err.stack = `${msg}\n${stack}`
-      throw err
+      fail(`toHaveView("${name}"): ${numDiff} pixels differ (${diffPct}%). Diff → ${diffPath}`, {
+        numDiff,
+        diffPct,
+        diffDataUrl,
+      })
     }
 
     this.device[RECORD_ACTION]({ action: 'visualAssert', name, result: 'pass' })

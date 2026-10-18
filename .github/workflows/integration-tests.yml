@@ -35,7 +35,7 @@ jobs:
         run: pnpm format:check
 
       - name: Run unit tests
-        run: pnpm --filter @moblight/client test:unit
+        run: pnpm --filter @moblight/client test:unit && pnpm --filter moblight test
 
   daemon:
     runs-on: ubuntu-latest

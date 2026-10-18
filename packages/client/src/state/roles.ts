@@ -20,7 +20,7 @@ export const ROLE_MAP: Record<string, string> = {
   'android.view.ViewGroup': 'group',
 }
 
-// roleDescription values that don't match a Device.getByRole token verbatim.
+// roleDescription values that don't match a role token verbatim.
 // Only normalize known mismatches ('image' → 'img').
 const ROLE_DESCRIPTION_ALIASES: Record<string, string> = {
   image: 'img',

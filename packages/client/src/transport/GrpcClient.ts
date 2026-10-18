@@ -23,6 +23,7 @@ import type {
   KeyboardState,
 } from '../generated/device.js'
 import type { AccessibilityTree } from '../state/StateDetector.js'
+import { TOKEN_HEADER } from './token.js'
 
 export type {
   ActionResult,
@@ -58,7 +59,11 @@ export class GrpcClient {
   /** Called with the `tree_version` of every action result (0 when the daemon could not settle it). */
   onTreeVersion: ((version: number) => void) | null = null
 
-  constructor(address: string) {
+  /** @param token Session token the daemon was started with (see transport/token.ts). */
+  constructor(
+    address: string,
+    private readonly token?: string
+  ) {
     this._client = new _GeneratedClient(address, grpc.credentials.createInsecure())
   }
 
@@ -118,11 +123,11 @@ export class GrpcClient {
   }
 
   streamEvents(): grpc.ClientReadableStream<UIEvent> {
-    return this._client.streamEvents({})
+    return this._client.streamEvents({}, this._metadata())
   }
 
   streamDiagnostics(req: DiagnosticsRequest): grpc.ClientReadableStream<DiagnosticEvent> {
-    return this._client.streamDiagnostics(req)
+    return this._client.streamDiagnostics(req, this._metadata())
   }
 
   scroll(req: ScrollRequest): Promise<ActionResult> {
@@ -157,8 +162,14 @@ export class GrpcClient {
     this._client.close()
   }
 
-  private _unary<T>(call: _Invoker<T>, deadlineMs: number = DEFAULT_DEADLINE_MS): Promise<T> {
+  private _metadata(): grpc.Metadata {
     const meta = new grpc.Metadata()
+    if (this.token) meta.set(TOKEN_HEADER, this.token)
+    return meta
+  }
+
+  private _unary<T>(call: _Invoker<T>, deadlineMs: number = DEFAULT_DEADLINE_MS): Promise<T> {
+    const meta = this._metadata()
     const options: grpc.CallOptions = { deadline: Date.now() + deadlineMs }
     return new Promise((resolve, reject) => {
       call(meta, options, (err, res) => {

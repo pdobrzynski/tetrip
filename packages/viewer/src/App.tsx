@@ -9,8 +9,9 @@ import { WsLiveAdapter } from './core/ws-live-adapter'
 
 export default function App() {
   // Live mode: ?mode=live routes to the device inspector, bypassing trace list.
-  if (new URLSearchParams(location.search).get('mode') === 'live') {
-    const wsUrl = `ws://${location.host}/ws`
+  const params = new URLSearchParams(location.search)
+  if (params.get('mode') === 'live') {
+    const wsUrl = `ws://${location.host}/ws?t=${encodeURIComponent(params.get('t') ?? '')}`
     return (
       <div style={{ display: 'flex', height: '100vh', overflow: 'hidden' }}>
         <LiveViewer adapter={new WsLiveAdapter(wsUrl)} />

@@ -62,12 +62,14 @@ test('swipe left on first item deletes it', async ({ device }) => {
   await expect(device.getById('list_item_item_1')).toBeVisible()
 }, 20_000)
 
-test('swipe left count decreases after deletion', async ({ device }) => {
-  const before = await device.getByContentDesc('Swipeable row:').count()
+test('swipe left removes only the swiped row', async ({ device }) => {
+  const swiped = device.getByContentDesc('Swipeable row: Item 1')
+  const next = device.getByContentDesc('Swipeable row: Item 2')
+  expect(await swiped.count()).toBe(1)
+  expect(await next.count()).toBe(1)
   await device.getById('swipeable_item_0').swipe('left')
-  await device.getById('list_item_item_0').waitFor({ state: 'hidden', timeout: 5_000 })
-  const after = await device.getByContentDesc('Swipeable row:').count()
-  expect(after).toBe(before - 1)
+  await swiped.waitFor({ state: 'detached', timeout: 5_000 })
+  expect(await next.count()).toBe(1)
 }, 25_000)
 
 // ── Detail navigation ─────────────────────────────────────────────────────────

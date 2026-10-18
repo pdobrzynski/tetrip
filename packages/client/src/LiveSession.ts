@@ -1,4 +1,5 @@
 import { GrpcClient } from './transport/GrpcClient.js'
+import { tokenFor } from './transport/token.js'
 import { EventStream, UIEvent, NodeDiff } from './session/EventStream.js'
 import { ScreenshotPoller } from './session/ScreenshotPoller.js'
 import { AccessibilityNode, AccessibilityTree } from './state/StateDetector.js'
@@ -24,7 +25,7 @@ export class LiveSession {
   }
 
   static async connect(grpcPort = 7777): Promise<LiveSession> {
-    const grpc = new GrpcClient(`localhost:${grpcPort}`)
+    const grpc = new GrpcClient(`localhost:${grpcPort}`, await tokenFor(grpcPort))
     await grpc.waitReady(5000)
     return new LiveSession(grpc)
   }

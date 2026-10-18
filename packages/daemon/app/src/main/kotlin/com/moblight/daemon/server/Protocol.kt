@@ -3,7 +3,7 @@ package com.moblight.daemon.server
 /** What this daemon speaks, reported by the Hello RPC. */
 object Protocol {
     /** Bump together with the client's PROTOCOL_VERSION on any incompatible change. */
-    const val VERSION = 2
+    const val VERSION = 3
 
     /**
      * Feature flags a client may check before relying on them:

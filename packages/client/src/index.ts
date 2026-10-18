@@ -9,7 +9,7 @@ export { defineConfig } from './config.js'
 export type { MoblightConfig } from './config.js'
 
 export { Device } from './Device.js'
-export type { Role, KeyCode, DeviceEventType } from './Device.js'
+export type { KeyCode, DeviceEventType } from './Device.js'
 
 export type {
   Locator,
@@ -18,6 +18,7 @@ export type {
   ElementState,
   WaitForOptions,
   ActionOptions,
+  TypeOptions,
   ActionEvent,
   NodeAttributes,
 } from './Locator.js'

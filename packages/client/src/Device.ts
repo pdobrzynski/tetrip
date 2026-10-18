@@ -64,6 +64,9 @@ export type KeyCode =
 /** How often waitForKeyboard() re-checks when no UI event arrives. */
 const KEYBOARD_POLL_MS = 100
 
+/** Default wait for a launched app to reach the foreground - a cold start on a slow emulator takes ~10 s. */
+const LAUNCH_TIMEOUT_MS = 20_000
+
 /** Longest wait for a force-stopped app's task to be removed before launching it again. */
 const TASK_REMOVAL_WAIT_MS = 2_000
 
@@ -311,7 +314,7 @@ export class Device {
       clearData = true,
       permissions = [],
       launch = true,
-      timeout = 10_000,
+      timeout = LAUNCH_TIMEOUT_MS,
     }: { clearData?: boolean; permissions?: string[]; launch?: boolean; timeout?: number } = {}
   ): Promise<void> {
     const stack = callerStack()
@@ -340,7 +343,7 @@ export class Device {
    */
   async launchApp(
     packageId: string,
-    { restart = false, timeout = 10_000 }: { restart?: boolean; timeout?: number } = {}
+    { restart = false, timeout = LAUNCH_TIMEOUT_MS }: { restart?: boolean; timeout?: number } = {}
   ): Promise<void> {
     const stack = callerStack()
     this.relaunching(packageId)
@@ -371,7 +374,7 @@ export class Device {
    * @example
    * await device.launchActivity('com.example.app/.LoginActivity')
    */
-  async launchActivity(component: string, { timeout = 10_000 }: { timeout?: number } = {}): Promise<void> {
+  async launchActivity(component: string, { timeout = LAUNCH_TIMEOUT_MS }: { timeout?: number } = {}): Promise<void> {
     const stack = callerStack()
     const packageId = component.split('/')[0]!
     this.relaunching(packageId)

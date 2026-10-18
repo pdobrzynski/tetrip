@@ -64,6 +64,21 @@ export type KeyCode =
 /** How often waitForKeyboard() re-checks when no UI event arrives. */
 const KEYBOARD_POLL_MS = 100
 
+/** Default wait for a launched app to reach the foreground - a cold start on a slow emulator takes ~10 s. */
+const LAUNCH_TIMEOUT_MS = 20_000
+
+/** Longest wait for a force-stopped app's task to be removed before launching it again. */
+const TASK_REMOVAL_WAIT_MS = 2_000
+
+/** How often a launch checks that the app's process is still alive while waiting for it. */
+const LAUNCH_CHECK_MS = 500
+
+/** Time a launched app gets to start its process before a missing one counts as dead. */
+const PROCESS_START_GRACE_MS = 2_000
+
+/** Relaunches after the app's process died before it reached the foreground. */
+const MAX_RELAUNCHES = 2
+
 /** How long one reconnect attempt waits for the daemon's channel. */
 const RECONNECT_READY_MS = 2_000
 
@@ -282,15 +297,25 @@ export class Device {
 
   /**
    * Resets the app by clearing its data and relaunching it.
-   * Pass `clearData: false` to restart without wiping storage.
+   *
+   * - `clearData: false` restarts without wiping storage.
+   * - `permissions` are granted after the data is cleared and before the app
+   *   starts, so the first launch already has them (no dialog).
+   * - `launch: false` leaves the app stopped, e.g. to prepare more state first.
    *
    * @example
    * await device.resetApp('com.nova.testapp')
    * await device.resetApp('com.nova.testapp', { clearData: false })
+   * await device.resetApp('com.nova.testapp', { permissions: ['android.permission.CAMERA'] })
    */
   async resetApp(
     packageId: string,
-    { clearData = true, timeout = 10_000 }: { clearData?: boolean; timeout?: number } = {}
+    {
+      clearData = true,
+      permissions = [],
+      launch = true,
+      timeout = LAUNCH_TIMEOUT_MS,
+    }: { clearData?: boolean; permissions?: string[]; launch?: boolean; timeout?: number } = {}
   ): Promise<void> {
     const stack = callerStack()
     this.relaunching(packageId)
@@ -298,9 +323,12 @@ export class Device {
     if (clearData) {
       await this.tunnel.shell('pm', 'clear', packageId)
     }
-    const out = await this.tunnel.shell('monkey', '-p', packageId, '-c', 'android.intent.category.LAUNCHER', '1')
-    if (!out.includes('Events injected: 1')) throw userError(`resetApp(${packageId}) failed: ${out.trim()}`, stack)
-    await this.waitForForeground(packageId, timeout, `resetApp(${packageId})`, stack)
+    for (const permission of permissions) {
+      const out = await this.tunnel.shell('pm', 'grant', packageId, permission)
+      if (out.trim()) throw userError(`resetApp(${packageId}): granting ${permission} failed: ${out.trim()}`, stack)
+    }
+    if (!launch) return
+    await this.launchAfterStop(packageId, timeout, `resetApp(${packageId})`, stack)
   }
 
   /**
@@ -315,15 +343,16 @@ export class Device {
    */
   async launchApp(
     packageId: string,
-    { restart = false, timeout = 10_000 }: { restart?: boolean; timeout?: number } = {}
+    { restart = false, timeout = LAUNCH_TIMEOUT_MS }: { restart?: boolean; timeout?: number } = {}
   ): Promise<void> {
     const stack = callerStack()
     this.relaunching(packageId)
     if (restart) {
       await this.tunnel.shell('am', 'force-stop', packageId)
+      await this.launchAfterStop(packageId, timeout, `launchApp(${packageId})`, stack)
+      return
     }
-    const out = await this.tunnel.shell('monkey', '-p', packageId, '-c', 'android.intent.category.LAUNCHER', '1')
-    if (!out.includes('Events injected: 1')) throw userError(`launchApp(${packageId}) failed: ${out.trim()}`, stack)
+    await this.startLauncherActivity(packageId, `launchApp(${packageId})`, stack)
     await this.waitForForeground(packageId, timeout, `launchApp(${packageId})`, stack)
   }
 
@@ -345,7 +374,7 @@ export class Device {
    * @example
    * await device.launchActivity('com.example.app/.LoginActivity')
    */
-  async launchActivity(component: string, { timeout = 10_000 }: { timeout?: number } = {}): Promise<void> {
+  async launchActivity(component: string, { timeout = LAUNCH_TIMEOUT_MS }: { timeout?: number } = {}): Promise<void> {
     const stack = callerStack()
     const packageId = component.split('/')[0]!
     this.relaunching(packageId)
@@ -372,6 +401,72 @@ export class Device {
    * Until then the tree still shows whatever was on screen before (launcher,
    * previous app), so a non-empty tree is not enough.
    */
+  private async startLauncherActivity(packageId: string, label: string, stack: string): Promise<void> {
+    const out = await this.tunnel.shell('monkey', '-p', packageId, '-c', 'android.intent.category.LAUNCHER', '1')
+    if (!out.includes('Events injected: 1')) throw userError(`${label} failed: ${out.trim()}`, stack)
+  }
+
+  /**
+   * Launches the app right after a force-stop and waits for it on screen.
+   *
+   * The force-stop removes the app's task asynchronously. A launch that lands
+   * in that task while it is still being removed gets its process killed a few
+   * hundred ms later, and the app never shows up. So: wait (briefly) for the
+   * old task to go, and relaunch if the process dies before the app appears.
+   */
+  private async launchAfterStop(packageId: string, timeout: number, label: string, stack: string): Promise<void> {
+    const deadline = Date.now() + timeout
+    await this.waitForTaskRemoved(packageId, Math.min(TASK_REMOVAL_WAIT_MS, timeout))
+    for (let launch = 1; ; launch++) {
+      await this.startLauncherActivity(packageId, label, stack)
+      const launchedAt = Date.now()
+      let sawProcess = false
+      for (;;) {
+        const remaining = deadline - Date.now()
+        try {
+          await this.waitForForeground(packageId, Math.max(1, Math.min(LAUNCH_CHECK_MS, remaining)), label, stack)
+          return
+        } catch (err) {
+          const timedOut = err instanceof Error && err.message.startsWith('Timed out after')
+          if (!timedOut) throw err
+          if (Date.now() >= deadline) {
+            throw userError(
+              `Timed out after ${timeout}ms\n\n  ${label} - waiting for the app to reach the foreground`,
+              stack
+            )
+          }
+        }
+        const alive = await this.isProcessAlive(packageId)
+        sawProcess ||= alive
+        // A process that never started is only "dead" once it had time to start.
+        if (!alive && (sawProcess || Date.now() - launchedAt > PROCESS_START_GRACE_MS)) break
+      }
+      if (launch > MAX_RELAUNCHES) {
+        throw userError(`${label} - the app's process died before it reached the foreground, ${launch} times`, stack)
+      }
+    }
+  }
+
+  /** True while `packageId` has a running process. `pidof` exits 1 when it has none - the usual case after a stop. */
+  private async isProcessAlive(packageId: string): Promise<boolean> {
+    try {
+      return (await this.tunnel.shell('pidof', packageId)).trim() !== ''
+    } catch (err) {
+      if ((err as { code?: unknown }).code === 1) return false
+      throw err
+    }
+  }
+
+  /** Waits until no activity of `packageId` is left in the activity manager, at most `maxMs`. */
+  private async waitForTaskRemoved(packageId: string, maxMs: number): Promise<void> {
+    const until = Date.now() + maxMs
+    while (Date.now() < until) {
+      const activities = await this.tunnel.shell('dumpsys', 'activity', 'activities')
+      if (!activities.includes(`${packageId}/`)) return
+      await new Promise((r) => setTimeout(r, 100))
+    }
+  }
+
   private waitForForeground(packageId: string, timeout: number, label: string, stack: string): Promise<void> {
     this.treeCache.invalidate()
     return this.waiter.waitUntil(

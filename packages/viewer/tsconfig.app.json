@@ -20,7 +20,8 @@
     "noUncheckedSideEffectImports": true,
     "baseUrl": ".",
     "paths": {
-      "@moblight/shared/roles": ["../client/src/state/roles.ts"]
+      "@moblight/shared/roles": ["../client/src/state/roles.ts"],
+      "@moblight/shared/locatorSuggest": ["../client/src/state/locatorSuggest.ts"]
     }
   },
   "include": ["src", "../client/src/state/roles.ts"]

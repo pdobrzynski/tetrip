@@ -8,6 +8,8 @@ export const RECORD_ACTION: unique symbol = Symbol('moblight.recordAction')
 export const WAIT_FOR_NODE: unique symbol = Symbol('moblight.waitForNode')
 export const CAPTURE_SCREEN: unique symbol = Symbol('moblight.captureScreen')
 export const LOCATOR_NTH: unique symbol = Symbol('moblight.locatorNth')
+export const LOCATOR_NODE: unique symbol = Symbol('moblight.locatorNode')
+export const LOCATOR_DAEMON_QUERY: unique symbol = Symbol('moblight.locatorDaemonQuery')
 
 const testFilepaths = new WeakMap<object, string>()
 

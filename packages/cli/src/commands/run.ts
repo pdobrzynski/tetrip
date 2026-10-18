@@ -157,7 +157,9 @@ export const runCommand = new Command('run')
       if (config.visualTesting?.threshold != null)
         process.env.MOBLIGHT_VISUAL_THRESHOLD = String(config.visualTesting.threshold)
 
-      const testPatterns = patterns.length > 0 ? patterns : (config.testMatch ?? [])
+      // testMatch decides which files are tests (globs, as Vitest's `include`); paths
+      // given on the command line then narrow that set (Vitest filters).
+      const testInclude = config.testMatch?.length ? config.testMatch : undefined
 
       console.log(`\nStarting moblight - ${workerCount} worker(s)\n`)
 
@@ -165,7 +167,7 @@ export const runCommand = new Command('run')
         const vitestNode = await loadVitestNode()
         const vitest = await vitestNode.startVitest(
           'test',
-          testPatterns,
+          patterns,
           {
             globals: true,
             maxWorkers: workerCount,
@@ -178,7 +180,7 @@ export const runCommand = new Command('run')
             ...(config.slowTestThreshold != null && { slowTestThreshold: config.slowTestThreshold }),
           },
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          { configFile: false } as any
+          { configFile: false, ...(testInclude && { test: { include: testInclude } }) } as any
         )
 
         const failed = vitest.state.getFailedFilepaths().length > 0

@@ -130,7 +130,6 @@ describe('BatchBuilder with bounds locators', () => {
 
 describe('BatchBuilder step descriptions', () => {
   function recordSteps(tree: AccessibilityTree) {
-    const { locator } = setup(tree)
     const steps: string[] = []
     const grpc = {
       getTree: () => Promise.resolve(tree),
@@ -141,6 +140,7 @@ describe('BatchBuilder step descriptions', () => {
     const batch = new BatchBuilder(cache, waiter, grpc, (e) => {
       if (e.action === 'batch') steps.push(...e.steps)
     })
+    const locator = (q: LocatorQuery) => new Locator(q, waiter, cache, grpc)
     return { batch, locator, steps }
   }
 

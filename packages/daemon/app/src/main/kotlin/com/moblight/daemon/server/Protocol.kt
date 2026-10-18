@@ -3,7 +3,7 @@ package com.moblight.daemon.server
 /** What this daemon speaks, reported by the Hello RPC. */
 object Protocol {
     /** Bump together with the client's PROTOCOL_VERSION on any incompatible change. */
-    const val VERSION = 3
+    const val VERSION = 4
 
     /**
      * Feature flags a client may check before relying on them:
@@ -12,6 +12,7 @@ object Protocol {
      *  - query_index:    QueryLocator.index selects the nth match
      *  - keyboard_state: GetKeyboard, and hideKeyboard driven by the input-method window
      *  - multi_window:   the tree spans all interactive windows; nodes carry window_id/window_type
+     *  - reveal:         InteractRequest.reveal, used by Locator.scrollIntoView()
      */
-    val CAPABILITIES = listOf("tree_version", "batch_interact", "query_index", "keyboard_state", "multi_window")
+    val CAPABILITIES = listOf("tree_version", "batch_interact", "query_index", "keyboard_state", "multi_window", "reveal")
 }

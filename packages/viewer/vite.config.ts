@@ -7,6 +7,9 @@ export default defineConfig({
   resolve: {
     alias: {
       '@moblight/shared/roles': fileURLToPath(new URL('../client/src/state/roles.ts', import.meta.url)),
+      '@moblight/shared/locatorSuggest': fileURLToPath(
+        new URL('../client/src/state/locatorSuggest.ts', import.meta.url)
+      ),
     },
   },
   build: {

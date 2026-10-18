@@ -7,10 +7,10 @@ import type { BatchAction, InteractRequest } from './generated/device.js'
 import { WaitCondition_Kind } from './generated/device.js'
 import { TreeCache } from './state/TreeCache.js'
 import { Waiter } from './state/Waiter.js'
-import { Locator, ActionEvent, MASKED_TEXT, describeQuery, toQueryLocator } from './Locator.js'
+import { Locator, ActionEvent, MASKED_TEXT, describeQuery } from './Locator.js'
 import { callerStack, userError } from './utils/userError.js'
 import { Diagnostics } from './diag/Diagnostics.js'
-import { LOCATOR_NTH } from './internal.js'
+import { LOCATOR_DAEMON_QUERY, LOCATOR_NODE, LOCATOR_NTH } from './internal.js'
 import { AppFailureError } from './session/AppFailure.js'
 import type { AccessibilityNode } from './state/StateDetector.js'
 
@@ -315,7 +315,7 @@ export class BatchBuilder {
     const node = this.match(locator)
     if (node) return node.node_key || node.resource_id
 
-    if (locator[LOCATOR_NTH] !== undefined) {
+    if (locator[LOCATOR_NTH] !== undefined || locator[LOCATOR_DAEMON_QUERY]() === null) {
       throw userError(`Batch step ${step}: element not found - ${describeLocator(locator)}`, stack)
     }
     const q = locator.query
@@ -332,11 +332,11 @@ export class BatchBuilder {
   /**
    * The step as the daemon resolves it when the step runs - by query, so earlier
    * steps that change the UI cannot leave it aiming at a stale node. Null for
-   * locators the daemon cannot query (bounds); those resolve against the snapshot.
+   * locators the daemon cannot query (bounds, scoped); those resolve against the snapshot.
    */
   private daemonStep(p: PendingAction, timeout: number): BatchAction | null {
     if (!('locator' in p)) return null
-    const query = toQueryLocator(p.locator.query, p.locator[LOCATOR_NTH])
+    const query = p.locator[LOCATOR_DAEMON_QUERY]()
     if (!query) return null
 
     // No idle wait after the action: steps run back-to-back, so a following
@@ -376,14 +376,13 @@ export class BatchBuilder {
 
   /** The node `locator` targets in the current snapshot: its `.nth()` match, or the first match. */
   private match(locator: Locator): AccessibilityNode | undefined {
-    const nodes = this.treeCache.query(locator.query)
-    return nodes[locator[LOCATOR_NTH] ?? 0]
+    return locator[LOCATOR_NODE]()
   }
 }
 
 function describeLocator(locator: Locator): string {
   const nth = locator[LOCATOR_NTH]
-  return nth === undefined ? describeQuery(locator.query) : `${describeQuery(locator.query)}.nth(${nth})`
+  return nth === undefined ? locator.description : `${locator.description}.nth(${nth})`
 }
 
 function describePending(p: PendingAction, secret: boolean): string {

@@ -202,6 +202,7 @@ message InteractRequest {
     bool          clear_text     = 13;  // ACTION_SET_TEXT with "" on the resolved node
     GestureAction scroll_content = 14;  // swipe in content direction ('down' = finger swipes up)
     GestureAction swipe_finger   = 15;  // swipe in finger direction ('left' = finger moves left)
+    bool          reveal         = 16;  // no action: succeed once the node is visible (with scroll_into_view, scroll to it)
   }
 
   bool scroll_into_view = 21;

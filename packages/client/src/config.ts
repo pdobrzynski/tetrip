@@ -42,7 +42,12 @@ export interface MoblightConfig {
   /** Tests taking longer than this (ms) are reported as slow. @default 300 */
   slowTestThreshold?: number
 
-  /** Glob patterns for test files. */
+  /**
+   * Glob patterns for test files, relative to the project root. Files given to
+   * `moblight run` on the command line narrow this set further.
+   * @default Vitest's include (`**\/*.{test,spec}.?(c|m)[jt]s?(x)`)
+   * @example ['tests/**\/*.test.ts']
+   */
   testMatch?: string[]
 
   /** Report format(s) to generate after a run. */

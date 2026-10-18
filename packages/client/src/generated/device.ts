@@ -18,11 +18,11 @@ import {
   Metadata,
   type ServiceError,
   type UntypedServiceImplementation,
-} from '@grpc/grpc-js'
-import Long from 'long'
-import _m0 from 'protobufjs/minimal.js'
+} from "@grpc/grpc-js";
+import Long from "long";
+import _m0 from "protobufjs/minimal.js";
 
-export const protobufPackage = 'nova'
+export const protobufPackage = "nova";
 
 export enum DiagnosticCategory {
   DIAG_ACTION = 0,
@@ -38,47 +38,47 @@ export enum DiagnosticCategory {
 export function diagnosticCategoryFromJSON(object: any): DiagnosticCategory {
   switch (object) {
     case 0:
-    case 'DIAG_ACTION':
-      return DiagnosticCategory.DIAG_ACTION
+    case "DIAG_ACTION":
+      return DiagnosticCategory.DIAG_ACTION;
     case 1:
-    case 'DIAG_A11Y':
-      return DiagnosticCategory.DIAG_A11Y
+    case "DIAG_A11Y":
+      return DiagnosticCategory.DIAG_A11Y;
     case 2:
-    case 'DIAG_TREE':
-      return DiagnosticCategory.DIAG_TREE
+    case "DIAG_TREE":
+      return DiagnosticCategory.DIAG_TREE;
     case 3:
-    case 'DIAG_WAIT':
-      return DiagnosticCategory.DIAG_WAIT
+    case "DIAG_WAIT":
+      return DiagnosticCategory.DIAG_WAIT;
     case 4:
-    case 'DIAG_LOCATOR':
-      return DiagnosticCategory.DIAG_LOCATOR
+    case "DIAG_LOCATOR":
+      return DiagnosticCategory.DIAG_LOCATOR;
     case 5:
-    case 'DIAG_BATCH':
-      return DiagnosticCategory.DIAG_BATCH
+    case "DIAG_BATCH":
+      return DiagnosticCategory.DIAG_BATCH;
     case -1:
-    case 'UNRECOGNIZED':
+    case "UNRECOGNIZED":
     default:
-      return DiagnosticCategory.UNRECOGNIZED
+      return DiagnosticCategory.UNRECOGNIZED;
   }
 }
 
 export function diagnosticCategoryToJSON(object: DiagnosticCategory): string {
   switch (object) {
     case DiagnosticCategory.DIAG_ACTION:
-      return 'DIAG_ACTION'
+      return "DIAG_ACTION";
     case DiagnosticCategory.DIAG_A11Y:
-      return 'DIAG_A11Y'
+      return "DIAG_A11Y";
     case DiagnosticCategory.DIAG_TREE:
-      return 'DIAG_TREE'
+      return "DIAG_TREE";
     case DiagnosticCategory.DIAG_WAIT:
-      return 'DIAG_WAIT'
+      return "DIAG_WAIT";
     case DiagnosticCategory.DIAG_LOCATOR:
-      return 'DIAG_LOCATOR'
+      return "DIAG_LOCATOR";
     case DiagnosticCategory.DIAG_BATCH:
-      return 'DIAG_BATCH'
+      return "DIAG_BATCH";
     case DiagnosticCategory.UNRECOGNIZED:
     default:
-      return 'UNRECOGNIZED'
+      return "UNRECOGNIZED";
   }
 }
 
@@ -88,159 +88,160 @@ export function diagnosticCategoryToJSON(object: DiagnosticCategory): string {
  */
 export interface HelloRequest {
   /** client protocol version */
-  protocol: number
+  protocol: number;
   /** @moblight/client package version, for messages */
-  client_version: string
+  client_version: string;
 }
 
 export interface HelloResponse {
   /** daemon protocol version */
-  protocol: number
+  protocol: number;
   /** daemon APK versionName */
-  version: string
+  version: string;
   /** Build.VERSION.SDK_INT of the device */
-  sdk_int: number
+  sdk_int: number;
   /** feature flags, e.g. "tree_version" */
-  capabilities: string[]
+  capabilities: string[];
   /** UiAutomation still connected - false means restart the daemon */
-  healthy: boolean
+  healthy: boolean;
 }
 
 export interface ScrollRequest {
-  node_key: string
-  forward: boolean
+  node_key: string;
+  forward: boolean;
 }
 
 export interface PressKeyRequest {
-  key: string
+  key: string;
 }
 
 export interface ClearTextRequest {
-  index: number
+  index: number;
 }
 
 export interface TapRequest {
-  x: number
-  y: number
+  x: number;
+  y: number;
 }
 
 export interface TypeRequest {
-  text: string
+  text: string;
 }
 
 export interface TypeIntoNthRequest {
-  index: number
-  text: string
+  index: number;
+  text: string;
 }
 
 export interface SwipeRequest {
-  x1: number
-  y1: number
-  x2: number
-  y2: number
-  ms: number
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  ms: number;
 }
 
 export interface ActionResult {
-  success: boolean
-  error: string
-  started_at: number
-  finished_at: number
+  success: boolean;
+  error: string;
+  started_at: number;
+  finished_at: number;
   /**
    * Stream version that reflects the UI after this action; 0 when no event
    * stream is attached. A client snapshot is current once it reaches it.
    */
-  tree_version: number
+  tree_version: number;
 }
 
-export interface Empty {}
+export interface Empty {
+}
 
 export interface ScreenshotResult {
-  jpeg: Buffer
-  width: number
-  height: number
+  jpeg: Buffer;
+  width: number;
+  height: number;
 }
 
 export interface KeyboardState {
-  visible: boolean
+  visible: boolean;
 }
 
 export interface AccessibilityTree {
-  nodes: AccessibilityNode[]
+  nodes: AccessibilityNode[];
   /**
    * Stream version this snapshot corresponds to. UIEvents with tree_version <=
    * this value are already reflected in it.
    */
-  version: number
+  version: number;
 }
 
 export interface AccessibilityNode {
-  resource_id: string
-  class_name: string
-  text: string
-  content_desc: string
-  clickable: boolean
-  focused: boolean
-  bounds: Rect | undefined
-  children: AccessibilityNode[]
+  resource_id: string;
+  class_name: string;
+  text: string;
+  content_desc: string;
+  clickable: boolean;
+  focused: boolean;
+  bounds: Rect | undefined;
+  children: AccessibilityNode[];
   /** isVisibleToUser() */
-  visible: boolean
+  visible: boolean;
   /** isEnabled() */
-  enabled: boolean
+  enabled: boolean;
   /** isChecked() */
-  checked: boolean
+  checked: boolean;
   /** isEditable() */
-  editable: boolean
+  editable: boolean;
   /** isScrollable() */
-  scrollable: boolean
+  scrollable: boolean;
   /** stable identity: resource_id or "className:treeDepthPath" */
-  node_key: string
+  node_key: string;
   /** hash of all visible state - unchanged nodes are skipped in diffs */
-  content_hash: number
+  content_hash: number;
   /** isLongClickable() */
-  long_clickable: boolean
+  long_clickable: boolean;
   /** isFocusable() */
-  focusable: boolean
+  focusable: boolean;
   /** isSelected() */
-  selected: boolean
+  selected: boolean;
   /** isCheckable() */
-  checkable: boolean
+  checkable: boolean;
   /** isPassword() */
-  password: boolean
+  password: boolean;
   /** getHintText() */
-  hint: string
+  hint: string;
   /** getPackageName() */
-  package_name: string
+  package_name: string;
   /** getActionList() - semantic action names */
-  actions: string[]
+  actions: string[];
   /** setRoleDescription() - populated by Compose semantics, AppCompat */
-  role_description: string
+  role_description: string;
   /** AccessibilityWindowInfo id; -1 when windows are unavailable */
-  window_id: number
+  window_id: number;
   /** application | system | accessibility_overlay | ... */
-  window_type: string
+  window_type: string;
 }
 
 export interface Rect {
-  left: number
-  top: number
-  right: number
-  bottom: number
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
 }
 
 export interface WaitCondition {
-  kind: WaitCondition_Kind
+  kind: WaitCondition_Kind;
   /** for NODE_VISIBLE / NODE_HIDDEN */
-  node_key: string
+  node_key: string;
   /** for NODE_VISIBLE / NODE_HIDDEN (default 5000) */
-  timeout_ms: number
+  timeout_ms: number;
   /** for DELAY */
-  delay_ms: number
+  delay_ms: number;
   /**
    * For NODE_VISIBLE / NODE_HIDDEN: resolved against the live tree each check.
    * Takes precedence over node_key.
    */
-  query: QueryLocator | undefined
+  query: QueryLocator | undefined;
 }
 
 export enum WaitCondition_Kind {
@@ -253,74 +254,76 @@ export enum WaitCondition_Kind {
 export function waitCondition_KindFromJSON(object: any): WaitCondition_Kind {
   switch (object) {
     case 0:
-    case 'NODE_VISIBLE':
-      return WaitCondition_Kind.NODE_VISIBLE
+    case "NODE_VISIBLE":
+      return WaitCondition_Kind.NODE_VISIBLE;
     case 1:
-    case 'NODE_HIDDEN':
-      return WaitCondition_Kind.NODE_HIDDEN
+    case "NODE_HIDDEN":
+      return WaitCondition_Kind.NODE_HIDDEN;
     case 2:
-    case 'DELAY':
-      return WaitCondition_Kind.DELAY
+    case "DELAY":
+      return WaitCondition_Kind.DELAY;
     case -1:
-    case 'UNRECOGNIZED':
+    case "UNRECOGNIZED":
     default:
-      return WaitCondition_Kind.UNRECOGNIZED
+      return WaitCondition_Kind.UNRECOGNIZED;
   }
 }
 
 export function waitCondition_KindToJSON(object: WaitCondition_Kind): string {
   switch (object) {
     case WaitCondition_Kind.NODE_VISIBLE:
-      return 'NODE_VISIBLE'
+      return "NODE_VISIBLE";
     case WaitCondition_Kind.NODE_HIDDEN:
-      return 'NODE_HIDDEN'
+      return "NODE_HIDDEN";
     case WaitCondition_Kind.DELAY:
-      return 'DELAY'
+      return "DELAY";
     case WaitCondition_Kind.UNRECOGNIZED:
     default:
-      return 'UNRECOGNIZED'
+      return "UNRECOGNIZED";
   }
 }
 
 export interface TapByKeyRequest {
-  node_key: string
+  node_key: string;
 }
 
 export interface BatchAction {
-  tap?: TapRequest | undefined
-  long_press?: TapRequest | undefined
-  type_text?: TypeRequest | undefined
-  type_nth?: TypeIntoNthRequest | undefined
-  swipe?: SwipeRequest | undefined
-  go_back?: boolean | undefined
-  hide_keyboard?: boolean | undefined
-  wait?: WaitCondition | undefined
-  tap_by_key?: TapByKeyRequest | undefined
-  long_press_by_key?: TapByKeyRequest | undefined
+  tap?: TapRequest | undefined;
+  long_press?: TapRequest | undefined;
+  type_text?: TypeRequest | undefined;
+  type_nth?: TypeIntoNthRequest | undefined;
+  swipe?: SwipeRequest | undefined;
+  go_back?: boolean | undefined;
+  hide_keyboard?: boolean | undefined;
+  wait?: WaitCondition | undefined;
+  tap_by_key?: TapByKeyRequest | undefined;
+  long_press_by_key?:
+    | TapByKeyRequest
+    | undefined;
   /**
    * Resolved by query when the step runs, so earlier steps that change the
    * UI cannot leave it aiming at a stale node.
    */
-  interact?: InteractRequest | undefined
+  interact?: InteractRequest | undefined;
 }
 
 export interface BatchRequest {
-  actions: BatchAction[]
+  actions: BatchAction[];
 }
 
 export interface BatchResult {
-  success: boolean
-  failed_at: number
-  error: string
-  results: ActionResult[]
+  success: boolean;
+  failed_at: number;
+  error: string;
+  results: ActionResult[];
   /** see ActionResult.tree_version */
-  tree_version: number
+  tree_version: number;
 }
 
 export interface NodeDiff {
-  kind: NodeDiff_Kind
-  key: string
-  node: AccessibilityNode | undefined
+  kind: NodeDiff_Kind;
+  key: string;
+  node: AccessibilityNode | undefined;
 }
 
 export enum NodeDiff_Kind {
@@ -333,202 +336,230 @@ export enum NodeDiff_Kind {
 export function nodeDiff_KindFromJSON(object: any): NodeDiff_Kind {
   switch (object) {
     case 0:
-    case 'ADDED':
-      return NodeDiff_Kind.ADDED
+    case "ADDED":
+      return NodeDiff_Kind.ADDED;
     case 1:
-    case 'REMOVED':
-      return NodeDiff_Kind.REMOVED
+    case "REMOVED":
+      return NodeDiff_Kind.REMOVED;
     case 2:
-    case 'CHANGED':
-      return NodeDiff_Kind.CHANGED
+    case "CHANGED":
+      return NodeDiff_Kind.CHANGED;
     case -1:
-    case 'UNRECOGNIZED':
+    case "UNRECOGNIZED":
     default:
-      return NodeDiff_Kind.UNRECOGNIZED
+      return NodeDiff_Kind.UNRECOGNIZED;
   }
 }
 
 export function nodeDiff_KindToJSON(object: NodeDiff_Kind): string {
   switch (object) {
     case NodeDiff_Kind.ADDED:
-      return 'ADDED'
+      return "ADDED";
     case NodeDiff_Kind.REMOVED:
-      return 'REMOVED'
+      return "REMOVED";
     case NodeDiff_Kind.CHANGED:
-      return 'CHANGED'
+      return "CHANGED";
     case NodeDiff_Kind.UNRECOGNIZED:
     default:
-      return 'UNRECOGNIZED'
+      return "UNRECOGNIZED";
   }
 }
 
 export interface QueryLocator {
   /** suffix match */
-  resource_id?: string | undefined
+  resource_id?:
+    | string
+    | undefined;
   /** exact match */
-  text?: string | undefined
+  text?:
+    | string
+    | undefined;
   /** exact match */
-  content_desc?: string | undefined
+  content_desc?:
+    | string
+    | undefined;
   /** case-insensitive partial match */
-  class_name?: string | undefined
+  class_name?:
+    | string
+    | undefined;
   /** nth match in tree order (0-based); first match when unset */
-  index?: number | undefined
+  index?: number | undefined;
 }
 
 export interface InteractWaitCondition {
-  node_visible?: QueryLocator | undefined
-  node_hidden?: QueryLocator | undefined
+  node_visible?: QueryLocator | undefined;
+  node_hidden?: QueryLocator | undefined;
 }
 
 export interface InteractWaitOptions {
   /** wait for quiet_window_ms after last event (default true) */
-  wait_for_idle?: boolean | undefined
+  wait_for_idle?:
+    | boolean
+    | undefined;
   /** ms of silence before resolving (default 150) */
-  quiet_window_ms: number
+  quiet_window_ms: number;
   /** total budget incl. resolution + action + wait (default 5000) */
-  timeout_ms: number
+  timeout_ms: number;
   /** optional explicit post-conditions */
-  conditions: InteractWaitCondition[]
+  conditions: InteractWaitCondition[];
 }
 
 export interface GestureAction {
   /** up / down / left / right */
-  direction: string
+  direction: string;
   /** pixels; omit to use 60% of the node's dimension */
-  distance_px?: number | undefined
+  distance_px?: number | undefined;
 }
 
 export interface InteractRequest {
   /** use if already resolved */
-  node_key?: string | undefined
+  node_key?:
+    | string
+    | undefined;
   /** daemon resolves; retries until visible+enabled or timeout */
-  query?: QueryLocator | undefined
+  query?:
+    | QueryLocator
+    | undefined;
   /** ACTION_CLICK on the resolved node */
-  tap?: boolean | undefined
+  tap?:
+    | boolean
+    | undefined;
   /** long-press gesture on the resolved node */
-  long_press?: boolean | undefined
+  long_press?:
+    | boolean
+    | undefined;
   /** ACTION_SET_TEXT on the resolved node (must be editable) */
-  type_text?: string | undefined
+  type_text?:
+    | string
+    | undefined;
   /** ACTION_SET_TEXT with "" on the resolved node */
-  clear_text?: boolean | undefined
+  clear_text?:
+    | boolean
+    | undefined;
   /** swipe in content direction ('down' = finger swipes up) */
-  scroll_content?: GestureAction | undefined
+  scroll_content?:
+    | GestureAction
+    | undefined;
   /** swipe in finger direction ('left' = finger moves left) */
-  swipe_finger?: GestureAction | undefined
-  scroll_into_view: boolean
-  wait: InteractWaitOptions | undefined
+  swipe_finger?:
+    | GestureAction
+    | undefined;
+  /** no action: succeed once the node is visible (with scroll_into_view, scroll to it) */
+  reveal?: boolean | undefined;
+  scroll_into_view: boolean;
+  wait: InteractWaitOptions | undefined;
 }
 
 export interface InteractResult {
-  success: boolean
-  error: string
-  started_at: number
-  finished_at: number
+  success: boolean;
+  error: string;
+  started_at: number;
+  finished_at: number;
   /** see ActionResult.tree_version */
-  tree_version: number
+  tree_version: number;
 }
 
 export interface DiagnosticsRequest {
   /** if true, drain the ring buffers before streaming live events */
-  replay_buffer: boolean
+  replay_buffer: boolean;
 }
 
 export interface ActionStarted {
-  action_id: string
+  action_id: string;
   /** tap | long_press | type | swipe | scroll | press_key | clear | interact | go_back | hide_keyboard */
-  kind: string
+  kind: string;
   /** node_key or human-readable locator description; empty for coord-only actions */
-  target: string
+  target: string;
 }
 
 export interface ActionFinished {
-  action_id: string
-  success: boolean
-  error: string
-  duration_ns: number
+  action_id: string;
+  success: boolean;
+  error: string;
+  duration_ns: number;
 }
 
 export interface AccessibilityEventReceived {
   /** android.view.accessibility.AccessibilityEvent#eventType */
-  event_type: number
-  package_name: string
-  class_name: string
+  event_type: number;
+  package_name: string;
+  class_name: string;
 }
 
 export interface TreeInvalidated {
   /** accessibility_event | poll | manual | interact_resolve */
-  reason: string
+  reason: string;
 }
 
 export interface DiffProduced {
-  added_count: number
-  removed_count: number
-  changed_count: number
-  duration_ns: number
+  added_count: number;
+  removed_count: number;
+  changed_count: number;
+  duration_ns: number;
   /** total nodes in the resulting tree */
-  node_count: number
+  node_count: number;
 }
 
 export interface WaitStarted {
-  wait_id: string
+  wait_id: string;
   /** node_visible | node_hidden | delay | idle | post_condition */
-  kind: string
+  kind: string;
   /** node_key or query description; empty for delay/idle */
-  target: string
-  timeout_ms: number
+  target: string;
+  timeout_ms: number;
 }
 
 export interface WaitResolved {
-  wait_id: string
-  success: boolean
+  wait_id: string;
+  success: boolean;
   /** matched | timeout | superseded */
-  reason: string
-  duration_ns: number
+  reason: string;
+  duration_ns: number;
 }
 
 export interface LocatorResolved {
   /** human-readable locator description */
-  query: string
-  matched: boolean
-  duration_ns: number
-  tree_version: number
+  query: string;
+  matched: boolean;
+  duration_ns: number;
+  tree_version: number;
 }
 
 export interface BatchStep {
-  batch_id: string
-  index: number
+  batch_id: string;
+  index: number;
   /** tap | type | wait | ... */
-  kind: string
+  kind: string;
 }
 
 export interface DiagnosticEvent {
   /** SystemClock.elapsedRealtimeNanos() on daemon; performance.now()*1e6 on client */
-  mono_ns: number
+  mono_ns: number;
   /** populated on first event per stream for clock sync; 0 otherwise */
-  wall_ms: number
+  wall_ms: number;
   /** "daemon" | "client" */
-  source: string
-  category: DiagnosticCategory
-  action_started?: ActionStarted | undefined
-  action_finished?: ActionFinished | undefined
-  a11y_received?: AccessibilityEventReceived | undefined
-  tree_invalidated?: TreeInvalidated | undefined
-  diff_produced?: DiffProduced | undefined
-  wait_started?: WaitStarted | undefined
-  wait_resolved?: WaitResolved | undefined
-  locator_resolved?: LocatorResolved | undefined
-  batch_step?: BatchStep | undefined
+  source: string;
+  category: DiagnosticCategory;
+  action_started?: ActionStarted | undefined;
+  action_finished?: ActionFinished | undefined;
+  a11y_received?: AccessibilityEventReceived | undefined;
+  tree_invalidated?: TreeInvalidated | undefined;
+  diff_produced?: DiffProduced | undefined;
+  wait_started?: WaitStarted | undefined;
+  wait_resolved?: WaitResolved | undefined;
+  locator_resolved?: LocatorResolved | undefined;
+  batch_step?: BatchStep | undefined;
 }
 
 /** A crash or ANR reported by the system, for any app on the device. */
 export interface AppFailure {
-  kind: AppFailure_Kind
-  package_name: string
-  pid: number
+  kind: AppFailure_Kind;
+  package_name: string;
+  pid: number;
   /** exception line, or the ANR reason */
-  reason: string
+  reason: string;
   /** crashes only */
-  stacktrace: string
+  stacktrace: string;
 }
 
 export enum AppFailure_Kind {
@@ -540,50 +571,50 @@ export enum AppFailure_Kind {
 export function appFailure_KindFromJSON(object: any): AppFailure_Kind {
   switch (object) {
     case 0:
-    case 'CRASH':
-      return AppFailure_Kind.CRASH
+    case "CRASH":
+      return AppFailure_Kind.CRASH;
     case 1:
-    case 'ANR':
-      return AppFailure_Kind.ANR
+    case "ANR":
+      return AppFailure_Kind.ANR;
     case -1:
-    case 'UNRECOGNIZED':
+    case "UNRECOGNIZED":
     default:
-      return AppFailure_Kind.UNRECOGNIZED
+      return AppFailure_Kind.UNRECOGNIZED;
   }
 }
 
 export function appFailure_KindToJSON(object: AppFailure_Kind): string {
   switch (object) {
     case AppFailure_Kind.CRASH:
-      return 'CRASH'
+      return "CRASH";
     case AppFailure_Kind.ANR:
-      return 'ANR'
+      return "ANR";
     case AppFailure_Kind.UNRECOGNIZED:
     default:
-      return 'UNRECOGNIZED'
+      return "UNRECOGNIZED";
   }
 }
 
 export interface UIEvent {
-  type: UIEvent_Type
-  source_id: string
-  text: string
-  timestamp: number
+  type: UIEvent_Type;
+  source_id: string;
+  text: string;
+  timestamp: number;
   /** what actually changed in the tree */
-  diffs: NodeDiff[]
+  diffs: NodeDiff[];
   /** package of the window that changed; set on window transition events */
-  event_package: string
+  event_package: string;
   /** set on NAVIGATION events: incoming screen's resource_id (package prefix stripped) */
-  destination: string
+  destination: string;
   /**
    * Versioned diff stream: diffs transform the tree at base_version into the
    * tree at tree_version. A client whose snapshot is not at base_version has
    * missed an update and must re-fetch with GetTree.
    */
-  base_version: number
-  tree_version: number
+  base_version: number;
+  tree_version: number;
   /** set on APP_FAILURE events */
-  app_failure: AppFailure | undefined
+  app_failure: AppFailure | undefined;
 }
 
 export enum UIEvent_Type {
@@ -601,716 +632,716 @@ export enum UIEvent_Type {
 export function uIEvent_TypeFromJSON(object: any): UIEvent_Type {
   switch (object) {
     case 0:
-    case 'NODE_APPEARED':
-      return UIEvent_Type.NODE_APPEARED
+    case "NODE_APPEARED":
+      return UIEvent_Type.NODE_APPEARED;
     case 1:
-    case 'NODE_DISAPPEARED':
-      return UIEvent_Type.NODE_DISAPPEARED
+    case "NODE_DISAPPEARED":
+      return UIEvent_Type.NODE_DISAPPEARED;
     case 2:
-    case 'TEXT_CHANGED':
-      return UIEvent_Type.TEXT_CHANGED
+    case "TEXT_CHANGED":
+      return UIEvent_Type.TEXT_CHANGED;
     case 3:
-    case 'FOCUS_CHANGED':
-      return UIEvent_Type.FOCUS_CHANGED
+    case "FOCUS_CHANGED":
+      return UIEvent_Type.FOCUS_CHANGED;
     case 4:
-    case 'FRAME_STABLE':
-      return UIEvent_Type.FRAME_STABLE
+    case "FRAME_STABLE":
+      return UIEvent_Type.FRAME_STABLE;
     case 5:
-    case 'NAVIGATION':
-      return UIEvent_Type.NAVIGATION
+    case "NAVIGATION":
+      return UIEvent_Type.NAVIGATION;
     case 6:
-    case 'APP_FAILURE':
-      return UIEvent_Type.APP_FAILURE
+    case "APP_FAILURE":
+      return UIEvent_Type.APP_FAILURE;
     case -1:
-    case 'UNRECOGNIZED':
+    case "UNRECOGNIZED":
     default:
-      return UIEvent_Type.UNRECOGNIZED
+      return UIEvent_Type.UNRECOGNIZED;
   }
 }
 
 export function uIEvent_TypeToJSON(object: UIEvent_Type): string {
   switch (object) {
     case UIEvent_Type.NODE_APPEARED:
-      return 'NODE_APPEARED'
+      return "NODE_APPEARED";
     case UIEvent_Type.NODE_DISAPPEARED:
-      return 'NODE_DISAPPEARED'
+      return "NODE_DISAPPEARED";
     case UIEvent_Type.TEXT_CHANGED:
-      return 'TEXT_CHANGED'
+      return "TEXT_CHANGED";
     case UIEvent_Type.FOCUS_CHANGED:
-      return 'FOCUS_CHANGED'
+      return "FOCUS_CHANGED";
     case UIEvent_Type.FRAME_STABLE:
-      return 'FRAME_STABLE'
+      return "FRAME_STABLE";
     case UIEvent_Type.NAVIGATION:
-      return 'NAVIGATION'
+      return "NAVIGATION";
     case UIEvent_Type.APP_FAILURE:
-      return 'APP_FAILURE'
+      return "APP_FAILURE";
     case UIEvent_Type.UNRECOGNIZED:
     default:
-      return 'UNRECOGNIZED'
+      return "UNRECOGNIZED";
   }
 }
 
 function createBaseHelloRequest(): HelloRequest {
-  return { protocol: 0, client_version: '' }
+  return { protocol: 0, client_version: "" };
 }
 
 export const HelloRequest = {
   encode(message: HelloRequest, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
     if (message.protocol !== 0) {
-      writer.uint32(8).uint32(message.protocol)
+      writer.uint32(8).uint32(message.protocol);
     }
-    if (message.client_version !== '') {
-      writer.uint32(18).string(message.client_version)
+    if (message.client_version !== "") {
+      writer.uint32(18).string(message.client_version);
     }
-    return writer
+    return writer;
   },
 
   decode(input: _m0.Reader | Uint8Array, length?: number): HelloRequest {
-    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input)
-    let end = length === undefined ? reader.len : reader.pos + length
-    const message = createBaseHelloRequest()
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseHelloRequest();
     while (reader.pos < end) {
-      const tag = reader.uint32()
+      const tag = reader.uint32();
       switch (tag >>> 3) {
         case 1:
           if (tag !== 8) {
-            break
+            break;
           }
 
-          message.protocol = reader.uint32()
-          continue
+          message.protocol = reader.uint32();
+          continue;
         case 2:
           if (tag !== 18) {
-            break
+            break;
           }
 
-          message.client_version = reader.string()
-          continue
+          message.client_version = reader.string();
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
-        break
+        break;
       }
-      reader.skipType(tag & 7)
+      reader.skipType(tag & 7);
     }
-    return message
+    return message;
   },
 
   fromJSON(object: any): HelloRequest {
     return {
       protocol: isSet(object.protocol) ? globalThis.Number(object.protocol) : 0,
-      client_version: isSet(object.client_version) ? globalThis.String(object.client_version) : '',
-    }
+      client_version: isSet(object.client_version) ? globalThis.String(object.client_version) : "",
+    };
   },
 
   toJSON(message: HelloRequest): unknown {
-    const obj: any = {}
+    const obj: any = {};
     if (message.protocol !== 0) {
-      obj.protocol = Math.round(message.protocol)
+      obj.protocol = Math.round(message.protocol);
     }
-    if (message.client_version !== '') {
-      obj.client_version = message.client_version
+    if (message.client_version !== "") {
+      obj.client_version = message.client_version;
     }
-    return obj
+    return obj;
   },
 
   create<I extends Exact<DeepPartial<HelloRequest>, I>>(base?: I): HelloRequest {
-    return HelloRequest.fromPartial(base ?? ({} as any))
+    return HelloRequest.fromPartial(base ?? ({} as any));
   },
   fromPartial<I extends Exact<DeepPartial<HelloRequest>, I>>(object: I): HelloRequest {
-    const message = createBaseHelloRequest()
-    message.protocol = object.protocol ?? 0
-    message.client_version = object.client_version ?? ''
-    return message
+    const message = createBaseHelloRequest();
+    message.protocol = object.protocol ?? 0;
+    message.client_version = object.client_version ?? "";
+    return message;
   },
-}
+};
 
 function createBaseHelloResponse(): HelloResponse {
-  return { protocol: 0, version: '', sdk_int: 0, capabilities: [], healthy: false }
+  return { protocol: 0, version: "", sdk_int: 0, capabilities: [], healthy: false };
 }
 
 export const HelloResponse = {
   encode(message: HelloResponse, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
     if (message.protocol !== 0) {
-      writer.uint32(8).uint32(message.protocol)
+      writer.uint32(8).uint32(message.protocol);
     }
-    if (message.version !== '') {
-      writer.uint32(18).string(message.version)
+    if (message.version !== "") {
+      writer.uint32(18).string(message.version);
     }
     if (message.sdk_int !== 0) {
-      writer.uint32(24).int32(message.sdk_int)
+      writer.uint32(24).int32(message.sdk_int);
     }
     for (const v of message.capabilities) {
-      writer.uint32(34).string(v!)
+      writer.uint32(34).string(v!);
     }
     if (message.healthy !== false) {
-      writer.uint32(40).bool(message.healthy)
+      writer.uint32(40).bool(message.healthy);
     }
-    return writer
+    return writer;
   },
 
   decode(input: _m0.Reader | Uint8Array, length?: number): HelloResponse {
-    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input)
-    let end = length === undefined ? reader.len : reader.pos + length
-    const message = createBaseHelloResponse()
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseHelloResponse();
     while (reader.pos < end) {
-      const tag = reader.uint32()
+      const tag = reader.uint32();
       switch (tag >>> 3) {
         case 1:
           if (tag !== 8) {
-            break
+            break;
           }
 
-          message.protocol = reader.uint32()
-          continue
+          message.protocol = reader.uint32();
+          continue;
         case 2:
           if (tag !== 18) {
-            break
+            break;
           }
 
-          message.version = reader.string()
-          continue
+          message.version = reader.string();
+          continue;
         case 3:
           if (tag !== 24) {
-            break
+            break;
           }
 
-          message.sdk_int = reader.int32()
-          continue
+          message.sdk_int = reader.int32();
+          continue;
         case 4:
           if (tag !== 34) {
-            break
+            break;
           }
 
-          message.capabilities.push(reader.string())
-          continue
+          message.capabilities.push(reader.string());
+          continue;
         case 5:
           if (tag !== 40) {
-            break
+            break;
           }
 
-          message.healthy = reader.bool()
-          continue
+          message.healthy = reader.bool();
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
-        break
+        break;
       }
-      reader.skipType(tag & 7)
+      reader.skipType(tag & 7);
     }
-    return message
+    return message;
   },
 
   fromJSON(object: any): HelloResponse {
     return {
       protocol: isSet(object.protocol) ? globalThis.Number(object.protocol) : 0,
-      version: isSet(object.version) ? globalThis.String(object.version) : '',
+      version: isSet(object.version) ? globalThis.String(object.version) : "",
       sdk_int: isSet(object.sdk_int) ? globalThis.Number(object.sdk_int) : 0,
       capabilities: globalThis.Array.isArray(object?.capabilities)
         ? object.capabilities.map((e: any) => globalThis.String(e))
         : [],
       healthy: isSet(object.healthy) ? globalThis.Boolean(object.healthy) : false,
-    }
+    };
   },
 
   toJSON(message: HelloResponse): unknown {
-    const obj: any = {}
+    const obj: any = {};
     if (message.protocol !== 0) {
-      obj.protocol = Math.round(message.protocol)
+      obj.protocol = Math.round(message.protocol);
     }
-    if (message.version !== '') {
-      obj.version = message.version
+    if (message.version !== "") {
+      obj.version = message.version;
     }
     if (message.sdk_int !== 0) {
-      obj.sdk_int = Math.round(message.sdk_int)
+      obj.sdk_int = Math.round(message.sdk_int);
     }
     if (message.capabilities?.length) {
-      obj.capabilities = message.capabilities
+      obj.capabilities = message.capabilities;
     }
     if (message.healthy !== false) {
-      obj.healthy = message.healthy
+      obj.healthy = message.healthy;
     }
-    return obj
+    return obj;
   },
 
   create<I extends Exact<DeepPartial<HelloResponse>, I>>(base?: I): HelloResponse {
-    return HelloResponse.fromPartial(base ?? ({} as any))
+    return HelloResponse.fromPartial(base ?? ({} as any));
   },
   fromPartial<I extends Exact<DeepPartial<HelloResponse>, I>>(object: I): HelloResponse {
-    const message = createBaseHelloResponse()
-    message.protocol = object.protocol ?? 0
-    message.version = object.version ?? ''
-    message.sdk_int = object.sdk_int ?? 0
-    message.capabilities = object.capabilities?.map((e) => e) || []
-    message.healthy = object.healthy ?? false
-    return message
+    const message = createBaseHelloResponse();
+    message.protocol = object.protocol ?? 0;
+    message.version = object.version ?? "";
+    message.sdk_int = object.sdk_int ?? 0;
+    message.capabilities = object.capabilities?.map((e) => e) || [];
+    message.healthy = object.healthy ?? false;
+    return message;
   },
-}
+};
 
 function createBaseScrollRequest(): ScrollRequest {
-  return { node_key: '', forward: false }
+  return { node_key: "", forward: false };
 }
 
 export const ScrollRequest = {
   encode(message: ScrollRequest, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
-    if (message.node_key !== '') {
-      writer.uint32(10).string(message.node_key)
+    if (message.node_key !== "") {
+      writer.uint32(10).string(message.node_key);
     }
     if (message.forward !== false) {
-      writer.uint32(16).bool(message.forward)
+      writer.uint32(16).bool(message.forward);
     }
-    return writer
+    return writer;
   },
 
   decode(input: _m0.Reader | Uint8Array, length?: number): ScrollRequest {
-    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input)
-    let end = length === undefined ? reader.len : reader.pos + length
-    const message = createBaseScrollRequest()
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseScrollRequest();
     while (reader.pos < end) {
-      const tag = reader.uint32()
+      const tag = reader.uint32();
       switch (tag >>> 3) {
         case 1:
           if (tag !== 10) {
-            break
+            break;
           }
 
-          message.node_key = reader.string()
-          continue
+          message.node_key = reader.string();
+          continue;
         case 2:
           if (tag !== 16) {
-            break
+            break;
           }
 
-          message.forward = reader.bool()
-          continue
+          message.forward = reader.bool();
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
-        break
+        break;
       }
-      reader.skipType(tag & 7)
+      reader.skipType(tag & 7);
     }
-    return message
+    return message;
   },
 
   fromJSON(object: any): ScrollRequest {
     return {
-      node_key: isSet(object.node_key) ? globalThis.String(object.node_key) : '',
+      node_key: isSet(object.node_key) ? globalThis.String(object.node_key) : "",
       forward: isSet(object.forward) ? globalThis.Boolean(object.forward) : false,
-    }
+    };
   },
 
   toJSON(message: ScrollRequest): unknown {
-    const obj: any = {}
-    if (message.node_key !== '') {
-      obj.node_key = message.node_key
+    const obj: any = {};
+    if (message.node_key !== "") {
+      obj.node_key = message.node_key;
     }
     if (message.forward !== false) {
-      obj.forward = message.forward
+      obj.forward = message.forward;
     }
-    return obj
+    return obj;
   },
 
   create<I extends Exact<DeepPartial<ScrollRequest>, I>>(base?: I): ScrollRequest {
-    return ScrollRequest.fromPartial(base ?? ({} as any))
+    return ScrollRequest.fromPartial(base ?? ({} as any));
   },
   fromPartial<I extends Exact<DeepPartial<ScrollRequest>, I>>(object: I): ScrollRequest {
-    const message = createBaseScrollRequest()
-    message.node_key = object.node_key ?? ''
-    message.forward = object.forward ?? false
-    return message
+    const message = createBaseScrollRequest();
+    message.node_key = object.node_key ?? "";
+    message.forward = object.forward ?? false;
+    return message;
   },
-}
+};
 
 function createBasePressKeyRequest(): PressKeyRequest {
-  return { key: '' }
+  return { key: "" };
 }
 
 export const PressKeyRequest = {
   encode(message: PressKeyRequest, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
-    if (message.key !== '') {
-      writer.uint32(10).string(message.key)
+    if (message.key !== "") {
+      writer.uint32(10).string(message.key);
     }
-    return writer
+    return writer;
   },
 
   decode(input: _m0.Reader | Uint8Array, length?: number): PressKeyRequest {
-    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input)
-    let end = length === undefined ? reader.len : reader.pos + length
-    const message = createBasePressKeyRequest()
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBasePressKeyRequest();
     while (reader.pos < end) {
-      const tag = reader.uint32()
+      const tag = reader.uint32();
       switch (tag >>> 3) {
         case 1:
           if (tag !== 10) {
-            break
+            break;
           }
 
-          message.key = reader.string()
-          continue
+          message.key = reader.string();
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
-        break
+        break;
       }
-      reader.skipType(tag & 7)
+      reader.skipType(tag & 7);
     }
-    return message
+    return message;
   },
 
   fromJSON(object: any): PressKeyRequest {
-    return { key: isSet(object.key) ? globalThis.String(object.key) : '' }
+    return { key: isSet(object.key) ? globalThis.String(object.key) : "" };
   },
 
   toJSON(message: PressKeyRequest): unknown {
-    const obj: any = {}
-    if (message.key !== '') {
-      obj.key = message.key
+    const obj: any = {};
+    if (message.key !== "") {
+      obj.key = message.key;
     }
-    return obj
+    return obj;
   },
 
   create<I extends Exact<DeepPartial<PressKeyRequest>, I>>(base?: I): PressKeyRequest {
-    return PressKeyRequest.fromPartial(base ?? ({} as any))
+    return PressKeyRequest.fromPartial(base ?? ({} as any));
   },
   fromPartial<I extends Exact<DeepPartial<PressKeyRequest>, I>>(object: I): PressKeyRequest {
-    const message = createBasePressKeyRequest()
-    message.key = object.key ?? ''
-    return message
+    const message = createBasePressKeyRequest();
+    message.key = object.key ?? "";
+    return message;
   },
-}
+};
 
 function createBaseClearTextRequest(): ClearTextRequest {
-  return { index: 0 }
+  return { index: 0 };
 }
 
 export const ClearTextRequest = {
   encode(message: ClearTextRequest, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
     if (message.index !== 0) {
-      writer.uint32(8).int32(message.index)
+      writer.uint32(8).int32(message.index);
     }
-    return writer
+    return writer;
   },
 
   decode(input: _m0.Reader | Uint8Array, length?: number): ClearTextRequest {
-    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input)
-    let end = length === undefined ? reader.len : reader.pos + length
-    const message = createBaseClearTextRequest()
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseClearTextRequest();
     while (reader.pos < end) {
-      const tag = reader.uint32()
+      const tag = reader.uint32();
       switch (tag >>> 3) {
         case 1:
           if (tag !== 8) {
-            break
+            break;
           }
 
-          message.index = reader.int32()
-          continue
+          message.index = reader.int32();
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
-        break
+        break;
       }
-      reader.skipType(tag & 7)
+      reader.skipType(tag & 7);
     }
-    return message
+    return message;
   },
 
   fromJSON(object: any): ClearTextRequest {
-    return { index: isSet(object.index) ? globalThis.Number(object.index) : 0 }
+    return { index: isSet(object.index) ? globalThis.Number(object.index) : 0 };
   },
 
   toJSON(message: ClearTextRequest): unknown {
-    const obj: any = {}
+    const obj: any = {};
     if (message.index !== 0) {
-      obj.index = Math.round(message.index)
+      obj.index = Math.round(message.index);
     }
-    return obj
+    return obj;
   },
 
   create<I extends Exact<DeepPartial<ClearTextRequest>, I>>(base?: I): ClearTextRequest {
-    return ClearTextRequest.fromPartial(base ?? ({} as any))
+    return ClearTextRequest.fromPartial(base ?? ({} as any));
   },
   fromPartial<I extends Exact<DeepPartial<ClearTextRequest>, I>>(object: I): ClearTextRequest {
-    const message = createBaseClearTextRequest()
-    message.index = object.index ?? 0
-    return message
+    const message = createBaseClearTextRequest();
+    message.index = object.index ?? 0;
+    return message;
   },
-}
+};
 
 function createBaseTapRequest(): TapRequest {
-  return { x: 0, y: 0 }
+  return { x: 0, y: 0 };
 }
 
 export const TapRequest = {
   encode(message: TapRequest, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
     if (message.x !== 0) {
-      writer.uint32(13).float(message.x)
+      writer.uint32(13).float(message.x);
     }
     if (message.y !== 0) {
-      writer.uint32(21).float(message.y)
+      writer.uint32(21).float(message.y);
     }
-    return writer
+    return writer;
   },
 
   decode(input: _m0.Reader | Uint8Array, length?: number): TapRequest {
-    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input)
-    let end = length === undefined ? reader.len : reader.pos + length
-    const message = createBaseTapRequest()
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseTapRequest();
     while (reader.pos < end) {
-      const tag = reader.uint32()
+      const tag = reader.uint32();
       switch (tag >>> 3) {
         case 1:
           if (tag !== 13) {
-            break
+            break;
           }
 
-          message.x = reader.float()
-          continue
+          message.x = reader.float();
+          continue;
         case 2:
           if (tag !== 21) {
-            break
+            break;
           }
 
-          message.y = reader.float()
-          continue
+          message.y = reader.float();
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
-        break
+        break;
       }
-      reader.skipType(tag & 7)
+      reader.skipType(tag & 7);
     }
-    return message
+    return message;
   },
 
   fromJSON(object: any): TapRequest {
     return {
       x: isSet(object.x) ? globalThis.Number(object.x) : 0,
       y: isSet(object.y) ? globalThis.Number(object.y) : 0,
-    }
+    };
   },
 
   toJSON(message: TapRequest): unknown {
-    const obj: any = {}
+    const obj: any = {};
     if (message.x !== 0) {
-      obj.x = message.x
+      obj.x = message.x;
     }
     if (message.y !== 0) {
-      obj.y = message.y
+      obj.y = message.y;
     }
-    return obj
+    return obj;
   },
 
   create<I extends Exact<DeepPartial<TapRequest>, I>>(base?: I): TapRequest {
-    return TapRequest.fromPartial(base ?? ({} as any))
+    return TapRequest.fromPartial(base ?? ({} as any));
   },
   fromPartial<I extends Exact<DeepPartial<TapRequest>, I>>(object: I): TapRequest {
-    const message = createBaseTapRequest()
-    message.x = object.x ?? 0
-    message.y = object.y ?? 0
-    return message
+    const message = createBaseTapRequest();
+    message.x = object.x ?? 0;
+    message.y = object.y ?? 0;
+    return message;
   },
-}
+};
 
 function createBaseTypeRequest(): TypeRequest {
-  return { text: '' }
+  return { text: "" };
 }
 
 export const TypeRequest = {
   encode(message: TypeRequest, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
-    if (message.text !== '') {
-      writer.uint32(10).string(message.text)
+    if (message.text !== "") {
+      writer.uint32(10).string(message.text);
     }
-    return writer
+    return writer;
   },
 
   decode(input: _m0.Reader | Uint8Array, length?: number): TypeRequest {
-    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input)
-    let end = length === undefined ? reader.len : reader.pos + length
-    const message = createBaseTypeRequest()
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseTypeRequest();
     while (reader.pos < end) {
-      const tag = reader.uint32()
+      const tag = reader.uint32();
       switch (tag >>> 3) {
         case 1:
           if (tag !== 10) {
-            break
+            break;
           }
 
-          message.text = reader.string()
-          continue
+          message.text = reader.string();
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
-        break
+        break;
       }
-      reader.skipType(tag & 7)
+      reader.skipType(tag & 7);
     }
-    return message
+    return message;
   },
 
   fromJSON(object: any): TypeRequest {
-    return { text: isSet(object.text) ? globalThis.String(object.text) : '' }
+    return { text: isSet(object.text) ? globalThis.String(object.text) : "" };
   },
 
   toJSON(message: TypeRequest): unknown {
-    const obj: any = {}
-    if (message.text !== '') {
-      obj.text = message.text
+    const obj: any = {};
+    if (message.text !== "") {
+      obj.text = message.text;
     }
-    return obj
+    return obj;
   },
 
   create<I extends Exact<DeepPartial<TypeRequest>, I>>(base?: I): TypeRequest {
-    return TypeRequest.fromPartial(base ?? ({} as any))
+    return TypeRequest.fromPartial(base ?? ({} as any));
   },
   fromPartial<I extends Exact<DeepPartial<TypeRequest>, I>>(object: I): TypeRequest {
-    const message = createBaseTypeRequest()
-    message.text = object.text ?? ''
-    return message
+    const message = createBaseTypeRequest();
+    message.text = object.text ?? "";
+    return message;
   },
-}
+};
 
 function createBaseTypeIntoNthRequest(): TypeIntoNthRequest {
-  return { index: 0, text: '' }
+  return { index: 0, text: "" };
 }
 
 export const TypeIntoNthRequest = {
   encode(message: TypeIntoNthRequest, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
     if (message.index !== 0) {
-      writer.uint32(8).int32(message.index)
+      writer.uint32(8).int32(message.index);
     }
-    if (message.text !== '') {
-      writer.uint32(18).string(message.text)
+    if (message.text !== "") {
+      writer.uint32(18).string(message.text);
     }
-    return writer
+    return writer;
   },
 
   decode(input: _m0.Reader | Uint8Array, length?: number): TypeIntoNthRequest {
-    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input)
-    let end = length === undefined ? reader.len : reader.pos + length
-    const message = createBaseTypeIntoNthRequest()
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseTypeIntoNthRequest();
     while (reader.pos < end) {
-      const tag = reader.uint32()
+      const tag = reader.uint32();
       switch (tag >>> 3) {
         case 1:
           if (tag !== 8) {
-            break
+            break;
           }
 
-          message.index = reader.int32()
-          continue
+          message.index = reader.int32();
+          continue;
         case 2:
           if (tag !== 18) {
-            break
+            break;
           }
 
-          message.text = reader.string()
-          continue
+          message.text = reader.string();
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
-        break
+        break;
       }
-      reader.skipType(tag & 7)
+      reader.skipType(tag & 7);
     }
-    return message
+    return message;
   },
 
   fromJSON(object: any): TypeIntoNthRequest {
     return {
       index: isSet(object.index) ? globalThis.Number(object.index) : 0,
-      text: isSet(object.text) ? globalThis.String(object.text) : '',
-    }
+      text: isSet(object.text) ? globalThis.String(object.text) : "",
+    };
   },
 
   toJSON(message: TypeIntoNthRequest): unknown {
-    const obj: any = {}
+    const obj: any = {};
     if (message.index !== 0) {
-      obj.index = Math.round(message.index)
+      obj.index = Math.round(message.index);
     }
-    if (message.text !== '') {
-      obj.text = message.text
+    if (message.text !== "") {
+      obj.text = message.text;
     }
-    return obj
+    return obj;
   },
 
   create<I extends Exact<DeepPartial<TypeIntoNthRequest>, I>>(base?: I): TypeIntoNthRequest {
-    return TypeIntoNthRequest.fromPartial(base ?? ({} as any))
+    return TypeIntoNthRequest.fromPartial(base ?? ({} as any));
   },
   fromPartial<I extends Exact<DeepPartial<TypeIntoNthRequest>, I>>(object: I): TypeIntoNthRequest {
-    const message = createBaseTypeIntoNthRequest()
-    message.index = object.index ?? 0
-    message.text = object.text ?? ''
-    return message
+    const message = createBaseTypeIntoNthRequest();
+    message.index = object.index ?? 0;
+    message.text = object.text ?? "";
+    return message;
   },
-}
+};
 
 function createBaseSwipeRequest(): SwipeRequest {
-  return { x1: 0, y1: 0, x2: 0, y2: 0, ms: 0 }
+  return { x1: 0, y1: 0, x2: 0, y2: 0, ms: 0 };
 }
 
 export const SwipeRequest = {
   encode(message: SwipeRequest, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
     if (message.x1 !== 0) {
-      writer.uint32(13).float(message.x1)
+      writer.uint32(13).float(message.x1);
     }
     if (message.y1 !== 0) {
-      writer.uint32(21).float(message.y1)
+      writer.uint32(21).float(message.y1);
     }
     if (message.x2 !== 0) {
-      writer.uint32(29).float(message.x2)
+      writer.uint32(29).float(message.x2);
     }
     if (message.y2 !== 0) {
-      writer.uint32(37).float(message.y2)
+      writer.uint32(37).float(message.y2);
     }
     if (message.ms !== 0) {
-      writer.uint32(40).int32(message.ms)
+      writer.uint32(40).int32(message.ms);
     }
-    return writer
+    return writer;
   },
 
   decode(input: _m0.Reader | Uint8Array, length?: number): SwipeRequest {
-    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input)
-    let end = length === undefined ? reader.len : reader.pos + length
-    const message = createBaseSwipeRequest()
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseSwipeRequest();
     while (reader.pos < end) {
-      const tag = reader.uint32()
+      const tag = reader.uint32();
       switch (tag >>> 3) {
         case 1:
           if (tag !== 13) {
-            break
+            break;
           }
 
-          message.x1 = reader.float()
-          continue
+          message.x1 = reader.float();
+          continue;
         case 2:
           if (tag !== 21) {
-            break
+            break;
           }
 
-          message.y1 = reader.float()
-          continue
+          message.y1 = reader.float();
+          continue;
         case 3:
           if (tag !== 29) {
-            break
+            break;
           }
 
-          message.x2 = reader.float()
-          continue
+          message.x2 = reader.float();
+          continue;
         case 4:
           if (tag !== 37) {
-            break
+            break;
           }
 
-          message.y2 = reader.float()
-          continue
+          message.y2 = reader.float();
+          continue;
         case 5:
           if (tag !== 40) {
-            break
+            break;
           }
 
-          message.ms = reader.int32()
-          continue
+          message.ms = reader.int32();
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
-        break
+        break;
       }
-      reader.skipType(tag & 7)
+      reader.skipType(tag & 7);
     }
-    return message
+    return message;
   },
 
   fromJSON(object: any): SwipeRequest {
@@ -1320,258 +1351,258 @@ export const SwipeRequest = {
       x2: isSet(object.x2) ? globalThis.Number(object.x2) : 0,
       y2: isSet(object.y2) ? globalThis.Number(object.y2) : 0,
       ms: isSet(object.ms) ? globalThis.Number(object.ms) : 0,
-    }
+    };
   },
 
   toJSON(message: SwipeRequest): unknown {
-    const obj: any = {}
+    const obj: any = {};
     if (message.x1 !== 0) {
-      obj.x1 = message.x1
+      obj.x1 = message.x1;
     }
     if (message.y1 !== 0) {
-      obj.y1 = message.y1
+      obj.y1 = message.y1;
     }
     if (message.x2 !== 0) {
-      obj.x2 = message.x2
+      obj.x2 = message.x2;
     }
     if (message.y2 !== 0) {
-      obj.y2 = message.y2
+      obj.y2 = message.y2;
     }
     if (message.ms !== 0) {
-      obj.ms = Math.round(message.ms)
+      obj.ms = Math.round(message.ms);
     }
-    return obj
+    return obj;
   },
 
   create<I extends Exact<DeepPartial<SwipeRequest>, I>>(base?: I): SwipeRequest {
-    return SwipeRequest.fromPartial(base ?? ({} as any))
+    return SwipeRequest.fromPartial(base ?? ({} as any));
   },
   fromPartial<I extends Exact<DeepPartial<SwipeRequest>, I>>(object: I): SwipeRequest {
-    const message = createBaseSwipeRequest()
-    message.x1 = object.x1 ?? 0
-    message.y1 = object.y1 ?? 0
-    message.x2 = object.x2 ?? 0
-    message.y2 = object.y2 ?? 0
-    message.ms = object.ms ?? 0
-    return message
+    const message = createBaseSwipeRequest();
+    message.x1 = object.x1 ?? 0;
+    message.y1 = object.y1 ?? 0;
+    message.x2 = object.x2 ?? 0;
+    message.y2 = object.y2 ?? 0;
+    message.ms = object.ms ?? 0;
+    return message;
   },
-}
+};
 
 function createBaseActionResult(): ActionResult {
-  return { success: false, error: '', started_at: 0, finished_at: 0, tree_version: 0 }
+  return { success: false, error: "", started_at: 0, finished_at: 0, tree_version: 0 };
 }
 
 export const ActionResult = {
   encode(message: ActionResult, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
     if (message.success !== false) {
-      writer.uint32(8).bool(message.success)
+      writer.uint32(8).bool(message.success);
     }
-    if (message.error !== '') {
-      writer.uint32(18).string(message.error)
+    if (message.error !== "") {
+      writer.uint32(18).string(message.error);
     }
     if (message.started_at !== 0) {
-      writer.uint32(24).int64(message.started_at)
+      writer.uint32(24).int64(message.started_at);
     }
     if (message.finished_at !== 0) {
-      writer.uint32(32).int64(message.finished_at)
+      writer.uint32(32).int64(message.finished_at);
     }
     if (message.tree_version !== 0) {
-      writer.uint32(40).uint32(message.tree_version)
+      writer.uint32(40).uint32(message.tree_version);
     }
-    return writer
+    return writer;
   },
 
   decode(input: _m0.Reader | Uint8Array, length?: number): ActionResult {
-    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input)
-    let end = length === undefined ? reader.len : reader.pos + length
-    const message = createBaseActionResult()
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseActionResult();
     while (reader.pos < end) {
-      const tag = reader.uint32()
+      const tag = reader.uint32();
       switch (tag >>> 3) {
         case 1:
           if (tag !== 8) {
-            break
+            break;
           }
 
-          message.success = reader.bool()
-          continue
+          message.success = reader.bool();
+          continue;
         case 2:
           if (tag !== 18) {
-            break
+            break;
           }
 
-          message.error = reader.string()
-          continue
+          message.error = reader.string();
+          continue;
         case 3:
           if (tag !== 24) {
-            break
+            break;
           }
 
-          message.started_at = longToNumber(reader.int64() as Long)
-          continue
+          message.started_at = longToNumber(reader.int64() as Long);
+          continue;
         case 4:
           if (tag !== 32) {
-            break
+            break;
           }
 
-          message.finished_at = longToNumber(reader.int64() as Long)
-          continue
+          message.finished_at = longToNumber(reader.int64() as Long);
+          continue;
         case 5:
           if (tag !== 40) {
-            break
+            break;
           }
 
-          message.tree_version = reader.uint32()
-          continue
+          message.tree_version = reader.uint32();
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
-        break
+        break;
       }
-      reader.skipType(tag & 7)
+      reader.skipType(tag & 7);
     }
-    return message
+    return message;
   },
 
   fromJSON(object: any): ActionResult {
     return {
       success: isSet(object.success) ? globalThis.Boolean(object.success) : false,
-      error: isSet(object.error) ? globalThis.String(object.error) : '',
+      error: isSet(object.error) ? globalThis.String(object.error) : "",
       started_at: isSet(object.started_at) ? globalThis.Number(object.started_at) : 0,
       finished_at: isSet(object.finished_at) ? globalThis.Number(object.finished_at) : 0,
       tree_version: isSet(object.tree_version) ? globalThis.Number(object.tree_version) : 0,
-    }
+    };
   },
 
   toJSON(message: ActionResult): unknown {
-    const obj: any = {}
+    const obj: any = {};
     if (message.success !== false) {
-      obj.success = message.success
+      obj.success = message.success;
     }
-    if (message.error !== '') {
-      obj.error = message.error
+    if (message.error !== "") {
+      obj.error = message.error;
     }
     if (message.started_at !== 0) {
-      obj.started_at = Math.round(message.started_at)
+      obj.started_at = Math.round(message.started_at);
     }
     if (message.finished_at !== 0) {
-      obj.finished_at = Math.round(message.finished_at)
+      obj.finished_at = Math.round(message.finished_at);
     }
     if (message.tree_version !== 0) {
-      obj.tree_version = Math.round(message.tree_version)
+      obj.tree_version = Math.round(message.tree_version);
     }
-    return obj
+    return obj;
   },
 
   create<I extends Exact<DeepPartial<ActionResult>, I>>(base?: I): ActionResult {
-    return ActionResult.fromPartial(base ?? ({} as any))
+    return ActionResult.fromPartial(base ?? ({} as any));
   },
   fromPartial<I extends Exact<DeepPartial<ActionResult>, I>>(object: I): ActionResult {
-    const message = createBaseActionResult()
-    message.success = object.success ?? false
-    message.error = object.error ?? ''
-    message.started_at = object.started_at ?? 0
-    message.finished_at = object.finished_at ?? 0
-    message.tree_version = object.tree_version ?? 0
-    return message
+    const message = createBaseActionResult();
+    message.success = object.success ?? false;
+    message.error = object.error ?? "";
+    message.started_at = object.started_at ?? 0;
+    message.finished_at = object.finished_at ?? 0;
+    message.tree_version = object.tree_version ?? 0;
+    return message;
   },
-}
+};
 
 function createBaseEmpty(): Empty {
-  return {}
+  return {};
 }
 
 export const Empty = {
   encode(_: Empty, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
-    return writer
+    return writer;
   },
 
   decode(input: _m0.Reader | Uint8Array, length?: number): Empty {
-    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input)
-    let end = length === undefined ? reader.len : reader.pos + length
-    const message = createBaseEmpty()
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseEmpty();
     while (reader.pos < end) {
-      const tag = reader.uint32()
+      const tag = reader.uint32();
       switch (tag >>> 3) {
       }
       if ((tag & 7) === 4 || tag === 0) {
-        break
+        break;
       }
-      reader.skipType(tag & 7)
+      reader.skipType(tag & 7);
     }
-    return message
+    return message;
   },
 
   fromJSON(_: any): Empty {
-    return {}
+    return {};
   },
 
   toJSON(_: Empty): unknown {
-    const obj: any = {}
-    return obj
+    const obj: any = {};
+    return obj;
   },
 
   create<I extends Exact<DeepPartial<Empty>, I>>(base?: I): Empty {
-    return Empty.fromPartial(base ?? ({} as any))
+    return Empty.fromPartial(base ?? ({} as any));
   },
   fromPartial<I extends Exact<DeepPartial<Empty>, I>>(_: I): Empty {
-    const message = createBaseEmpty()
-    return message
+    const message = createBaseEmpty();
+    return message;
   },
-}
+};
 
 function createBaseScreenshotResult(): ScreenshotResult {
-  return { jpeg: Buffer.alloc(0), width: 0, height: 0 }
+  return { jpeg: Buffer.alloc(0), width: 0, height: 0 };
 }
 
 export const ScreenshotResult = {
   encode(message: ScreenshotResult, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
     if (message.jpeg.length !== 0) {
-      writer.uint32(10).bytes(message.jpeg)
+      writer.uint32(10).bytes(message.jpeg);
     }
     if (message.width !== 0) {
-      writer.uint32(16).int32(message.width)
+      writer.uint32(16).int32(message.width);
     }
     if (message.height !== 0) {
-      writer.uint32(24).int32(message.height)
+      writer.uint32(24).int32(message.height);
     }
-    return writer
+    return writer;
   },
 
   decode(input: _m0.Reader | Uint8Array, length?: number): ScreenshotResult {
-    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input)
-    let end = length === undefined ? reader.len : reader.pos + length
-    const message = createBaseScreenshotResult()
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseScreenshotResult();
     while (reader.pos < end) {
-      const tag = reader.uint32()
+      const tag = reader.uint32();
       switch (tag >>> 3) {
         case 1:
           if (tag !== 10) {
-            break
+            break;
           }
 
-          message.jpeg = reader.bytes() as Buffer
-          continue
+          message.jpeg = reader.bytes() as Buffer;
+          continue;
         case 2:
           if (tag !== 16) {
-            break
+            break;
           }
 
-          message.width = reader.int32()
-          continue
+          message.width = reader.int32();
+          continue;
         case 3:
           if (tag !== 24) {
-            break
+            break;
           }
 
-          message.height = reader.int32()
-          continue
+          message.height = reader.int32();
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
-        break
+        break;
       }
-      reader.skipType(tag & 7)
+      reader.skipType(tag & 7);
     }
-    return message
+    return message;
   },
 
   fromJSON(object: any): ScreenshotResult {
@@ -1579,172 +1610,172 @@ export const ScreenshotResult = {
       jpeg: isSet(object.jpeg) ? Buffer.from(bytesFromBase64(object.jpeg)) : Buffer.alloc(0),
       width: isSet(object.width) ? globalThis.Number(object.width) : 0,
       height: isSet(object.height) ? globalThis.Number(object.height) : 0,
-    }
+    };
   },
 
   toJSON(message: ScreenshotResult): unknown {
-    const obj: any = {}
+    const obj: any = {};
     if (message.jpeg.length !== 0) {
-      obj.jpeg = base64FromBytes(message.jpeg)
+      obj.jpeg = base64FromBytes(message.jpeg);
     }
     if (message.width !== 0) {
-      obj.width = Math.round(message.width)
+      obj.width = Math.round(message.width);
     }
     if (message.height !== 0) {
-      obj.height = Math.round(message.height)
+      obj.height = Math.round(message.height);
     }
-    return obj
+    return obj;
   },
 
   create<I extends Exact<DeepPartial<ScreenshotResult>, I>>(base?: I): ScreenshotResult {
-    return ScreenshotResult.fromPartial(base ?? ({} as any))
+    return ScreenshotResult.fromPartial(base ?? ({} as any));
   },
   fromPartial<I extends Exact<DeepPartial<ScreenshotResult>, I>>(object: I): ScreenshotResult {
-    const message = createBaseScreenshotResult()
-    message.jpeg = object.jpeg ?? Buffer.alloc(0)
-    message.width = object.width ?? 0
-    message.height = object.height ?? 0
-    return message
+    const message = createBaseScreenshotResult();
+    message.jpeg = object.jpeg ?? Buffer.alloc(0);
+    message.width = object.width ?? 0;
+    message.height = object.height ?? 0;
+    return message;
   },
-}
+};
 
 function createBaseKeyboardState(): KeyboardState {
-  return { visible: false }
+  return { visible: false };
 }
 
 export const KeyboardState = {
   encode(message: KeyboardState, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
     if (message.visible !== false) {
-      writer.uint32(8).bool(message.visible)
+      writer.uint32(8).bool(message.visible);
     }
-    return writer
+    return writer;
   },
 
   decode(input: _m0.Reader | Uint8Array, length?: number): KeyboardState {
-    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input)
-    let end = length === undefined ? reader.len : reader.pos + length
-    const message = createBaseKeyboardState()
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseKeyboardState();
     while (reader.pos < end) {
-      const tag = reader.uint32()
+      const tag = reader.uint32();
       switch (tag >>> 3) {
         case 1:
           if (tag !== 8) {
-            break
+            break;
           }
 
-          message.visible = reader.bool()
-          continue
+          message.visible = reader.bool();
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
-        break
+        break;
       }
-      reader.skipType(tag & 7)
+      reader.skipType(tag & 7);
     }
-    return message
+    return message;
   },
 
   fromJSON(object: any): KeyboardState {
-    return { visible: isSet(object.visible) ? globalThis.Boolean(object.visible) : false }
+    return { visible: isSet(object.visible) ? globalThis.Boolean(object.visible) : false };
   },
 
   toJSON(message: KeyboardState): unknown {
-    const obj: any = {}
+    const obj: any = {};
     if (message.visible !== false) {
-      obj.visible = message.visible
+      obj.visible = message.visible;
     }
-    return obj
+    return obj;
   },
 
   create<I extends Exact<DeepPartial<KeyboardState>, I>>(base?: I): KeyboardState {
-    return KeyboardState.fromPartial(base ?? ({} as any))
+    return KeyboardState.fromPartial(base ?? ({} as any));
   },
   fromPartial<I extends Exact<DeepPartial<KeyboardState>, I>>(object: I): KeyboardState {
-    const message = createBaseKeyboardState()
-    message.visible = object.visible ?? false
-    return message
+    const message = createBaseKeyboardState();
+    message.visible = object.visible ?? false;
+    return message;
   },
-}
+};
 
 function createBaseAccessibilityTree(): AccessibilityTree {
-  return { nodes: [], version: 0 }
+  return { nodes: [], version: 0 };
 }
 
 export const AccessibilityTree = {
   encode(message: AccessibilityTree, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
     for (const v of message.nodes) {
-      AccessibilityNode.encode(v!, writer.uint32(10).fork()).ldelim()
+      AccessibilityNode.encode(v!, writer.uint32(10).fork()).ldelim();
     }
     if (message.version !== 0) {
-      writer.uint32(16).uint32(message.version)
+      writer.uint32(16).uint32(message.version);
     }
-    return writer
+    return writer;
   },
 
   decode(input: _m0.Reader | Uint8Array, length?: number): AccessibilityTree {
-    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input)
-    let end = length === undefined ? reader.len : reader.pos + length
-    const message = createBaseAccessibilityTree()
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseAccessibilityTree();
     while (reader.pos < end) {
-      const tag = reader.uint32()
+      const tag = reader.uint32();
       switch (tag >>> 3) {
         case 1:
           if (tag !== 10) {
-            break
+            break;
           }
 
-          message.nodes.push(AccessibilityNode.decode(reader, reader.uint32()))
-          continue
+          message.nodes.push(AccessibilityNode.decode(reader, reader.uint32()));
+          continue;
         case 2:
           if (tag !== 16) {
-            break
+            break;
           }
 
-          message.version = reader.uint32()
-          continue
+          message.version = reader.uint32();
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
-        break
+        break;
       }
-      reader.skipType(tag & 7)
+      reader.skipType(tag & 7);
     }
-    return message
+    return message;
   },
 
   fromJSON(object: any): AccessibilityTree {
     return {
       nodes: globalThis.Array.isArray(object?.nodes) ? object.nodes.map((e: any) => AccessibilityNode.fromJSON(e)) : [],
       version: isSet(object.version) ? globalThis.Number(object.version) : 0,
-    }
+    };
   },
 
   toJSON(message: AccessibilityTree): unknown {
-    const obj: any = {}
+    const obj: any = {};
     if (message.nodes?.length) {
-      obj.nodes = message.nodes.map((e) => AccessibilityNode.toJSON(e))
+      obj.nodes = message.nodes.map((e) => AccessibilityNode.toJSON(e));
     }
     if (message.version !== 0) {
-      obj.version = Math.round(message.version)
+      obj.version = Math.round(message.version);
     }
-    return obj
+    return obj;
   },
 
   create<I extends Exact<DeepPartial<AccessibilityTree>, I>>(base?: I): AccessibilityTree {
-    return AccessibilityTree.fromPartial(base ?? ({} as any))
+    return AccessibilityTree.fromPartial(base ?? ({} as any));
   },
   fromPartial<I extends Exact<DeepPartial<AccessibilityTree>, I>>(object: I): AccessibilityTree {
-    const message = createBaseAccessibilityTree()
-    message.nodes = object.nodes?.map((e) => AccessibilityNode.fromPartial(e)) || []
-    message.version = object.version ?? 0
-    return message
+    const message = createBaseAccessibilityTree();
+    message.nodes = object.nodes?.map((e) => AccessibilityNode.fromPartial(e)) || [];
+    message.version = object.version ?? 0;
+    return message;
   },
-}
+};
 
 function createBaseAccessibilityNode(): AccessibilityNode {
   return {
-    resource_id: '',
-    class_name: '',
-    text: '',
-    content_desc: '',
+    resource_id: "",
+    class_name: "",
+    text: "",
+    content_desc: "",
     clickable: false,
     focused: false,
     bounds: undefined,
@@ -1754,309 +1785,309 @@ function createBaseAccessibilityNode(): AccessibilityNode {
     checked: false,
     editable: false,
     scrollable: false,
-    node_key: '',
+    node_key: "",
     content_hash: 0,
     long_clickable: false,
     focusable: false,
     selected: false,
     checkable: false,
     password: false,
-    hint: '',
-    package_name: '',
+    hint: "",
+    package_name: "",
     actions: [],
-    role_description: '',
+    role_description: "",
     window_id: 0,
-    window_type: '',
-  }
+    window_type: "",
+  };
 }
 
 export const AccessibilityNode = {
   encode(message: AccessibilityNode, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
-    if (message.resource_id !== '') {
-      writer.uint32(10).string(message.resource_id)
+    if (message.resource_id !== "") {
+      writer.uint32(10).string(message.resource_id);
     }
-    if (message.class_name !== '') {
-      writer.uint32(18).string(message.class_name)
+    if (message.class_name !== "") {
+      writer.uint32(18).string(message.class_name);
     }
-    if (message.text !== '') {
-      writer.uint32(26).string(message.text)
+    if (message.text !== "") {
+      writer.uint32(26).string(message.text);
     }
-    if (message.content_desc !== '') {
-      writer.uint32(34).string(message.content_desc)
+    if (message.content_desc !== "") {
+      writer.uint32(34).string(message.content_desc);
     }
     if (message.clickable !== false) {
-      writer.uint32(40).bool(message.clickable)
+      writer.uint32(40).bool(message.clickable);
     }
     if (message.focused !== false) {
-      writer.uint32(48).bool(message.focused)
+      writer.uint32(48).bool(message.focused);
     }
     if (message.bounds !== undefined) {
-      Rect.encode(message.bounds, writer.uint32(58).fork()).ldelim()
+      Rect.encode(message.bounds, writer.uint32(58).fork()).ldelim();
     }
     for (const v of message.children) {
-      AccessibilityNode.encode(v!, writer.uint32(66).fork()).ldelim()
+      AccessibilityNode.encode(v!, writer.uint32(66).fork()).ldelim();
     }
     if (message.visible !== false) {
-      writer.uint32(72).bool(message.visible)
+      writer.uint32(72).bool(message.visible);
     }
     if (message.enabled !== false) {
-      writer.uint32(80).bool(message.enabled)
+      writer.uint32(80).bool(message.enabled);
     }
     if (message.checked !== false) {
-      writer.uint32(88).bool(message.checked)
+      writer.uint32(88).bool(message.checked);
     }
     if (message.editable !== false) {
-      writer.uint32(96).bool(message.editable)
+      writer.uint32(96).bool(message.editable);
     }
     if (message.scrollable !== false) {
-      writer.uint32(104).bool(message.scrollable)
+      writer.uint32(104).bool(message.scrollable);
     }
-    if (message.node_key !== '') {
-      writer.uint32(114).string(message.node_key)
+    if (message.node_key !== "") {
+      writer.uint32(114).string(message.node_key);
     }
     if (message.content_hash !== 0) {
-      writer.uint32(120).int32(message.content_hash)
+      writer.uint32(120).int32(message.content_hash);
     }
     if (message.long_clickable !== false) {
-      writer.uint32(128).bool(message.long_clickable)
+      writer.uint32(128).bool(message.long_clickable);
     }
     if (message.focusable !== false) {
-      writer.uint32(136).bool(message.focusable)
+      writer.uint32(136).bool(message.focusable);
     }
     if (message.selected !== false) {
-      writer.uint32(144).bool(message.selected)
+      writer.uint32(144).bool(message.selected);
     }
     if (message.checkable !== false) {
-      writer.uint32(152).bool(message.checkable)
+      writer.uint32(152).bool(message.checkable);
     }
     if (message.password !== false) {
-      writer.uint32(160).bool(message.password)
+      writer.uint32(160).bool(message.password);
     }
-    if (message.hint !== '') {
-      writer.uint32(170).string(message.hint)
+    if (message.hint !== "") {
+      writer.uint32(170).string(message.hint);
     }
-    if (message.package_name !== '') {
-      writer.uint32(178).string(message.package_name)
+    if (message.package_name !== "") {
+      writer.uint32(178).string(message.package_name);
     }
     for (const v of message.actions) {
-      writer.uint32(186).string(v!)
+      writer.uint32(186).string(v!);
     }
-    if (message.role_description !== '') {
-      writer.uint32(194).string(message.role_description)
+    if (message.role_description !== "") {
+      writer.uint32(194).string(message.role_description);
     }
     if (message.window_id !== 0) {
-      writer.uint32(200).int32(message.window_id)
+      writer.uint32(200).int32(message.window_id);
     }
-    if (message.window_type !== '') {
-      writer.uint32(210).string(message.window_type)
+    if (message.window_type !== "") {
+      writer.uint32(210).string(message.window_type);
     }
-    return writer
+    return writer;
   },
 
   decode(input: _m0.Reader | Uint8Array, length?: number): AccessibilityNode {
-    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input)
-    let end = length === undefined ? reader.len : reader.pos + length
-    const message = createBaseAccessibilityNode()
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseAccessibilityNode();
     while (reader.pos < end) {
-      const tag = reader.uint32()
+      const tag = reader.uint32();
       switch (tag >>> 3) {
         case 1:
           if (tag !== 10) {
-            break
+            break;
           }
 
-          message.resource_id = reader.string()
-          continue
+          message.resource_id = reader.string();
+          continue;
         case 2:
           if (tag !== 18) {
-            break
+            break;
           }
 
-          message.class_name = reader.string()
-          continue
+          message.class_name = reader.string();
+          continue;
         case 3:
           if (tag !== 26) {
-            break
+            break;
           }
 
-          message.text = reader.string()
-          continue
+          message.text = reader.string();
+          continue;
         case 4:
           if (tag !== 34) {
-            break
+            break;
           }
 
-          message.content_desc = reader.string()
-          continue
+          message.content_desc = reader.string();
+          continue;
         case 5:
           if (tag !== 40) {
-            break
+            break;
           }
 
-          message.clickable = reader.bool()
-          continue
+          message.clickable = reader.bool();
+          continue;
         case 6:
           if (tag !== 48) {
-            break
+            break;
           }
 
-          message.focused = reader.bool()
-          continue
+          message.focused = reader.bool();
+          continue;
         case 7:
           if (tag !== 58) {
-            break
+            break;
           }
 
-          message.bounds = Rect.decode(reader, reader.uint32())
-          continue
+          message.bounds = Rect.decode(reader, reader.uint32());
+          continue;
         case 8:
           if (tag !== 66) {
-            break
+            break;
           }
 
-          message.children.push(AccessibilityNode.decode(reader, reader.uint32()))
-          continue
+          message.children.push(AccessibilityNode.decode(reader, reader.uint32()));
+          continue;
         case 9:
           if (tag !== 72) {
-            break
+            break;
           }
 
-          message.visible = reader.bool()
-          continue
+          message.visible = reader.bool();
+          continue;
         case 10:
           if (tag !== 80) {
-            break
+            break;
           }
 
-          message.enabled = reader.bool()
-          continue
+          message.enabled = reader.bool();
+          continue;
         case 11:
           if (tag !== 88) {
-            break
+            break;
           }
 
-          message.checked = reader.bool()
-          continue
+          message.checked = reader.bool();
+          continue;
         case 12:
           if (tag !== 96) {
-            break
+            break;
           }
 
-          message.editable = reader.bool()
-          continue
+          message.editable = reader.bool();
+          continue;
         case 13:
           if (tag !== 104) {
-            break
+            break;
           }
 
-          message.scrollable = reader.bool()
-          continue
+          message.scrollable = reader.bool();
+          continue;
         case 14:
           if (tag !== 114) {
-            break
+            break;
           }
 
-          message.node_key = reader.string()
-          continue
+          message.node_key = reader.string();
+          continue;
         case 15:
           if (tag !== 120) {
-            break
+            break;
           }
 
-          message.content_hash = reader.int32()
-          continue
+          message.content_hash = reader.int32();
+          continue;
         case 16:
           if (tag !== 128) {
-            break
+            break;
           }
 
-          message.long_clickable = reader.bool()
-          continue
+          message.long_clickable = reader.bool();
+          continue;
         case 17:
           if (tag !== 136) {
-            break
+            break;
           }
 
-          message.focusable = reader.bool()
-          continue
+          message.focusable = reader.bool();
+          continue;
         case 18:
           if (tag !== 144) {
-            break
+            break;
           }
 
-          message.selected = reader.bool()
-          continue
+          message.selected = reader.bool();
+          continue;
         case 19:
           if (tag !== 152) {
-            break
+            break;
           }
 
-          message.checkable = reader.bool()
-          continue
+          message.checkable = reader.bool();
+          continue;
         case 20:
           if (tag !== 160) {
-            break
+            break;
           }
 
-          message.password = reader.bool()
-          continue
+          message.password = reader.bool();
+          continue;
         case 21:
           if (tag !== 170) {
-            break
+            break;
           }
 
-          message.hint = reader.string()
-          continue
+          message.hint = reader.string();
+          continue;
         case 22:
           if (tag !== 178) {
-            break
+            break;
           }
 
-          message.package_name = reader.string()
-          continue
+          message.package_name = reader.string();
+          continue;
         case 23:
           if (tag !== 186) {
-            break
+            break;
           }
 
-          message.actions.push(reader.string())
-          continue
+          message.actions.push(reader.string());
+          continue;
         case 24:
           if (tag !== 194) {
-            break
+            break;
           }
 
-          message.role_description = reader.string()
-          continue
+          message.role_description = reader.string();
+          continue;
         case 25:
           if (tag !== 200) {
-            break
+            break;
           }
 
-          message.window_id = reader.int32()
-          continue
+          message.window_id = reader.int32();
+          continue;
         case 26:
           if (tag !== 210) {
-            break
+            break;
           }
 
-          message.window_type = reader.string()
-          continue
+          message.window_type = reader.string();
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
-        break
+        break;
       }
-      reader.skipType(tag & 7)
+      reader.skipType(tag & 7);
     }
-    return message
+    return message;
   },
 
   fromJSON(object: any): AccessibilityNode {
     return {
-      resource_id: isSet(object.resource_id) ? globalThis.String(object.resource_id) : '',
-      class_name: isSet(object.class_name) ? globalThis.String(object.class_name) : '',
-      text: isSet(object.text) ? globalThis.String(object.text) : '',
-      content_desc: isSet(object.content_desc) ? globalThis.String(object.content_desc) : '',
+      resource_id: isSet(object.resource_id) ? globalThis.String(object.resource_id) : "",
+      class_name: isSet(object.class_name) ? globalThis.String(object.class_name) : "",
+      text: isSet(object.text) ? globalThis.String(object.text) : "",
+      content_desc: isSet(object.content_desc) ? globalThis.String(object.content_desc) : "",
       clickable: isSet(object.clickable) ? globalThis.Boolean(object.clickable) : false,
       focused: isSet(object.focused) ? globalThis.Boolean(object.focused) : false,
       bounds: isSet(object.bounds) ? Rect.fromJSON(object.bounds) : undefined,
@@ -2068,203 +2099,205 @@ export const AccessibilityNode = {
       checked: isSet(object.checked) ? globalThis.Boolean(object.checked) : false,
       editable: isSet(object.editable) ? globalThis.Boolean(object.editable) : false,
       scrollable: isSet(object.scrollable) ? globalThis.Boolean(object.scrollable) : false,
-      node_key: isSet(object.node_key) ? globalThis.String(object.node_key) : '',
+      node_key: isSet(object.node_key) ? globalThis.String(object.node_key) : "",
       content_hash: isSet(object.content_hash) ? globalThis.Number(object.content_hash) : 0,
       long_clickable: isSet(object.long_clickable) ? globalThis.Boolean(object.long_clickable) : false,
       focusable: isSet(object.focusable) ? globalThis.Boolean(object.focusable) : false,
       selected: isSet(object.selected) ? globalThis.Boolean(object.selected) : false,
       checkable: isSet(object.checkable) ? globalThis.Boolean(object.checkable) : false,
       password: isSet(object.password) ? globalThis.Boolean(object.password) : false,
-      hint: isSet(object.hint) ? globalThis.String(object.hint) : '',
-      package_name: isSet(object.package_name) ? globalThis.String(object.package_name) : '',
+      hint: isSet(object.hint) ? globalThis.String(object.hint) : "",
+      package_name: isSet(object.package_name) ? globalThis.String(object.package_name) : "",
       actions: globalThis.Array.isArray(object?.actions) ? object.actions.map((e: any) => globalThis.String(e)) : [],
-      role_description: isSet(object.role_description) ? globalThis.String(object.role_description) : '',
+      role_description: isSet(object.role_description) ? globalThis.String(object.role_description) : "",
       window_id: isSet(object.window_id) ? globalThis.Number(object.window_id) : 0,
-      window_type: isSet(object.window_type) ? globalThis.String(object.window_type) : '',
-    }
+      window_type: isSet(object.window_type) ? globalThis.String(object.window_type) : "",
+    };
   },
 
   toJSON(message: AccessibilityNode): unknown {
-    const obj: any = {}
-    if (message.resource_id !== '') {
-      obj.resource_id = message.resource_id
+    const obj: any = {};
+    if (message.resource_id !== "") {
+      obj.resource_id = message.resource_id;
     }
-    if (message.class_name !== '') {
-      obj.class_name = message.class_name
+    if (message.class_name !== "") {
+      obj.class_name = message.class_name;
     }
-    if (message.text !== '') {
-      obj.text = message.text
+    if (message.text !== "") {
+      obj.text = message.text;
     }
-    if (message.content_desc !== '') {
-      obj.content_desc = message.content_desc
+    if (message.content_desc !== "") {
+      obj.content_desc = message.content_desc;
     }
     if (message.clickable !== false) {
-      obj.clickable = message.clickable
+      obj.clickable = message.clickable;
     }
     if (message.focused !== false) {
-      obj.focused = message.focused
+      obj.focused = message.focused;
     }
     if (message.bounds !== undefined) {
-      obj.bounds = Rect.toJSON(message.bounds)
+      obj.bounds = Rect.toJSON(message.bounds);
     }
     if (message.children?.length) {
-      obj.children = message.children.map((e) => AccessibilityNode.toJSON(e))
+      obj.children = message.children.map((e) => AccessibilityNode.toJSON(e));
     }
     if (message.visible !== false) {
-      obj.visible = message.visible
+      obj.visible = message.visible;
     }
     if (message.enabled !== false) {
-      obj.enabled = message.enabled
+      obj.enabled = message.enabled;
     }
     if (message.checked !== false) {
-      obj.checked = message.checked
+      obj.checked = message.checked;
     }
     if (message.editable !== false) {
-      obj.editable = message.editable
+      obj.editable = message.editable;
     }
     if (message.scrollable !== false) {
-      obj.scrollable = message.scrollable
+      obj.scrollable = message.scrollable;
     }
-    if (message.node_key !== '') {
-      obj.node_key = message.node_key
+    if (message.node_key !== "") {
+      obj.node_key = message.node_key;
     }
     if (message.content_hash !== 0) {
-      obj.content_hash = Math.round(message.content_hash)
+      obj.content_hash = Math.round(message.content_hash);
     }
     if (message.long_clickable !== false) {
-      obj.long_clickable = message.long_clickable
+      obj.long_clickable = message.long_clickable;
     }
     if (message.focusable !== false) {
-      obj.focusable = message.focusable
+      obj.focusable = message.focusable;
     }
     if (message.selected !== false) {
-      obj.selected = message.selected
+      obj.selected = message.selected;
     }
     if (message.checkable !== false) {
-      obj.checkable = message.checkable
+      obj.checkable = message.checkable;
     }
     if (message.password !== false) {
-      obj.password = message.password
+      obj.password = message.password;
     }
-    if (message.hint !== '') {
-      obj.hint = message.hint
+    if (message.hint !== "") {
+      obj.hint = message.hint;
     }
-    if (message.package_name !== '') {
-      obj.package_name = message.package_name
+    if (message.package_name !== "") {
+      obj.package_name = message.package_name;
     }
     if (message.actions?.length) {
-      obj.actions = message.actions
+      obj.actions = message.actions;
     }
-    if (message.role_description !== '') {
-      obj.role_description = message.role_description
+    if (message.role_description !== "") {
+      obj.role_description = message.role_description;
     }
     if (message.window_id !== 0) {
-      obj.window_id = Math.round(message.window_id)
+      obj.window_id = Math.round(message.window_id);
     }
-    if (message.window_type !== '') {
-      obj.window_type = message.window_type
+    if (message.window_type !== "") {
+      obj.window_type = message.window_type;
     }
-    return obj
+    return obj;
   },
 
   create<I extends Exact<DeepPartial<AccessibilityNode>, I>>(base?: I): AccessibilityNode {
-    return AccessibilityNode.fromPartial(base ?? ({} as any))
+    return AccessibilityNode.fromPartial(base ?? ({} as any));
   },
   fromPartial<I extends Exact<DeepPartial<AccessibilityNode>, I>>(object: I): AccessibilityNode {
-    const message = createBaseAccessibilityNode()
-    message.resource_id = object.resource_id ?? ''
-    message.class_name = object.class_name ?? ''
-    message.text = object.text ?? ''
-    message.content_desc = object.content_desc ?? ''
-    message.clickable = object.clickable ?? false
-    message.focused = object.focused ?? false
-    message.bounds = object.bounds !== undefined && object.bounds !== null ? Rect.fromPartial(object.bounds) : undefined
-    message.children = object.children?.map((e) => AccessibilityNode.fromPartial(e)) || []
-    message.visible = object.visible ?? false
-    message.enabled = object.enabled ?? false
-    message.checked = object.checked ?? false
-    message.editable = object.editable ?? false
-    message.scrollable = object.scrollable ?? false
-    message.node_key = object.node_key ?? ''
-    message.content_hash = object.content_hash ?? 0
-    message.long_clickable = object.long_clickable ?? false
-    message.focusable = object.focusable ?? false
-    message.selected = object.selected ?? false
-    message.checkable = object.checkable ?? false
-    message.password = object.password ?? false
-    message.hint = object.hint ?? ''
-    message.package_name = object.package_name ?? ''
-    message.actions = object.actions?.map((e) => e) || []
-    message.role_description = object.role_description ?? ''
-    message.window_id = object.window_id ?? 0
-    message.window_type = object.window_type ?? ''
-    return message
+    const message = createBaseAccessibilityNode();
+    message.resource_id = object.resource_id ?? "";
+    message.class_name = object.class_name ?? "";
+    message.text = object.text ?? "";
+    message.content_desc = object.content_desc ?? "";
+    message.clickable = object.clickable ?? false;
+    message.focused = object.focused ?? false;
+    message.bounds = (object.bounds !== undefined && object.bounds !== null)
+      ? Rect.fromPartial(object.bounds)
+      : undefined;
+    message.children = object.children?.map((e) => AccessibilityNode.fromPartial(e)) || [];
+    message.visible = object.visible ?? false;
+    message.enabled = object.enabled ?? false;
+    message.checked = object.checked ?? false;
+    message.editable = object.editable ?? false;
+    message.scrollable = object.scrollable ?? false;
+    message.node_key = object.node_key ?? "";
+    message.content_hash = object.content_hash ?? 0;
+    message.long_clickable = object.long_clickable ?? false;
+    message.focusable = object.focusable ?? false;
+    message.selected = object.selected ?? false;
+    message.checkable = object.checkable ?? false;
+    message.password = object.password ?? false;
+    message.hint = object.hint ?? "";
+    message.package_name = object.package_name ?? "";
+    message.actions = object.actions?.map((e) => e) || [];
+    message.role_description = object.role_description ?? "";
+    message.window_id = object.window_id ?? 0;
+    message.window_type = object.window_type ?? "";
+    return message;
   },
-}
+};
 
 function createBaseRect(): Rect {
-  return { left: 0, top: 0, right: 0, bottom: 0 }
+  return { left: 0, top: 0, right: 0, bottom: 0 };
 }
 
 export const Rect = {
   encode(message: Rect, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
     if (message.left !== 0) {
-      writer.uint32(8).int32(message.left)
+      writer.uint32(8).int32(message.left);
     }
     if (message.top !== 0) {
-      writer.uint32(16).int32(message.top)
+      writer.uint32(16).int32(message.top);
     }
     if (message.right !== 0) {
-      writer.uint32(24).int32(message.right)
+      writer.uint32(24).int32(message.right);
     }
     if (message.bottom !== 0) {
-      writer.uint32(32).int32(message.bottom)
+      writer.uint32(32).int32(message.bottom);
     }
-    return writer
+    return writer;
   },
 
   decode(input: _m0.Reader | Uint8Array, length?: number): Rect {
-    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input)
-    let end = length === undefined ? reader.len : reader.pos + length
-    const message = createBaseRect()
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseRect();
     while (reader.pos < end) {
-      const tag = reader.uint32()
+      const tag = reader.uint32();
       switch (tag >>> 3) {
         case 1:
           if (tag !== 8) {
-            break
+            break;
           }
 
-          message.left = reader.int32()
-          continue
+          message.left = reader.int32();
+          continue;
         case 2:
           if (tag !== 16) {
-            break
+            break;
           }
 
-          message.top = reader.int32()
-          continue
+          message.top = reader.int32();
+          continue;
         case 3:
           if (tag !== 24) {
-            break
+            break;
           }
 
-          message.right = reader.int32()
-          continue
+          message.right = reader.int32();
+          continue;
         case 4:
           if (tag !== 32) {
-            break
+            break;
           }
 
-          message.bottom = reader.int32()
-          continue
+          message.bottom = reader.int32();
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
-        break
+        break;
       }
-      reader.skipType(tag & 7)
+      reader.skipType(tag & 7);
     }
-    return message
+    return message;
   },
 
   fromJSON(object: any): Rect {
@@ -2273,215 +2306,216 @@ export const Rect = {
       top: isSet(object.top) ? globalThis.Number(object.top) : 0,
       right: isSet(object.right) ? globalThis.Number(object.right) : 0,
       bottom: isSet(object.bottom) ? globalThis.Number(object.bottom) : 0,
-    }
+    };
   },
 
   toJSON(message: Rect): unknown {
-    const obj: any = {}
+    const obj: any = {};
     if (message.left !== 0) {
-      obj.left = Math.round(message.left)
+      obj.left = Math.round(message.left);
     }
     if (message.top !== 0) {
-      obj.top = Math.round(message.top)
+      obj.top = Math.round(message.top);
     }
     if (message.right !== 0) {
-      obj.right = Math.round(message.right)
+      obj.right = Math.round(message.right);
     }
     if (message.bottom !== 0) {
-      obj.bottom = Math.round(message.bottom)
+      obj.bottom = Math.round(message.bottom);
     }
-    return obj
+    return obj;
   },
 
   create<I extends Exact<DeepPartial<Rect>, I>>(base?: I): Rect {
-    return Rect.fromPartial(base ?? ({} as any))
+    return Rect.fromPartial(base ?? ({} as any));
   },
   fromPartial<I extends Exact<DeepPartial<Rect>, I>>(object: I): Rect {
-    const message = createBaseRect()
-    message.left = object.left ?? 0
-    message.top = object.top ?? 0
-    message.right = object.right ?? 0
-    message.bottom = object.bottom ?? 0
-    return message
+    const message = createBaseRect();
+    message.left = object.left ?? 0;
+    message.top = object.top ?? 0;
+    message.right = object.right ?? 0;
+    message.bottom = object.bottom ?? 0;
+    return message;
   },
-}
+};
 
 function createBaseWaitCondition(): WaitCondition {
-  return { kind: 0, node_key: '', timeout_ms: 0, delay_ms: 0, query: undefined }
+  return { kind: 0, node_key: "", timeout_ms: 0, delay_ms: 0, query: undefined };
 }
 
 export const WaitCondition = {
   encode(message: WaitCondition, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
     if (message.kind !== 0) {
-      writer.uint32(8).int32(message.kind)
+      writer.uint32(8).int32(message.kind);
     }
-    if (message.node_key !== '') {
-      writer.uint32(18).string(message.node_key)
+    if (message.node_key !== "") {
+      writer.uint32(18).string(message.node_key);
     }
     if (message.timeout_ms !== 0) {
-      writer.uint32(24).int32(message.timeout_ms)
+      writer.uint32(24).int32(message.timeout_ms);
     }
     if (message.delay_ms !== 0) {
-      writer.uint32(32).int32(message.delay_ms)
+      writer.uint32(32).int32(message.delay_ms);
     }
     if (message.query !== undefined) {
-      QueryLocator.encode(message.query, writer.uint32(42).fork()).ldelim()
+      QueryLocator.encode(message.query, writer.uint32(42).fork()).ldelim();
     }
-    return writer
+    return writer;
   },
 
   decode(input: _m0.Reader | Uint8Array, length?: number): WaitCondition {
-    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input)
-    let end = length === undefined ? reader.len : reader.pos + length
-    const message = createBaseWaitCondition()
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseWaitCondition();
     while (reader.pos < end) {
-      const tag = reader.uint32()
+      const tag = reader.uint32();
       switch (tag >>> 3) {
         case 1:
           if (tag !== 8) {
-            break
+            break;
           }
 
-          message.kind = reader.int32() as any
-          continue
+          message.kind = reader.int32() as any;
+          continue;
         case 2:
           if (tag !== 18) {
-            break
+            break;
           }
 
-          message.node_key = reader.string()
-          continue
+          message.node_key = reader.string();
+          continue;
         case 3:
           if (tag !== 24) {
-            break
+            break;
           }
 
-          message.timeout_ms = reader.int32()
-          continue
+          message.timeout_ms = reader.int32();
+          continue;
         case 4:
           if (tag !== 32) {
-            break
+            break;
           }
 
-          message.delay_ms = reader.int32()
-          continue
+          message.delay_ms = reader.int32();
+          continue;
         case 5:
           if (tag !== 42) {
-            break
+            break;
           }
 
-          message.query = QueryLocator.decode(reader, reader.uint32())
-          continue
+          message.query = QueryLocator.decode(reader, reader.uint32());
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
-        break
+        break;
       }
-      reader.skipType(tag & 7)
+      reader.skipType(tag & 7);
     }
-    return message
+    return message;
   },
 
   fromJSON(object: any): WaitCondition {
     return {
       kind: isSet(object.kind) ? waitCondition_KindFromJSON(object.kind) : 0,
-      node_key: isSet(object.node_key) ? globalThis.String(object.node_key) : '',
+      node_key: isSet(object.node_key) ? globalThis.String(object.node_key) : "",
       timeout_ms: isSet(object.timeout_ms) ? globalThis.Number(object.timeout_ms) : 0,
       delay_ms: isSet(object.delay_ms) ? globalThis.Number(object.delay_ms) : 0,
       query: isSet(object.query) ? QueryLocator.fromJSON(object.query) : undefined,
-    }
+    };
   },
 
   toJSON(message: WaitCondition): unknown {
-    const obj: any = {}
+    const obj: any = {};
     if (message.kind !== 0) {
-      obj.kind = waitCondition_KindToJSON(message.kind)
+      obj.kind = waitCondition_KindToJSON(message.kind);
     }
-    if (message.node_key !== '') {
-      obj.node_key = message.node_key
+    if (message.node_key !== "") {
+      obj.node_key = message.node_key;
     }
     if (message.timeout_ms !== 0) {
-      obj.timeout_ms = Math.round(message.timeout_ms)
+      obj.timeout_ms = Math.round(message.timeout_ms);
     }
     if (message.delay_ms !== 0) {
-      obj.delay_ms = Math.round(message.delay_ms)
+      obj.delay_ms = Math.round(message.delay_ms);
     }
     if (message.query !== undefined) {
-      obj.query = QueryLocator.toJSON(message.query)
+      obj.query = QueryLocator.toJSON(message.query);
     }
-    return obj
+    return obj;
   },
 
   create<I extends Exact<DeepPartial<WaitCondition>, I>>(base?: I): WaitCondition {
-    return WaitCondition.fromPartial(base ?? ({} as any))
+    return WaitCondition.fromPartial(base ?? ({} as any));
   },
   fromPartial<I extends Exact<DeepPartial<WaitCondition>, I>>(object: I): WaitCondition {
-    const message = createBaseWaitCondition()
-    message.kind = object.kind ?? 0
-    message.node_key = object.node_key ?? ''
-    message.timeout_ms = object.timeout_ms ?? 0
-    message.delay_ms = object.delay_ms ?? 0
-    message.query =
-      object.query !== undefined && object.query !== null ? QueryLocator.fromPartial(object.query) : undefined
-    return message
+    const message = createBaseWaitCondition();
+    message.kind = object.kind ?? 0;
+    message.node_key = object.node_key ?? "";
+    message.timeout_ms = object.timeout_ms ?? 0;
+    message.delay_ms = object.delay_ms ?? 0;
+    message.query = (object.query !== undefined && object.query !== null)
+      ? QueryLocator.fromPartial(object.query)
+      : undefined;
+    return message;
   },
-}
+};
 
 function createBaseTapByKeyRequest(): TapByKeyRequest {
-  return { node_key: '' }
+  return { node_key: "" };
 }
 
 export const TapByKeyRequest = {
   encode(message: TapByKeyRequest, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
-    if (message.node_key !== '') {
-      writer.uint32(10).string(message.node_key)
+    if (message.node_key !== "") {
+      writer.uint32(10).string(message.node_key);
     }
-    return writer
+    return writer;
   },
 
   decode(input: _m0.Reader | Uint8Array, length?: number): TapByKeyRequest {
-    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input)
-    let end = length === undefined ? reader.len : reader.pos + length
-    const message = createBaseTapByKeyRequest()
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseTapByKeyRequest();
     while (reader.pos < end) {
-      const tag = reader.uint32()
+      const tag = reader.uint32();
       switch (tag >>> 3) {
         case 1:
           if (tag !== 10) {
-            break
+            break;
           }
 
-          message.node_key = reader.string()
-          continue
+          message.node_key = reader.string();
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
-        break
+        break;
       }
-      reader.skipType(tag & 7)
+      reader.skipType(tag & 7);
     }
-    return message
+    return message;
   },
 
   fromJSON(object: any): TapByKeyRequest {
-    return { node_key: isSet(object.node_key) ? globalThis.String(object.node_key) : '' }
+    return { node_key: isSet(object.node_key) ? globalThis.String(object.node_key) : "" };
   },
 
   toJSON(message: TapByKeyRequest): unknown {
-    const obj: any = {}
-    if (message.node_key !== '') {
-      obj.node_key = message.node_key
+    const obj: any = {};
+    if (message.node_key !== "") {
+      obj.node_key = message.node_key;
     }
-    return obj
+    return obj;
   },
 
   create<I extends Exact<DeepPartial<TapByKeyRequest>, I>>(base?: I): TapByKeyRequest {
-    return TapByKeyRequest.fromPartial(base ?? ({} as any))
+    return TapByKeyRequest.fromPartial(base ?? ({} as any));
   },
   fromPartial<I extends Exact<DeepPartial<TapByKeyRequest>, I>>(object: I): TapByKeyRequest {
-    const message = createBaseTapByKeyRequest()
-    message.node_key = object.node_key ?? ''
-    return message
+    const message = createBaseTapByKeyRequest();
+    message.node_key = object.node_key ?? "";
+    return message;
   },
-}
+};
 
 function createBaseBatchAction(): BatchAction {
   return {
@@ -2496,138 +2530,138 @@ function createBaseBatchAction(): BatchAction {
     tap_by_key: undefined,
     long_press_by_key: undefined,
     interact: undefined,
-  }
+  };
 }
 
 export const BatchAction = {
   encode(message: BatchAction, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
     if (message.tap !== undefined) {
-      TapRequest.encode(message.tap, writer.uint32(10).fork()).ldelim()
+      TapRequest.encode(message.tap, writer.uint32(10).fork()).ldelim();
     }
     if (message.long_press !== undefined) {
-      TapRequest.encode(message.long_press, writer.uint32(18).fork()).ldelim()
+      TapRequest.encode(message.long_press, writer.uint32(18).fork()).ldelim();
     }
     if (message.type_text !== undefined) {
-      TypeRequest.encode(message.type_text, writer.uint32(26).fork()).ldelim()
+      TypeRequest.encode(message.type_text, writer.uint32(26).fork()).ldelim();
     }
     if (message.type_nth !== undefined) {
-      TypeIntoNthRequest.encode(message.type_nth, writer.uint32(34).fork()).ldelim()
+      TypeIntoNthRequest.encode(message.type_nth, writer.uint32(34).fork()).ldelim();
     }
     if (message.swipe !== undefined) {
-      SwipeRequest.encode(message.swipe, writer.uint32(42).fork()).ldelim()
+      SwipeRequest.encode(message.swipe, writer.uint32(42).fork()).ldelim();
     }
     if (message.go_back !== undefined) {
-      writer.uint32(48).bool(message.go_back)
+      writer.uint32(48).bool(message.go_back);
     }
     if (message.hide_keyboard !== undefined) {
-      writer.uint32(56).bool(message.hide_keyboard)
+      writer.uint32(56).bool(message.hide_keyboard);
     }
     if (message.wait !== undefined) {
-      WaitCondition.encode(message.wait, writer.uint32(66).fork()).ldelim()
+      WaitCondition.encode(message.wait, writer.uint32(66).fork()).ldelim();
     }
     if (message.tap_by_key !== undefined) {
-      TapByKeyRequest.encode(message.tap_by_key, writer.uint32(74).fork()).ldelim()
+      TapByKeyRequest.encode(message.tap_by_key, writer.uint32(74).fork()).ldelim();
     }
     if (message.long_press_by_key !== undefined) {
-      TapByKeyRequest.encode(message.long_press_by_key, writer.uint32(82).fork()).ldelim()
+      TapByKeyRequest.encode(message.long_press_by_key, writer.uint32(82).fork()).ldelim();
     }
     if (message.interact !== undefined) {
-      InteractRequest.encode(message.interact, writer.uint32(90).fork()).ldelim()
+      InteractRequest.encode(message.interact, writer.uint32(90).fork()).ldelim();
     }
-    return writer
+    return writer;
   },
 
   decode(input: _m0.Reader | Uint8Array, length?: number): BatchAction {
-    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input)
-    let end = length === undefined ? reader.len : reader.pos + length
-    const message = createBaseBatchAction()
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseBatchAction();
     while (reader.pos < end) {
-      const tag = reader.uint32()
+      const tag = reader.uint32();
       switch (tag >>> 3) {
         case 1:
           if (tag !== 10) {
-            break
+            break;
           }
 
-          message.tap = TapRequest.decode(reader, reader.uint32())
-          continue
+          message.tap = TapRequest.decode(reader, reader.uint32());
+          continue;
         case 2:
           if (tag !== 18) {
-            break
+            break;
           }
 
-          message.long_press = TapRequest.decode(reader, reader.uint32())
-          continue
+          message.long_press = TapRequest.decode(reader, reader.uint32());
+          continue;
         case 3:
           if (tag !== 26) {
-            break
+            break;
           }
 
-          message.type_text = TypeRequest.decode(reader, reader.uint32())
-          continue
+          message.type_text = TypeRequest.decode(reader, reader.uint32());
+          continue;
         case 4:
           if (tag !== 34) {
-            break
+            break;
           }
 
-          message.type_nth = TypeIntoNthRequest.decode(reader, reader.uint32())
-          continue
+          message.type_nth = TypeIntoNthRequest.decode(reader, reader.uint32());
+          continue;
         case 5:
           if (tag !== 42) {
-            break
+            break;
           }
 
-          message.swipe = SwipeRequest.decode(reader, reader.uint32())
-          continue
+          message.swipe = SwipeRequest.decode(reader, reader.uint32());
+          continue;
         case 6:
           if (tag !== 48) {
-            break
+            break;
           }
 
-          message.go_back = reader.bool()
-          continue
+          message.go_back = reader.bool();
+          continue;
         case 7:
           if (tag !== 56) {
-            break
+            break;
           }
 
-          message.hide_keyboard = reader.bool()
-          continue
+          message.hide_keyboard = reader.bool();
+          continue;
         case 8:
           if (tag !== 66) {
-            break
+            break;
           }
 
-          message.wait = WaitCondition.decode(reader, reader.uint32())
-          continue
+          message.wait = WaitCondition.decode(reader, reader.uint32());
+          continue;
         case 9:
           if (tag !== 74) {
-            break
+            break;
           }
 
-          message.tap_by_key = TapByKeyRequest.decode(reader, reader.uint32())
-          continue
+          message.tap_by_key = TapByKeyRequest.decode(reader, reader.uint32());
+          continue;
         case 10:
           if (tag !== 82) {
-            break
+            break;
           }
 
-          message.long_press_by_key = TapByKeyRequest.decode(reader, reader.uint32())
-          continue
+          message.long_press_by_key = TapByKeyRequest.decode(reader, reader.uint32());
+          continue;
         case 11:
           if (tag !== 90) {
-            break
+            break;
           }
 
-          message.interact = InteractRequest.decode(reader, reader.uint32())
-          continue
+          message.interact = InteractRequest.decode(reader, reader.uint32());
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
-        break
+        break;
       }
-      reader.skipType(tag & 7)
+      reader.skipType(tag & 7);
     }
-    return message
+    return message;
   },
 
   fromJSON(object: any): BatchAction {
@@ -2645,430 +2679,427 @@ export const BatchAction = {
         ? TapByKeyRequest.fromJSON(object.long_press_by_key)
         : undefined,
       interact: isSet(object.interact) ? InteractRequest.fromJSON(object.interact) : undefined,
-    }
+    };
   },
 
   toJSON(message: BatchAction): unknown {
-    const obj: any = {}
+    const obj: any = {};
     if (message.tap !== undefined) {
-      obj.tap = TapRequest.toJSON(message.tap)
+      obj.tap = TapRequest.toJSON(message.tap);
     }
     if (message.long_press !== undefined) {
-      obj.long_press = TapRequest.toJSON(message.long_press)
+      obj.long_press = TapRequest.toJSON(message.long_press);
     }
     if (message.type_text !== undefined) {
-      obj.type_text = TypeRequest.toJSON(message.type_text)
+      obj.type_text = TypeRequest.toJSON(message.type_text);
     }
     if (message.type_nth !== undefined) {
-      obj.type_nth = TypeIntoNthRequest.toJSON(message.type_nth)
+      obj.type_nth = TypeIntoNthRequest.toJSON(message.type_nth);
     }
     if (message.swipe !== undefined) {
-      obj.swipe = SwipeRequest.toJSON(message.swipe)
+      obj.swipe = SwipeRequest.toJSON(message.swipe);
     }
     if (message.go_back !== undefined) {
-      obj.go_back = message.go_back
+      obj.go_back = message.go_back;
     }
     if (message.hide_keyboard !== undefined) {
-      obj.hide_keyboard = message.hide_keyboard
+      obj.hide_keyboard = message.hide_keyboard;
     }
     if (message.wait !== undefined) {
-      obj.wait = WaitCondition.toJSON(message.wait)
+      obj.wait = WaitCondition.toJSON(message.wait);
     }
     if (message.tap_by_key !== undefined) {
-      obj.tap_by_key = TapByKeyRequest.toJSON(message.tap_by_key)
+      obj.tap_by_key = TapByKeyRequest.toJSON(message.tap_by_key);
     }
     if (message.long_press_by_key !== undefined) {
-      obj.long_press_by_key = TapByKeyRequest.toJSON(message.long_press_by_key)
+      obj.long_press_by_key = TapByKeyRequest.toJSON(message.long_press_by_key);
     }
     if (message.interact !== undefined) {
-      obj.interact = InteractRequest.toJSON(message.interact)
+      obj.interact = InteractRequest.toJSON(message.interact);
     }
-    return obj
+    return obj;
   },
 
   create<I extends Exact<DeepPartial<BatchAction>, I>>(base?: I): BatchAction {
-    return BatchAction.fromPartial(base ?? ({} as any))
+    return BatchAction.fromPartial(base ?? ({} as any));
   },
   fromPartial<I extends Exact<DeepPartial<BatchAction>, I>>(object: I): BatchAction {
-    const message = createBaseBatchAction()
-    message.tap = object.tap !== undefined && object.tap !== null ? TapRequest.fromPartial(object.tap) : undefined
-    message.long_press =
-      object.long_press !== undefined && object.long_press !== null
-        ? TapRequest.fromPartial(object.long_press)
-        : undefined
-    message.type_text =
-      object.type_text !== undefined && object.type_text !== null
-        ? TypeRequest.fromPartial(object.type_text)
-        : undefined
-    message.type_nth =
-      object.type_nth !== undefined && object.type_nth !== null
-        ? TypeIntoNthRequest.fromPartial(object.type_nth)
-        : undefined
-    message.swipe =
-      object.swipe !== undefined && object.swipe !== null ? SwipeRequest.fromPartial(object.swipe) : undefined
-    message.go_back = object.go_back ?? undefined
-    message.hide_keyboard = object.hide_keyboard ?? undefined
-    message.wait =
-      object.wait !== undefined && object.wait !== null ? WaitCondition.fromPartial(object.wait) : undefined
-    message.tap_by_key =
-      object.tap_by_key !== undefined && object.tap_by_key !== null
-        ? TapByKeyRequest.fromPartial(object.tap_by_key)
-        : undefined
-    message.long_press_by_key =
-      object.long_press_by_key !== undefined && object.long_press_by_key !== null
-        ? TapByKeyRequest.fromPartial(object.long_press_by_key)
-        : undefined
-    message.interact =
-      object.interact !== undefined && object.interact !== null
-        ? InteractRequest.fromPartial(object.interact)
-        : undefined
-    return message
+    const message = createBaseBatchAction();
+    message.tap = (object.tap !== undefined && object.tap !== null) ? TapRequest.fromPartial(object.tap) : undefined;
+    message.long_press = (object.long_press !== undefined && object.long_press !== null)
+      ? TapRequest.fromPartial(object.long_press)
+      : undefined;
+    message.type_text = (object.type_text !== undefined && object.type_text !== null)
+      ? TypeRequest.fromPartial(object.type_text)
+      : undefined;
+    message.type_nth = (object.type_nth !== undefined && object.type_nth !== null)
+      ? TypeIntoNthRequest.fromPartial(object.type_nth)
+      : undefined;
+    message.swipe = (object.swipe !== undefined && object.swipe !== null)
+      ? SwipeRequest.fromPartial(object.swipe)
+      : undefined;
+    message.go_back = object.go_back ?? undefined;
+    message.hide_keyboard = object.hide_keyboard ?? undefined;
+    message.wait = (object.wait !== undefined && object.wait !== null)
+      ? WaitCondition.fromPartial(object.wait)
+      : undefined;
+    message.tap_by_key = (object.tap_by_key !== undefined && object.tap_by_key !== null)
+      ? TapByKeyRequest.fromPartial(object.tap_by_key)
+      : undefined;
+    message.long_press_by_key = (object.long_press_by_key !== undefined && object.long_press_by_key !== null)
+      ? TapByKeyRequest.fromPartial(object.long_press_by_key)
+      : undefined;
+    message.interact = (object.interact !== undefined && object.interact !== null)
+      ? InteractRequest.fromPartial(object.interact)
+      : undefined;
+    return message;
   },
-}
+};
 
 function createBaseBatchRequest(): BatchRequest {
-  return { actions: [] }
+  return { actions: [] };
 }
 
 export const BatchRequest = {
   encode(message: BatchRequest, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
     for (const v of message.actions) {
-      BatchAction.encode(v!, writer.uint32(10).fork()).ldelim()
+      BatchAction.encode(v!, writer.uint32(10).fork()).ldelim();
     }
-    return writer
+    return writer;
   },
 
   decode(input: _m0.Reader | Uint8Array, length?: number): BatchRequest {
-    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input)
-    let end = length === undefined ? reader.len : reader.pos + length
-    const message = createBaseBatchRequest()
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseBatchRequest();
     while (reader.pos < end) {
-      const tag = reader.uint32()
+      const tag = reader.uint32();
       switch (tag >>> 3) {
         case 1:
           if (tag !== 10) {
-            break
+            break;
           }
 
-          message.actions.push(BatchAction.decode(reader, reader.uint32()))
-          continue
+          message.actions.push(BatchAction.decode(reader, reader.uint32()));
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
-        break
+        break;
       }
-      reader.skipType(tag & 7)
+      reader.skipType(tag & 7);
     }
-    return message
+    return message;
   },
 
   fromJSON(object: any): BatchRequest {
     return {
       actions: globalThis.Array.isArray(object?.actions) ? object.actions.map((e: any) => BatchAction.fromJSON(e)) : [],
-    }
+    };
   },
 
   toJSON(message: BatchRequest): unknown {
-    const obj: any = {}
+    const obj: any = {};
     if (message.actions?.length) {
-      obj.actions = message.actions.map((e) => BatchAction.toJSON(e))
+      obj.actions = message.actions.map((e) => BatchAction.toJSON(e));
     }
-    return obj
+    return obj;
   },
 
   create<I extends Exact<DeepPartial<BatchRequest>, I>>(base?: I): BatchRequest {
-    return BatchRequest.fromPartial(base ?? ({} as any))
+    return BatchRequest.fromPartial(base ?? ({} as any));
   },
   fromPartial<I extends Exact<DeepPartial<BatchRequest>, I>>(object: I): BatchRequest {
-    const message = createBaseBatchRequest()
-    message.actions = object.actions?.map((e) => BatchAction.fromPartial(e)) || []
-    return message
+    const message = createBaseBatchRequest();
+    message.actions = object.actions?.map((e) => BatchAction.fromPartial(e)) || [];
+    return message;
   },
-}
+};
 
 function createBaseBatchResult(): BatchResult {
-  return { success: false, failed_at: 0, error: '', results: [], tree_version: 0 }
+  return { success: false, failed_at: 0, error: "", results: [], tree_version: 0 };
 }
 
 export const BatchResult = {
   encode(message: BatchResult, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
     if (message.success !== false) {
-      writer.uint32(8).bool(message.success)
+      writer.uint32(8).bool(message.success);
     }
     if (message.failed_at !== 0) {
-      writer.uint32(16).int32(message.failed_at)
+      writer.uint32(16).int32(message.failed_at);
     }
-    if (message.error !== '') {
-      writer.uint32(26).string(message.error)
+    if (message.error !== "") {
+      writer.uint32(26).string(message.error);
     }
     for (const v of message.results) {
-      ActionResult.encode(v!, writer.uint32(34).fork()).ldelim()
+      ActionResult.encode(v!, writer.uint32(34).fork()).ldelim();
     }
     if (message.tree_version !== 0) {
-      writer.uint32(40).uint32(message.tree_version)
+      writer.uint32(40).uint32(message.tree_version);
     }
-    return writer
+    return writer;
   },
 
   decode(input: _m0.Reader | Uint8Array, length?: number): BatchResult {
-    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input)
-    let end = length === undefined ? reader.len : reader.pos + length
-    const message = createBaseBatchResult()
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseBatchResult();
     while (reader.pos < end) {
-      const tag = reader.uint32()
+      const tag = reader.uint32();
       switch (tag >>> 3) {
         case 1:
           if (tag !== 8) {
-            break
+            break;
           }
 
-          message.success = reader.bool()
-          continue
+          message.success = reader.bool();
+          continue;
         case 2:
           if (tag !== 16) {
-            break
+            break;
           }
 
-          message.failed_at = reader.int32()
-          continue
+          message.failed_at = reader.int32();
+          continue;
         case 3:
           if (tag !== 26) {
-            break
+            break;
           }
 
-          message.error = reader.string()
-          continue
+          message.error = reader.string();
+          continue;
         case 4:
           if (tag !== 34) {
-            break
+            break;
           }
 
-          message.results.push(ActionResult.decode(reader, reader.uint32()))
-          continue
+          message.results.push(ActionResult.decode(reader, reader.uint32()));
+          continue;
         case 5:
           if (tag !== 40) {
-            break
+            break;
           }
 
-          message.tree_version = reader.uint32()
-          continue
+          message.tree_version = reader.uint32();
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
-        break
+        break;
       }
-      reader.skipType(tag & 7)
+      reader.skipType(tag & 7);
     }
-    return message
+    return message;
   },
 
   fromJSON(object: any): BatchResult {
     return {
       success: isSet(object.success) ? globalThis.Boolean(object.success) : false,
       failed_at: isSet(object.failed_at) ? globalThis.Number(object.failed_at) : 0,
-      error: isSet(object.error) ? globalThis.String(object.error) : '',
+      error: isSet(object.error) ? globalThis.String(object.error) : "",
       results: globalThis.Array.isArray(object?.results)
         ? object.results.map((e: any) => ActionResult.fromJSON(e))
         : [],
       tree_version: isSet(object.tree_version) ? globalThis.Number(object.tree_version) : 0,
-    }
+    };
   },
 
   toJSON(message: BatchResult): unknown {
-    const obj: any = {}
+    const obj: any = {};
     if (message.success !== false) {
-      obj.success = message.success
+      obj.success = message.success;
     }
     if (message.failed_at !== 0) {
-      obj.failed_at = Math.round(message.failed_at)
+      obj.failed_at = Math.round(message.failed_at);
     }
-    if (message.error !== '') {
-      obj.error = message.error
+    if (message.error !== "") {
+      obj.error = message.error;
     }
     if (message.results?.length) {
-      obj.results = message.results.map((e) => ActionResult.toJSON(e))
+      obj.results = message.results.map((e) => ActionResult.toJSON(e));
     }
     if (message.tree_version !== 0) {
-      obj.tree_version = Math.round(message.tree_version)
+      obj.tree_version = Math.round(message.tree_version);
     }
-    return obj
+    return obj;
   },
 
   create<I extends Exact<DeepPartial<BatchResult>, I>>(base?: I): BatchResult {
-    return BatchResult.fromPartial(base ?? ({} as any))
+    return BatchResult.fromPartial(base ?? ({} as any));
   },
   fromPartial<I extends Exact<DeepPartial<BatchResult>, I>>(object: I): BatchResult {
-    const message = createBaseBatchResult()
-    message.success = object.success ?? false
-    message.failed_at = object.failed_at ?? 0
-    message.error = object.error ?? ''
-    message.results = object.results?.map((e) => ActionResult.fromPartial(e)) || []
-    message.tree_version = object.tree_version ?? 0
-    return message
+    const message = createBaseBatchResult();
+    message.success = object.success ?? false;
+    message.failed_at = object.failed_at ?? 0;
+    message.error = object.error ?? "";
+    message.results = object.results?.map((e) => ActionResult.fromPartial(e)) || [];
+    message.tree_version = object.tree_version ?? 0;
+    return message;
   },
-}
+};
 
 function createBaseNodeDiff(): NodeDiff {
-  return { kind: 0, key: '', node: undefined }
+  return { kind: 0, key: "", node: undefined };
 }
 
 export const NodeDiff = {
   encode(message: NodeDiff, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
     if (message.kind !== 0) {
-      writer.uint32(8).int32(message.kind)
+      writer.uint32(8).int32(message.kind);
     }
-    if (message.key !== '') {
-      writer.uint32(18).string(message.key)
+    if (message.key !== "") {
+      writer.uint32(18).string(message.key);
     }
     if (message.node !== undefined) {
-      AccessibilityNode.encode(message.node, writer.uint32(26).fork()).ldelim()
+      AccessibilityNode.encode(message.node, writer.uint32(26).fork()).ldelim();
     }
-    return writer
+    return writer;
   },
 
   decode(input: _m0.Reader | Uint8Array, length?: number): NodeDiff {
-    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input)
-    let end = length === undefined ? reader.len : reader.pos + length
-    const message = createBaseNodeDiff()
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseNodeDiff();
     while (reader.pos < end) {
-      const tag = reader.uint32()
+      const tag = reader.uint32();
       switch (tag >>> 3) {
         case 1:
           if (tag !== 8) {
-            break
+            break;
           }
 
-          message.kind = reader.int32() as any
-          continue
+          message.kind = reader.int32() as any;
+          continue;
         case 2:
           if (tag !== 18) {
-            break
+            break;
           }
 
-          message.key = reader.string()
-          continue
+          message.key = reader.string();
+          continue;
         case 3:
           if (tag !== 26) {
-            break
+            break;
           }
 
-          message.node = AccessibilityNode.decode(reader, reader.uint32())
-          continue
+          message.node = AccessibilityNode.decode(reader, reader.uint32());
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
-        break
+        break;
       }
-      reader.skipType(tag & 7)
+      reader.skipType(tag & 7);
     }
-    return message
+    return message;
   },
 
   fromJSON(object: any): NodeDiff {
     return {
       kind: isSet(object.kind) ? nodeDiff_KindFromJSON(object.kind) : 0,
-      key: isSet(object.key) ? globalThis.String(object.key) : '',
+      key: isSet(object.key) ? globalThis.String(object.key) : "",
       node: isSet(object.node) ? AccessibilityNode.fromJSON(object.node) : undefined,
-    }
+    };
   },
 
   toJSON(message: NodeDiff): unknown {
-    const obj: any = {}
+    const obj: any = {};
     if (message.kind !== 0) {
-      obj.kind = nodeDiff_KindToJSON(message.kind)
+      obj.kind = nodeDiff_KindToJSON(message.kind);
     }
-    if (message.key !== '') {
-      obj.key = message.key
+    if (message.key !== "") {
+      obj.key = message.key;
     }
     if (message.node !== undefined) {
-      obj.node = AccessibilityNode.toJSON(message.node)
+      obj.node = AccessibilityNode.toJSON(message.node);
     }
-    return obj
+    return obj;
   },
 
   create<I extends Exact<DeepPartial<NodeDiff>, I>>(base?: I): NodeDiff {
-    return NodeDiff.fromPartial(base ?? ({} as any))
+    return NodeDiff.fromPartial(base ?? ({} as any));
   },
   fromPartial<I extends Exact<DeepPartial<NodeDiff>, I>>(object: I): NodeDiff {
-    const message = createBaseNodeDiff()
-    message.kind = object.kind ?? 0
-    message.key = object.key ?? ''
-    message.node =
-      object.node !== undefined && object.node !== null ? AccessibilityNode.fromPartial(object.node) : undefined
-    return message
+    const message = createBaseNodeDiff();
+    message.kind = object.kind ?? 0;
+    message.key = object.key ?? "";
+    message.node = (object.node !== undefined && object.node !== null)
+      ? AccessibilityNode.fromPartial(object.node)
+      : undefined;
+    return message;
   },
-}
+};
 
 function createBaseQueryLocator(): QueryLocator {
-  return { resource_id: undefined, text: undefined, content_desc: undefined, class_name: undefined, index: undefined }
+  return { resource_id: undefined, text: undefined, content_desc: undefined, class_name: undefined, index: undefined };
 }
 
 export const QueryLocator = {
   encode(message: QueryLocator, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
     if (message.resource_id !== undefined) {
-      writer.uint32(10).string(message.resource_id)
+      writer.uint32(10).string(message.resource_id);
     }
     if (message.text !== undefined) {
-      writer.uint32(18).string(message.text)
+      writer.uint32(18).string(message.text);
     }
     if (message.content_desc !== undefined) {
-      writer.uint32(26).string(message.content_desc)
+      writer.uint32(26).string(message.content_desc);
     }
     if (message.class_name !== undefined) {
-      writer.uint32(34).string(message.class_name)
+      writer.uint32(34).string(message.class_name);
     }
     if (message.index !== undefined) {
-      writer.uint32(56).int32(message.index)
+      writer.uint32(56).int32(message.index);
     }
-    return writer
+    return writer;
   },
 
   decode(input: _m0.Reader | Uint8Array, length?: number): QueryLocator {
-    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input)
-    let end = length === undefined ? reader.len : reader.pos + length
-    const message = createBaseQueryLocator()
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseQueryLocator();
     while (reader.pos < end) {
-      const tag = reader.uint32()
+      const tag = reader.uint32();
       switch (tag >>> 3) {
         case 1:
           if (tag !== 10) {
-            break
+            break;
           }
 
-          message.resource_id = reader.string()
-          continue
+          message.resource_id = reader.string();
+          continue;
         case 2:
           if (tag !== 18) {
-            break
+            break;
           }
 
-          message.text = reader.string()
-          continue
+          message.text = reader.string();
+          continue;
         case 3:
           if (tag !== 26) {
-            break
+            break;
           }
 
-          message.content_desc = reader.string()
-          continue
+          message.content_desc = reader.string();
+          continue;
         case 4:
           if (tag !== 34) {
-            break
+            break;
           }
 
-          message.class_name = reader.string()
-          continue
+          message.class_name = reader.string();
+          continue;
         case 7:
           if (tag !== 56) {
-            break
+            break;
           }
 
-          message.index = reader.int32()
-          continue
+          message.index = reader.int32();
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
-        break
+        break;
       }
-      reader.skipType(tag & 7)
+      reader.skipType(tag & 7);
     }
-    return message
+    return message;
   },
 
   fromJSON(object: any): QueryLocator {
@@ -3078,186 +3109,184 @@ export const QueryLocator = {
       content_desc: isSet(object.content_desc) ? globalThis.String(object.content_desc) : undefined,
       class_name: isSet(object.class_name) ? globalThis.String(object.class_name) : undefined,
       index: isSet(object.index) ? globalThis.Number(object.index) : undefined,
-    }
+    };
   },
 
   toJSON(message: QueryLocator): unknown {
-    const obj: any = {}
+    const obj: any = {};
     if (message.resource_id !== undefined) {
-      obj.resource_id = message.resource_id
+      obj.resource_id = message.resource_id;
     }
     if (message.text !== undefined) {
-      obj.text = message.text
+      obj.text = message.text;
     }
     if (message.content_desc !== undefined) {
-      obj.content_desc = message.content_desc
+      obj.content_desc = message.content_desc;
     }
     if (message.class_name !== undefined) {
-      obj.class_name = message.class_name
+      obj.class_name = message.class_name;
     }
     if (message.index !== undefined) {
-      obj.index = Math.round(message.index)
+      obj.index = Math.round(message.index);
     }
-    return obj
+    return obj;
   },
 
   create<I extends Exact<DeepPartial<QueryLocator>, I>>(base?: I): QueryLocator {
-    return QueryLocator.fromPartial(base ?? ({} as any))
+    return QueryLocator.fromPartial(base ?? ({} as any));
   },
   fromPartial<I extends Exact<DeepPartial<QueryLocator>, I>>(object: I): QueryLocator {
-    const message = createBaseQueryLocator()
-    message.resource_id = object.resource_id ?? undefined
-    message.text = object.text ?? undefined
-    message.content_desc = object.content_desc ?? undefined
-    message.class_name = object.class_name ?? undefined
-    message.index = object.index ?? undefined
-    return message
+    const message = createBaseQueryLocator();
+    message.resource_id = object.resource_id ?? undefined;
+    message.text = object.text ?? undefined;
+    message.content_desc = object.content_desc ?? undefined;
+    message.class_name = object.class_name ?? undefined;
+    message.index = object.index ?? undefined;
+    return message;
   },
-}
+};
 
 function createBaseInteractWaitCondition(): InteractWaitCondition {
-  return { node_visible: undefined, node_hidden: undefined }
+  return { node_visible: undefined, node_hidden: undefined };
 }
 
 export const InteractWaitCondition = {
   encode(message: InteractWaitCondition, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
     if (message.node_visible !== undefined) {
-      QueryLocator.encode(message.node_visible, writer.uint32(10).fork()).ldelim()
+      QueryLocator.encode(message.node_visible, writer.uint32(10).fork()).ldelim();
     }
     if (message.node_hidden !== undefined) {
-      QueryLocator.encode(message.node_hidden, writer.uint32(18).fork()).ldelim()
+      QueryLocator.encode(message.node_hidden, writer.uint32(18).fork()).ldelim();
     }
-    return writer
+    return writer;
   },
 
   decode(input: _m0.Reader | Uint8Array, length?: number): InteractWaitCondition {
-    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input)
-    let end = length === undefined ? reader.len : reader.pos + length
-    const message = createBaseInteractWaitCondition()
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseInteractWaitCondition();
     while (reader.pos < end) {
-      const tag = reader.uint32()
+      const tag = reader.uint32();
       switch (tag >>> 3) {
         case 1:
           if (tag !== 10) {
-            break
+            break;
           }
 
-          message.node_visible = QueryLocator.decode(reader, reader.uint32())
-          continue
+          message.node_visible = QueryLocator.decode(reader, reader.uint32());
+          continue;
         case 2:
           if (tag !== 18) {
-            break
+            break;
           }
 
-          message.node_hidden = QueryLocator.decode(reader, reader.uint32())
-          continue
+          message.node_hidden = QueryLocator.decode(reader, reader.uint32());
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
-        break
+        break;
       }
-      reader.skipType(tag & 7)
+      reader.skipType(tag & 7);
     }
-    return message
+    return message;
   },
 
   fromJSON(object: any): InteractWaitCondition {
     return {
       node_visible: isSet(object.node_visible) ? QueryLocator.fromJSON(object.node_visible) : undefined,
       node_hidden: isSet(object.node_hidden) ? QueryLocator.fromJSON(object.node_hidden) : undefined,
-    }
+    };
   },
 
   toJSON(message: InteractWaitCondition): unknown {
-    const obj: any = {}
+    const obj: any = {};
     if (message.node_visible !== undefined) {
-      obj.node_visible = QueryLocator.toJSON(message.node_visible)
+      obj.node_visible = QueryLocator.toJSON(message.node_visible);
     }
     if (message.node_hidden !== undefined) {
-      obj.node_hidden = QueryLocator.toJSON(message.node_hidden)
+      obj.node_hidden = QueryLocator.toJSON(message.node_hidden);
     }
-    return obj
+    return obj;
   },
 
   create<I extends Exact<DeepPartial<InteractWaitCondition>, I>>(base?: I): InteractWaitCondition {
-    return InteractWaitCondition.fromPartial(base ?? ({} as any))
+    return InteractWaitCondition.fromPartial(base ?? ({} as any));
   },
   fromPartial<I extends Exact<DeepPartial<InteractWaitCondition>, I>>(object: I): InteractWaitCondition {
-    const message = createBaseInteractWaitCondition()
-    message.node_visible =
-      object.node_visible !== undefined && object.node_visible !== null
-        ? QueryLocator.fromPartial(object.node_visible)
-        : undefined
-    message.node_hidden =
-      object.node_hidden !== undefined && object.node_hidden !== null
-        ? QueryLocator.fromPartial(object.node_hidden)
-        : undefined
-    return message
+    const message = createBaseInteractWaitCondition();
+    message.node_visible = (object.node_visible !== undefined && object.node_visible !== null)
+      ? QueryLocator.fromPartial(object.node_visible)
+      : undefined;
+    message.node_hidden = (object.node_hidden !== undefined && object.node_hidden !== null)
+      ? QueryLocator.fromPartial(object.node_hidden)
+      : undefined;
+    return message;
   },
-}
+};
 
 function createBaseInteractWaitOptions(): InteractWaitOptions {
-  return { wait_for_idle: undefined, quiet_window_ms: 0, timeout_ms: 0, conditions: [] }
+  return { wait_for_idle: undefined, quiet_window_ms: 0, timeout_ms: 0, conditions: [] };
 }
 
 export const InteractWaitOptions = {
   encode(message: InteractWaitOptions, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
     if (message.wait_for_idle !== undefined) {
-      writer.uint32(8).bool(message.wait_for_idle)
+      writer.uint32(8).bool(message.wait_for_idle);
     }
     if (message.quiet_window_ms !== 0) {
-      writer.uint32(16).int32(message.quiet_window_ms)
+      writer.uint32(16).int32(message.quiet_window_ms);
     }
     if (message.timeout_ms !== 0) {
-      writer.uint32(24).int32(message.timeout_ms)
+      writer.uint32(24).int32(message.timeout_ms);
     }
     for (const v of message.conditions) {
-      InteractWaitCondition.encode(v!, writer.uint32(34).fork()).ldelim()
+      InteractWaitCondition.encode(v!, writer.uint32(34).fork()).ldelim();
     }
-    return writer
+    return writer;
   },
 
   decode(input: _m0.Reader | Uint8Array, length?: number): InteractWaitOptions {
-    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input)
-    let end = length === undefined ? reader.len : reader.pos + length
-    const message = createBaseInteractWaitOptions()
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseInteractWaitOptions();
     while (reader.pos < end) {
-      const tag = reader.uint32()
+      const tag = reader.uint32();
       switch (tag >>> 3) {
         case 1:
           if (tag !== 8) {
-            break
+            break;
           }
 
-          message.wait_for_idle = reader.bool()
-          continue
+          message.wait_for_idle = reader.bool();
+          continue;
         case 2:
           if (tag !== 16) {
-            break
+            break;
           }
 
-          message.quiet_window_ms = reader.int32()
-          continue
+          message.quiet_window_ms = reader.int32();
+          continue;
         case 3:
           if (tag !== 24) {
-            break
+            break;
           }
 
-          message.timeout_ms = reader.int32()
-          continue
+          message.timeout_ms = reader.int32();
+          continue;
         case 4:
           if (tag !== 34) {
-            break
+            break;
           }
 
-          message.conditions.push(InteractWaitCondition.decode(reader, reader.uint32()))
-          continue
+          message.conditions.push(InteractWaitCondition.decode(reader, reader.uint32()));
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
-        break
+        break;
       }
-      reader.skipType(tag & 7)
+      reader.skipType(tag & 7);
     }
-    return message
+    return message;
   },
 
   fromJSON(object: any): InteractWaitOptions {
@@ -3268,112 +3297,112 @@ export const InteractWaitOptions = {
       conditions: globalThis.Array.isArray(object?.conditions)
         ? object.conditions.map((e: any) => InteractWaitCondition.fromJSON(e))
         : [],
-    }
+    };
   },
 
   toJSON(message: InteractWaitOptions): unknown {
-    const obj: any = {}
+    const obj: any = {};
     if (message.wait_for_idle !== undefined) {
-      obj.wait_for_idle = message.wait_for_idle
+      obj.wait_for_idle = message.wait_for_idle;
     }
     if (message.quiet_window_ms !== 0) {
-      obj.quiet_window_ms = Math.round(message.quiet_window_ms)
+      obj.quiet_window_ms = Math.round(message.quiet_window_ms);
     }
     if (message.timeout_ms !== 0) {
-      obj.timeout_ms = Math.round(message.timeout_ms)
+      obj.timeout_ms = Math.round(message.timeout_ms);
     }
     if (message.conditions?.length) {
-      obj.conditions = message.conditions.map((e) => InteractWaitCondition.toJSON(e))
+      obj.conditions = message.conditions.map((e) => InteractWaitCondition.toJSON(e));
     }
-    return obj
+    return obj;
   },
 
   create<I extends Exact<DeepPartial<InteractWaitOptions>, I>>(base?: I): InteractWaitOptions {
-    return InteractWaitOptions.fromPartial(base ?? ({} as any))
+    return InteractWaitOptions.fromPartial(base ?? ({} as any));
   },
   fromPartial<I extends Exact<DeepPartial<InteractWaitOptions>, I>>(object: I): InteractWaitOptions {
-    const message = createBaseInteractWaitOptions()
-    message.wait_for_idle = object.wait_for_idle ?? undefined
-    message.quiet_window_ms = object.quiet_window_ms ?? 0
-    message.timeout_ms = object.timeout_ms ?? 0
-    message.conditions = object.conditions?.map((e) => InteractWaitCondition.fromPartial(e)) || []
-    return message
+    const message = createBaseInteractWaitOptions();
+    message.wait_for_idle = object.wait_for_idle ?? undefined;
+    message.quiet_window_ms = object.quiet_window_ms ?? 0;
+    message.timeout_ms = object.timeout_ms ?? 0;
+    message.conditions = object.conditions?.map((e) => InteractWaitCondition.fromPartial(e)) || [];
+    return message;
   },
-}
+};
 
 function createBaseGestureAction(): GestureAction {
-  return { direction: '', distance_px: undefined }
+  return { direction: "", distance_px: undefined };
 }
 
 export const GestureAction = {
   encode(message: GestureAction, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
-    if (message.direction !== '') {
-      writer.uint32(10).string(message.direction)
+    if (message.direction !== "") {
+      writer.uint32(10).string(message.direction);
     }
     if (message.distance_px !== undefined) {
-      writer.uint32(16).int32(message.distance_px)
+      writer.uint32(16).int32(message.distance_px);
     }
-    return writer
+    return writer;
   },
 
   decode(input: _m0.Reader | Uint8Array, length?: number): GestureAction {
-    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input)
-    let end = length === undefined ? reader.len : reader.pos + length
-    const message = createBaseGestureAction()
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseGestureAction();
     while (reader.pos < end) {
-      const tag = reader.uint32()
+      const tag = reader.uint32();
       switch (tag >>> 3) {
         case 1:
           if (tag !== 10) {
-            break
+            break;
           }
 
-          message.direction = reader.string()
-          continue
+          message.direction = reader.string();
+          continue;
         case 2:
           if (tag !== 16) {
-            break
+            break;
           }
 
-          message.distance_px = reader.int32()
-          continue
+          message.distance_px = reader.int32();
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
-        break
+        break;
       }
-      reader.skipType(tag & 7)
+      reader.skipType(tag & 7);
     }
-    return message
+    return message;
   },
 
   fromJSON(object: any): GestureAction {
     return {
-      direction: isSet(object.direction) ? globalThis.String(object.direction) : '',
+      direction: isSet(object.direction) ? globalThis.String(object.direction) : "",
       distance_px: isSet(object.distance_px) ? globalThis.Number(object.distance_px) : undefined,
-    }
+    };
   },
 
   toJSON(message: GestureAction): unknown {
-    const obj: any = {}
-    if (message.direction !== '') {
-      obj.direction = message.direction
+    const obj: any = {};
+    if (message.direction !== "") {
+      obj.direction = message.direction;
     }
     if (message.distance_px !== undefined) {
-      obj.distance_px = Math.round(message.distance_px)
+      obj.distance_px = Math.round(message.distance_px);
     }
-    return obj
+    return obj;
   },
 
   create<I extends Exact<DeepPartial<GestureAction>, I>>(base?: I): GestureAction {
-    return GestureAction.fromPartial(base ?? ({} as any))
+    return GestureAction.fromPartial(base ?? ({} as any));
   },
   fromPartial<I extends Exact<DeepPartial<GestureAction>, I>>(object: I): GestureAction {
-    const message = createBaseGestureAction()
-    message.direction = object.direction ?? ''
-    message.distance_px = object.distance_px ?? undefined
-    return message
+    const message = createBaseGestureAction();
+    message.direction = object.direction ?? "";
+    message.distance_px = object.distance_px ?? undefined;
+    return message;
   },
-}
+};
 
 function createBaseInteractRequest(): InteractRequest {
   return {
@@ -3385,130 +3414,141 @@ function createBaseInteractRequest(): InteractRequest {
     clear_text: undefined,
     scroll_content: undefined,
     swipe_finger: undefined,
+    reveal: undefined,
     scroll_into_view: false,
     wait: undefined,
-  }
+  };
 }
 
 export const InteractRequest = {
   encode(message: InteractRequest, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
     if (message.node_key !== undefined) {
-      writer.uint32(10).string(message.node_key)
+      writer.uint32(10).string(message.node_key);
     }
     if (message.query !== undefined) {
-      QueryLocator.encode(message.query, writer.uint32(18).fork()).ldelim()
+      QueryLocator.encode(message.query, writer.uint32(18).fork()).ldelim();
     }
     if (message.tap !== undefined) {
-      writer.uint32(80).bool(message.tap)
+      writer.uint32(80).bool(message.tap);
     }
     if (message.long_press !== undefined) {
-      writer.uint32(88).bool(message.long_press)
+      writer.uint32(88).bool(message.long_press);
     }
     if (message.type_text !== undefined) {
-      writer.uint32(98).string(message.type_text)
+      writer.uint32(98).string(message.type_text);
     }
     if (message.clear_text !== undefined) {
-      writer.uint32(104).bool(message.clear_text)
+      writer.uint32(104).bool(message.clear_text);
     }
     if (message.scroll_content !== undefined) {
-      GestureAction.encode(message.scroll_content, writer.uint32(114).fork()).ldelim()
+      GestureAction.encode(message.scroll_content, writer.uint32(114).fork()).ldelim();
     }
     if (message.swipe_finger !== undefined) {
-      GestureAction.encode(message.swipe_finger, writer.uint32(122).fork()).ldelim()
+      GestureAction.encode(message.swipe_finger, writer.uint32(122).fork()).ldelim();
+    }
+    if (message.reveal !== undefined) {
+      writer.uint32(128).bool(message.reveal);
     }
     if (message.scroll_into_view !== false) {
-      writer.uint32(168).bool(message.scroll_into_view)
+      writer.uint32(168).bool(message.scroll_into_view);
     }
     if (message.wait !== undefined) {
-      InteractWaitOptions.encode(message.wait, writer.uint32(162).fork()).ldelim()
+      InteractWaitOptions.encode(message.wait, writer.uint32(162).fork()).ldelim();
     }
-    return writer
+    return writer;
   },
 
   decode(input: _m0.Reader | Uint8Array, length?: number): InteractRequest {
-    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input)
-    let end = length === undefined ? reader.len : reader.pos + length
-    const message = createBaseInteractRequest()
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseInteractRequest();
     while (reader.pos < end) {
-      const tag = reader.uint32()
+      const tag = reader.uint32();
       switch (tag >>> 3) {
         case 1:
           if (tag !== 10) {
-            break
+            break;
           }
 
-          message.node_key = reader.string()
-          continue
+          message.node_key = reader.string();
+          continue;
         case 2:
           if (tag !== 18) {
-            break
+            break;
           }
 
-          message.query = QueryLocator.decode(reader, reader.uint32())
-          continue
+          message.query = QueryLocator.decode(reader, reader.uint32());
+          continue;
         case 10:
           if (tag !== 80) {
-            break
+            break;
           }
 
-          message.tap = reader.bool()
-          continue
+          message.tap = reader.bool();
+          continue;
         case 11:
           if (tag !== 88) {
-            break
+            break;
           }
 
-          message.long_press = reader.bool()
-          continue
+          message.long_press = reader.bool();
+          continue;
         case 12:
           if (tag !== 98) {
-            break
+            break;
           }
 
-          message.type_text = reader.string()
-          continue
+          message.type_text = reader.string();
+          continue;
         case 13:
           if (tag !== 104) {
-            break
+            break;
           }
 
-          message.clear_text = reader.bool()
-          continue
+          message.clear_text = reader.bool();
+          continue;
         case 14:
           if (tag !== 114) {
-            break
+            break;
           }
 
-          message.scroll_content = GestureAction.decode(reader, reader.uint32())
-          continue
+          message.scroll_content = GestureAction.decode(reader, reader.uint32());
+          continue;
         case 15:
           if (tag !== 122) {
-            break
+            break;
           }
 
-          message.swipe_finger = GestureAction.decode(reader, reader.uint32())
-          continue
+          message.swipe_finger = GestureAction.decode(reader, reader.uint32());
+          continue;
+        case 16:
+          if (tag !== 128) {
+            break;
+          }
+
+          message.reveal = reader.bool();
+          continue;
         case 21:
           if (tag !== 168) {
-            break
+            break;
           }
 
-          message.scroll_into_view = reader.bool()
-          continue
+          message.scroll_into_view = reader.bool();
+          continue;
         case 20:
           if (tag !== 162) {
-            break
+            break;
           }
 
-          message.wait = InteractWaitOptions.decode(reader, reader.uint32())
-          continue
+          message.wait = InteractWaitOptions.decode(reader, reader.uint32());
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
-        break
+        break;
       }
-      reader.skipType(tag & 7)
+      reader.skipType(tag & 7);
     }
-    return message
+    return message;
   },
 
   fromJSON(object: any): InteractRequest {
@@ -3521,661 +3561,666 @@ export const InteractRequest = {
       clear_text: isSet(object.clear_text) ? globalThis.Boolean(object.clear_text) : undefined,
       scroll_content: isSet(object.scroll_content) ? GestureAction.fromJSON(object.scroll_content) : undefined,
       swipe_finger: isSet(object.swipe_finger) ? GestureAction.fromJSON(object.swipe_finger) : undefined,
+      reveal: isSet(object.reveal) ? globalThis.Boolean(object.reveal) : undefined,
       scroll_into_view: isSet(object.scroll_into_view) ? globalThis.Boolean(object.scroll_into_view) : false,
       wait: isSet(object.wait) ? InteractWaitOptions.fromJSON(object.wait) : undefined,
-    }
+    };
   },
 
   toJSON(message: InteractRequest): unknown {
-    const obj: any = {}
+    const obj: any = {};
     if (message.node_key !== undefined) {
-      obj.node_key = message.node_key
+      obj.node_key = message.node_key;
     }
     if (message.query !== undefined) {
-      obj.query = QueryLocator.toJSON(message.query)
+      obj.query = QueryLocator.toJSON(message.query);
     }
     if (message.tap !== undefined) {
-      obj.tap = message.tap
+      obj.tap = message.tap;
     }
     if (message.long_press !== undefined) {
-      obj.long_press = message.long_press
+      obj.long_press = message.long_press;
     }
     if (message.type_text !== undefined) {
-      obj.type_text = message.type_text
+      obj.type_text = message.type_text;
     }
     if (message.clear_text !== undefined) {
-      obj.clear_text = message.clear_text
+      obj.clear_text = message.clear_text;
     }
     if (message.scroll_content !== undefined) {
-      obj.scroll_content = GestureAction.toJSON(message.scroll_content)
+      obj.scroll_content = GestureAction.toJSON(message.scroll_content);
     }
     if (message.swipe_finger !== undefined) {
-      obj.swipe_finger = GestureAction.toJSON(message.swipe_finger)
+      obj.swipe_finger = GestureAction.toJSON(message.swipe_finger);
+    }
+    if (message.reveal !== undefined) {
+      obj.reveal = message.reveal;
     }
     if (message.scroll_into_view !== false) {
-      obj.scroll_into_view = message.scroll_into_view
+      obj.scroll_into_view = message.scroll_into_view;
     }
     if (message.wait !== undefined) {
-      obj.wait = InteractWaitOptions.toJSON(message.wait)
+      obj.wait = InteractWaitOptions.toJSON(message.wait);
     }
-    return obj
+    return obj;
   },
 
   create<I extends Exact<DeepPartial<InteractRequest>, I>>(base?: I): InteractRequest {
-    return InteractRequest.fromPartial(base ?? ({} as any))
+    return InteractRequest.fromPartial(base ?? ({} as any));
   },
   fromPartial<I extends Exact<DeepPartial<InteractRequest>, I>>(object: I): InteractRequest {
-    const message = createBaseInteractRequest()
-    message.node_key = object.node_key ?? undefined
-    message.query =
-      object.query !== undefined && object.query !== null ? QueryLocator.fromPartial(object.query) : undefined
-    message.tap = object.tap ?? undefined
-    message.long_press = object.long_press ?? undefined
-    message.type_text = object.type_text ?? undefined
-    message.clear_text = object.clear_text ?? undefined
-    message.scroll_content =
-      object.scroll_content !== undefined && object.scroll_content !== null
-        ? GestureAction.fromPartial(object.scroll_content)
-        : undefined
-    message.swipe_finger =
-      object.swipe_finger !== undefined && object.swipe_finger !== null
-        ? GestureAction.fromPartial(object.swipe_finger)
-        : undefined
-    message.scroll_into_view = object.scroll_into_view ?? false
-    message.wait =
-      object.wait !== undefined && object.wait !== null ? InteractWaitOptions.fromPartial(object.wait) : undefined
-    return message
+    const message = createBaseInteractRequest();
+    message.node_key = object.node_key ?? undefined;
+    message.query = (object.query !== undefined && object.query !== null)
+      ? QueryLocator.fromPartial(object.query)
+      : undefined;
+    message.tap = object.tap ?? undefined;
+    message.long_press = object.long_press ?? undefined;
+    message.type_text = object.type_text ?? undefined;
+    message.clear_text = object.clear_text ?? undefined;
+    message.scroll_content = (object.scroll_content !== undefined && object.scroll_content !== null)
+      ? GestureAction.fromPartial(object.scroll_content)
+      : undefined;
+    message.swipe_finger = (object.swipe_finger !== undefined && object.swipe_finger !== null)
+      ? GestureAction.fromPartial(object.swipe_finger)
+      : undefined;
+    message.reveal = object.reveal ?? undefined;
+    message.scroll_into_view = object.scroll_into_view ?? false;
+    message.wait = (object.wait !== undefined && object.wait !== null)
+      ? InteractWaitOptions.fromPartial(object.wait)
+      : undefined;
+    return message;
   },
-}
+};
 
 function createBaseInteractResult(): InteractResult {
-  return { success: false, error: '', started_at: 0, finished_at: 0, tree_version: 0 }
+  return { success: false, error: "", started_at: 0, finished_at: 0, tree_version: 0 };
 }
 
 export const InteractResult = {
   encode(message: InteractResult, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
     if (message.success !== false) {
-      writer.uint32(8).bool(message.success)
+      writer.uint32(8).bool(message.success);
     }
-    if (message.error !== '') {
-      writer.uint32(18).string(message.error)
+    if (message.error !== "") {
+      writer.uint32(18).string(message.error);
     }
     if (message.started_at !== 0) {
-      writer.uint32(24).int64(message.started_at)
+      writer.uint32(24).int64(message.started_at);
     }
     if (message.finished_at !== 0) {
-      writer.uint32(32).int64(message.finished_at)
+      writer.uint32(32).int64(message.finished_at);
     }
     if (message.tree_version !== 0) {
-      writer.uint32(40).uint32(message.tree_version)
+      writer.uint32(40).uint32(message.tree_version);
     }
-    return writer
+    return writer;
   },
 
   decode(input: _m0.Reader | Uint8Array, length?: number): InteractResult {
-    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input)
-    let end = length === undefined ? reader.len : reader.pos + length
-    const message = createBaseInteractResult()
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseInteractResult();
     while (reader.pos < end) {
-      const tag = reader.uint32()
+      const tag = reader.uint32();
       switch (tag >>> 3) {
         case 1:
           if (tag !== 8) {
-            break
+            break;
           }
 
-          message.success = reader.bool()
-          continue
+          message.success = reader.bool();
+          continue;
         case 2:
           if (tag !== 18) {
-            break
+            break;
           }
 
-          message.error = reader.string()
-          continue
+          message.error = reader.string();
+          continue;
         case 3:
           if (tag !== 24) {
-            break
+            break;
           }
 
-          message.started_at = longToNumber(reader.int64() as Long)
-          continue
+          message.started_at = longToNumber(reader.int64() as Long);
+          continue;
         case 4:
           if (tag !== 32) {
-            break
+            break;
           }
 
-          message.finished_at = longToNumber(reader.int64() as Long)
-          continue
+          message.finished_at = longToNumber(reader.int64() as Long);
+          continue;
         case 5:
           if (tag !== 40) {
-            break
+            break;
           }
 
-          message.tree_version = reader.uint32()
-          continue
+          message.tree_version = reader.uint32();
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
-        break
+        break;
       }
-      reader.skipType(tag & 7)
+      reader.skipType(tag & 7);
     }
-    return message
+    return message;
   },
 
   fromJSON(object: any): InteractResult {
     return {
       success: isSet(object.success) ? globalThis.Boolean(object.success) : false,
-      error: isSet(object.error) ? globalThis.String(object.error) : '',
+      error: isSet(object.error) ? globalThis.String(object.error) : "",
       started_at: isSet(object.started_at) ? globalThis.Number(object.started_at) : 0,
       finished_at: isSet(object.finished_at) ? globalThis.Number(object.finished_at) : 0,
       tree_version: isSet(object.tree_version) ? globalThis.Number(object.tree_version) : 0,
-    }
+    };
   },
 
   toJSON(message: InteractResult): unknown {
-    const obj: any = {}
+    const obj: any = {};
     if (message.success !== false) {
-      obj.success = message.success
+      obj.success = message.success;
     }
-    if (message.error !== '') {
-      obj.error = message.error
+    if (message.error !== "") {
+      obj.error = message.error;
     }
     if (message.started_at !== 0) {
-      obj.started_at = Math.round(message.started_at)
+      obj.started_at = Math.round(message.started_at);
     }
     if (message.finished_at !== 0) {
-      obj.finished_at = Math.round(message.finished_at)
+      obj.finished_at = Math.round(message.finished_at);
     }
     if (message.tree_version !== 0) {
-      obj.tree_version = Math.round(message.tree_version)
+      obj.tree_version = Math.round(message.tree_version);
     }
-    return obj
+    return obj;
   },
 
   create<I extends Exact<DeepPartial<InteractResult>, I>>(base?: I): InteractResult {
-    return InteractResult.fromPartial(base ?? ({} as any))
+    return InteractResult.fromPartial(base ?? ({} as any));
   },
   fromPartial<I extends Exact<DeepPartial<InteractResult>, I>>(object: I): InteractResult {
-    const message = createBaseInteractResult()
-    message.success = object.success ?? false
-    message.error = object.error ?? ''
-    message.started_at = object.started_at ?? 0
-    message.finished_at = object.finished_at ?? 0
-    message.tree_version = object.tree_version ?? 0
-    return message
+    const message = createBaseInteractResult();
+    message.success = object.success ?? false;
+    message.error = object.error ?? "";
+    message.started_at = object.started_at ?? 0;
+    message.finished_at = object.finished_at ?? 0;
+    message.tree_version = object.tree_version ?? 0;
+    return message;
   },
-}
+};
 
 function createBaseDiagnosticsRequest(): DiagnosticsRequest {
-  return { replay_buffer: false }
+  return { replay_buffer: false };
 }
 
 export const DiagnosticsRequest = {
   encode(message: DiagnosticsRequest, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
     if (message.replay_buffer !== false) {
-      writer.uint32(8).bool(message.replay_buffer)
+      writer.uint32(8).bool(message.replay_buffer);
     }
-    return writer
+    return writer;
   },
 
   decode(input: _m0.Reader | Uint8Array, length?: number): DiagnosticsRequest {
-    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input)
-    let end = length === undefined ? reader.len : reader.pos + length
-    const message = createBaseDiagnosticsRequest()
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseDiagnosticsRequest();
     while (reader.pos < end) {
-      const tag = reader.uint32()
+      const tag = reader.uint32();
       switch (tag >>> 3) {
         case 1:
           if (tag !== 8) {
-            break
+            break;
           }
 
-          message.replay_buffer = reader.bool()
-          continue
+          message.replay_buffer = reader.bool();
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
-        break
+        break;
       }
-      reader.skipType(tag & 7)
+      reader.skipType(tag & 7);
     }
-    return message
+    return message;
   },
 
   fromJSON(object: any): DiagnosticsRequest {
-    return { replay_buffer: isSet(object.replay_buffer) ? globalThis.Boolean(object.replay_buffer) : false }
+    return { replay_buffer: isSet(object.replay_buffer) ? globalThis.Boolean(object.replay_buffer) : false };
   },
 
   toJSON(message: DiagnosticsRequest): unknown {
-    const obj: any = {}
+    const obj: any = {};
     if (message.replay_buffer !== false) {
-      obj.replay_buffer = message.replay_buffer
+      obj.replay_buffer = message.replay_buffer;
     }
-    return obj
+    return obj;
   },
 
   create<I extends Exact<DeepPartial<DiagnosticsRequest>, I>>(base?: I): DiagnosticsRequest {
-    return DiagnosticsRequest.fromPartial(base ?? ({} as any))
+    return DiagnosticsRequest.fromPartial(base ?? ({} as any));
   },
   fromPartial<I extends Exact<DeepPartial<DiagnosticsRequest>, I>>(object: I): DiagnosticsRequest {
-    const message = createBaseDiagnosticsRequest()
-    message.replay_buffer = object.replay_buffer ?? false
-    return message
+    const message = createBaseDiagnosticsRequest();
+    message.replay_buffer = object.replay_buffer ?? false;
+    return message;
   },
-}
+};
 
 function createBaseActionStarted(): ActionStarted {
-  return { action_id: '', kind: '', target: '' }
+  return { action_id: "", kind: "", target: "" };
 }
 
 export const ActionStarted = {
   encode(message: ActionStarted, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
-    if (message.action_id !== '') {
-      writer.uint32(10).string(message.action_id)
+    if (message.action_id !== "") {
+      writer.uint32(10).string(message.action_id);
     }
-    if (message.kind !== '') {
-      writer.uint32(18).string(message.kind)
+    if (message.kind !== "") {
+      writer.uint32(18).string(message.kind);
     }
-    if (message.target !== '') {
-      writer.uint32(26).string(message.target)
+    if (message.target !== "") {
+      writer.uint32(26).string(message.target);
     }
-    return writer
+    return writer;
   },
 
   decode(input: _m0.Reader | Uint8Array, length?: number): ActionStarted {
-    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input)
-    let end = length === undefined ? reader.len : reader.pos + length
-    const message = createBaseActionStarted()
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseActionStarted();
     while (reader.pos < end) {
-      const tag = reader.uint32()
+      const tag = reader.uint32();
       switch (tag >>> 3) {
         case 1:
           if (tag !== 10) {
-            break
+            break;
           }
 
-          message.action_id = reader.string()
-          continue
+          message.action_id = reader.string();
+          continue;
         case 2:
           if (tag !== 18) {
-            break
+            break;
           }
 
-          message.kind = reader.string()
-          continue
+          message.kind = reader.string();
+          continue;
         case 3:
           if (tag !== 26) {
-            break
+            break;
           }
 
-          message.target = reader.string()
-          continue
+          message.target = reader.string();
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
-        break
+        break;
       }
-      reader.skipType(tag & 7)
+      reader.skipType(tag & 7);
     }
-    return message
+    return message;
   },
 
   fromJSON(object: any): ActionStarted {
     return {
-      action_id: isSet(object.action_id) ? globalThis.String(object.action_id) : '',
-      kind: isSet(object.kind) ? globalThis.String(object.kind) : '',
-      target: isSet(object.target) ? globalThis.String(object.target) : '',
-    }
+      action_id: isSet(object.action_id) ? globalThis.String(object.action_id) : "",
+      kind: isSet(object.kind) ? globalThis.String(object.kind) : "",
+      target: isSet(object.target) ? globalThis.String(object.target) : "",
+    };
   },
 
   toJSON(message: ActionStarted): unknown {
-    const obj: any = {}
-    if (message.action_id !== '') {
-      obj.action_id = message.action_id
+    const obj: any = {};
+    if (message.action_id !== "") {
+      obj.action_id = message.action_id;
     }
-    if (message.kind !== '') {
-      obj.kind = message.kind
+    if (message.kind !== "") {
+      obj.kind = message.kind;
     }
-    if (message.target !== '') {
-      obj.target = message.target
+    if (message.target !== "") {
+      obj.target = message.target;
     }
-    return obj
+    return obj;
   },
 
   create<I extends Exact<DeepPartial<ActionStarted>, I>>(base?: I): ActionStarted {
-    return ActionStarted.fromPartial(base ?? ({} as any))
+    return ActionStarted.fromPartial(base ?? ({} as any));
   },
   fromPartial<I extends Exact<DeepPartial<ActionStarted>, I>>(object: I): ActionStarted {
-    const message = createBaseActionStarted()
-    message.action_id = object.action_id ?? ''
-    message.kind = object.kind ?? ''
-    message.target = object.target ?? ''
-    return message
+    const message = createBaseActionStarted();
+    message.action_id = object.action_id ?? "";
+    message.kind = object.kind ?? "";
+    message.target = object.target ?? "";
+    return message;
   },
-}
+};
 
 function createBaseActionFinished(): ActionFinished {
-  return { action_id: '', success: false, error: '', duration_ns: 0 }
+  return { action_id: "", success: false, error: "", duration_ns: 0 };
 }
 
 export const ActionFinished = {
   encode(message: ActionFinished, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
-    if (message.action_id !== '') {
-      writer.uint32(10).string(message.action_id)
+    if (message.action_id !== "") {
+      writer.uint32(10).string(message.action_id);
     }
     if (message.success !== false) {
-      writer.uint32(16).bool(message.success)
+      writer.uint32(16).bool(message.success);
     }
-    if (message.error !== '') {
-      writer.uint32(26).string(message.error)
+    if (message.error !== "") {
+      writer.uint32(26).string(message.error);
     }
     if (message.duration_ns !== 0) {
-      writer.uint32(32).int64(message.duration_ns)
+      writer.uint32(32).int64(message.duration_ns);
     }
-    return writer
+    return writer;
   },
 
   decode(input: _m0.Reader | Uint8Array, length?: number): ActionFinished {
-    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input)
-    let end = length === undefined ? reader.len : reader.pos + length
-    const message = createBaseActionFinished()
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseActionFinished();
     while (reader.pos < end) {
-      const tag = reader.uint32()
+      const tag = reader.uint32();
       switch (tag >>> 3) {
         case 1:
           if (tag !== 10) {
-            break
+            break;
           }
 
-          message.action_id = reader.string()
-          continue
+          message.action_id = reader.string();
+          continue;
         case 2:
           if (tag !== 16) {
-            break
+            break;
           }
 
-          message.success = reader.bool()
-          continue
+          message.success = reader.bool();
+          continue;
         case 3:
           if (tag !== 26) {
-            break
+            break;
           }
 
-          message.error = reader.string()
-          continue
+          message.error = reader.string();
+          continue;
         case 4:
           if (tag !== 32) {
-            break
+            break;
           }
 
-          message.duration_ns = longToNumber(reader.int64() as Long)
-          continue
+          message.duration_ns = longToNumber(reader.int64() as Long);
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
-        break
+        break;
       }
-      reader.skipType(tag & 7)
+      reader.skipType(tag & 7);
     }
-    return message
+    return message;
   },
 
   fromJSON(object: any): ActionFinished {
     return {
-      action_id: isSet(object.action_id) ? globalThis.String(object.action_id) : '',
+      action_id: isSet(object.action_id) ? globalThis.String(object.action_id) : "",
       success: isSet(object.success) ? globalThis.Boolean(object.success) : false,
-      error: isSet(object.error) ? globalThis.String(object.error) : '',
+      error: isSet(object.error) ? globalThis.String(object.error) : "",
       duration_ns: isSet(object.duration_ns) ? globalThis.Number(object.duration_ns) : 0,
-    }
+    };
   },
 
   toJSON(message: ActionFinished): unknown {
-    const obj: any = {}
-    if (message.action_id !== '') {
-      obj.action_id = message.action_id
+    const obj: any = {};
+    if (message.action_id !== "") {
+      obj.action_id = message.action_id;
     }
     if (message.success !== false) {
-      obj.success = message.success
+      obj.success = message.success;
     }
-    if (message.error !== '') {
-      obj.error = message.error
+    if (message.error !== "") {
+      obj.error = message.error;
     }
     if (message.duration_ns !== 0) {
-      obj.duration_ns = Math.round(message.duration_ns)
+      obj.duration_ns = Math.round(message.duration_ns);
     }
-    return obj
+    return obj;
   },
 
   create<I extends Exact<DeepPartial<ActionFinished>, I>>(base?: I): ActionFinished {
-    return ActionFinished.fromPartial(base ?? ({} as any))
+    return ActionFinished.fromPartial(base ?? ({} as any));
   },
   fromPartial<I extends Exact<DeepPartial<ActionFinished>, I>>(object: I): ActionFinished {
-    const message = createBaseActionFinished()
-    message.action_id = object.action_id ?? ''
-    message.success = object.success ?? false
-    message.error = object.error ?? ''
-    message.duration_ns = object.duration_ns ?? 0
-    return message
+    const message = createBaseActionFinished();
+    message.action_id = object.action_id ?? "";
+    message.success = object.success ?? false;
+    message.error = object.error ?? "";
+    message.duration_ns = object.duration_ns ?? 0;
+    return message;
   },
-}
+};
 
 function createBaseAccessibilityEventReceived(): AccessibilityEventReceived {
-  return { event_type: 0, package_name: '', class_name: '' }
+  return { event_type: 0, package_name: "", class_name: "" };
 }
 
 export const AccessibilityEventReceived = {
   encode(message: AccessibilityEventReceived, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
     if (message.event_type !== 0) {
-      writer.uint32(8).int32(message.event_type)
+      writer.uint32(8).int32(message.event_type);
     }
-    if (message.package_name !== '') {
-      writer.uint32(18).string(message.package_name)
+    if (message.package_name !== "") {
+      writer.uint32(18).string(message.package_name);
     }
-    if (message.class_name !== '') {
-      writer.uint32(26).string(message.class_name)
+    if (message.class_name !== "") {
+      writer.uint32(26).string(message.class_name);
     }
-    return writer
+    return writer;
   },
 
   decode(input: _m0.Reader | Uint8Array, length?: number): AccessibilityEventReceived {
-    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input)
-    let end = length === undefined ? reader.len : reader.pos + length
-    const message = createBaseAccessibilityEventReceived()
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseAccessibilityEventReceived();
     while (reader.pos < end) {
-      const tag = reader.uint32()
+      const tag = reader.uint32();
       switch (tag >>> 3) {
         case 1:
           if (tag !== 8) {
-            break
+            break;
           }
 
-          message.event_type = reader.int32()
-          continue
+          message.event_type = reader.int32();
+          continue;
         case 2:
           if (tag !== 18) {
-            break
+            break;
           }
 
-          message.package_name = reader.string()
-          continue
+          message.package_name = reader.string();
+          continue;
         case 3:
           if (tag !== 26) {
-            break
+            break;
           }
 
-          message.class_name = reader.string()
-          continue
+          message.class_name = reader.string();
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
-        break
+        break;
       }
-      reader.skipType(tag & 7)
+      reader.skipType(tag & 7);
     }
-    return message
+    return message;
   },
 
   fromJSON(object: any): AccessibilityEventReceived {
     return {
       event_type: isSet(object.event_type) ? globalThis.Number(object.event_type) : 0,
-      package_name: isSet(object.package_name) ? globalThis.String(object.package_name) : '',
-      class_name: isSet(object.class_name) ? globalThis.String(object.class_name) : '',
-    }
+      package_name: isSet(object.package_name) ? globalThis.String(object.package_name) : "",
+      class_name: isSet(object.class_name) ? globalThis.String(object.class_name) : "",
+    };
   },
 
   toJSON(message: AccessibilityEventReceived): unknown {
-    const obj: any = {}
+    const obj: any = {};
     if (message.event_type !== 0) {
-      obj.event_type = Math.round(message.event_type)
+      obj.event_type = Math.round(message.event_type);
     }
-    if (message.package_name !== '') {
-      obj.package_name = message.package_name
+    if (message.package_name !== "") {
+      obj.package_name = message.package_name;
     }
-    if (message.class_name !== '') {
-      obj.class_name = message.class_name
+    if (message.class_name !== "") {
+      obj.class_name = message.class_name;
     }
-    return obj
+    return obj;
   },
 
   create<I extends Exact<DeepPartial<AccessibilityEventReceived>, I>>(base?: I): AccessibilityEventReceived {
-    return AccessibilityEventReceived.fromPartial(base ?? ({} as any))
+    return AccessibilityEventReceived.fromPartial(base ?? ({} as any));
   },
   fromPartial<I extends Exact<DeepPartial<AccessibilityEventReceived>, I>>(object: I): AccessibilityEventReceived {
-    const message = createBaseAccessibilityEventReceived()
-    message.event_type = object.event_type ?? 0
-    message.package_name = object.package_name ?? ''
-    message.class_name = object.class_name ?? ''
-    return message
+    const message = createBaseAccessibilityEventReceived();
+    message.event_type = object.event_type ?? 0;
+    message.package_name = object.package_name ?? "";
+    message.class_name = object.class_name ?? "";
+    return message;
   },
-}
+};
 
 function createBaseTreeInvalidated(): TreeInvalidated {
-  return { reason: '' }
+  return { reason: "" };
 }
 
 export const TreeInvalidated = {
   encode(message: TreeInvalidated, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
-    if (message.reason !== '') {
-      writer.uint32(10).string(message.reason)
+    if (message.reason !== "") {
+      writer.uint32(10).string(message.reason);
     }
-    return writer
+    return writer;
   },
 
   decode(input: _m0.Reader | Uint8Array, length?: number): TreeInvalidated {
-    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input)
-    let end = length === undefined ? reader.len : reader.pos + length
-    const message = createBaseTreeInvalidated()
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseTreeInvalidated();
     while (reader.pos < end) {
-      const tag = reader.uint32()
+      const tag = reader.uint32();
       switch (tag >>> 3) {
         case 1:
           if (tag !== 10) {
-            break
+            break;
           }
 
-          message.reason = reader.string()
-          continue
+          message.reason = reader.string();
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
-        break
+        break;
       }
-      reader.skipType(tag & 7)
+      reader.skipType(tag & 7);
     }
-    return message
+    return message;
   },
 
   fromJSON(object: any): TreeInvalidated {
-    return { reason: isSet(object.reason) ? globalThis.String(object.reason) : '' }
+    return { reason: isSet(object.reason) ? globalThis.String(object.reason) : "" };
   },
 
   toJSON(message: TreeInvalidated): unknown {
-    const obj: any = {}
-    if (message.reason !== '') {
-      obj.reason = message.reason
+    const obj: any = {};
+    if (message.reason !== "") {
+      obj.reason = message.reason;
     }
-    return obj
+    return obj;
   },
 
   create<I extends Exact<DeepPartial<TreeInvalidated>, I>>(base?: I): TreeInvalidated {
-    return TreeInvalidated.fromPartial(base ?? ({} as any))
+    return TreeInvalidated.fromPartial(base ?? ({} as any));
   },
   fromPartial<I extends Exact<DeepPartial<TreeInvalidated>, I>>(object: I): TreeInvalidated {
-    const message = createBaseTreeInvalidated()
-    message.reason = object.reason ?? ''
-    return message
+    const message = createBaseTreeInvalidated();
+    message.reason = object.reason ?? "";
+    return message;
   },
-}
+};
 
 function createBaseDiffProduced(): DiffProduced {
-  return { added_count: 0, removed_count: 0, changed_count: 0, duration_ns: 0, node_count: 0 }
+  return { added_count: 0, removed_count: 0, changed_count: 0, duration_ns: 0, node_count: 0 };
 }
 
 export const DiffProduced = {
   encode(message: DiffProduced, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
     if (message.added_count !== 0) {
-      writer.uint32(8).int32(message.added_count)
+      writer.uint32(8).int32(message.added_count);
     }
     if (message.removed_count !== 0) {
-      writer.uint32(16).int32(message.removed_count)
+      writer.uint32(16).int32(message.removed_count);
     }
     if (message.changed_count !== 0) {
-      writer.uint32(24).int32(message.changed_count)
+      writer.uint32(24).int32(message.changed_count);
     }
     if (message.duration_ns !== 0) {
-      writer.uint32(32).int64(message.duration_ns)
+      writer.uint32(32).int64(message.duration_ns);
     }
     if (message.node_count !== 0) {
-      writer.uint32(40).int32(message.node_count)
+      writer.uint32(40).int32(message.node_count);
     }
-    return writer
+    return writer;
   },
 
   decode(input: _m0.Reader | Uint8Array, length?: number): DiffProduced {
-    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input)
-    let end = length === undefined ? reader.len : reader.pos + length
-    const message = createBaseDiffProduced()
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseDiffProduced();
     while (reader.pos < end) {
-      const tag = reader.uint32()
+      const tag = reader.uint32();
       switch (tag >>> 3) {
         case 1:
           if (tag !== 8) {
-            break
+            break;
           }
 
-          message.added_count = reader.int32()
-          continue
+          message.added_count = reader.int32();
+          continue;
         case 2:
           if (tag !== 16) {
-            break
+            break;
           }
 
-          message.removed_count = reader.int32()
-          continue
+          message.removed_count = reader.int32();
+          continue;
         case 3:
           if (tag !== 24) {
-            break
+            break;
           }
 
-          message.changed_count = reader.int32()
-          continue
+          message.changed_count = reader.int32();
+          continue;
         case 4:
           if (tag !== 32) {
-            break
+            break;
           }
 
-          message.duration_ns = longToNumber(reader.int64() as Long)
-          continue
+          message.duration_ns = longToNumber(reader.int64() as Long);
+          continue;
         case 5:
           if (tag !== 40) {
-            break
+            break;
           }
 
-          message.node_count = reader.int32()
-          continue
+          message.node_count = reader.int32();
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
-        break
+        break;
       }
-      reader.skipType(tag & 7)
+      reader.skipType(tag & 7);
     }
-    return message
+    return message;
   },
 
   fromJSON(object: any): DiffProduced {
@@ -4185,449 +4230,449 @@ export const DiffProduced = {
       changed_count: isSet(object.changed_count) ? globalThis.Number(object.changed_count) : 0,
       duration_ns: isSet(object.duration_ns) ? globalThis.Number(object.duration_ns) : 0,
       node_count: isSet(object.node_count) ? globalThis.Number(object.node_count) : 0,
-    }
+    };
   },
 
   toJSON(message: DiffProduced): unknown {
-    const obj: any = {}
+    const obj: any = {};
     if (message.added_count !== 0) {
-      obj.added_count = Math.round(message.added_count)
+      obj.added_count = Math.round(message.added_count);
     }
     if (message.removed_count !== 0) {
-      obj.removed_count = Math.round(message.removed_count)
+      obj.removed_count = Math.round(message.removed_count);
     }
     if (message.changed_count !== 0) {
-      obj.changed_count = Math.round(message.changed_count)
+      obj.changed_count = Math.round(message.changed_count);
     }
     if (message.duration_ns !== 0) {
-      obj.duration_ns = Math.round(message.duration_ns)
+      obj.duration_ns = Math.round(message.duration_ns);
     }
     if (message.node_count !== 0) {
-      obj.node_count = Math.round(message.node_count)
+      obj.node_count = Math.round(message.node_count);
     }
-    return obj
+    return obj;
   },
 
   create<I extends Exact<DeepPartial<DiffProduced>, I>>(base?: I): DiffProduced {
-    return DiffProduced.fromPartial(base ?? ({} as any))
+    return DiffProduced.fromPartial(base ?? ({} as any));
   },
   fromPartial<I extends Exact<DeepPartial<DiffProduced>, I>>(object: I): DiffProduced {
-    const message = createBaseDiffProduced()
-    message.added_count = object.added_count ?? 0
-    message.removed_count = object.removed_count ?? 0
-    message.changed_count = object.changed_count ?? 0
-    message.duration_ns = object.duration_ns ?? 0
-    message.node_count = object.node_count ?? 0
-    return message
+    const message = createBaseDiffProduced();
+    message.added_count = object.added_count ?? 0;
+    message.removed_count = object.removed_count ?? 0;
+    message.changed_count = object.changed_count ?? 0;
+    message.duration_ns = object.duration_ns ?? 0;
+    message.node_count = object.node_count ?? 0;
+    return message;
   },
-}
+};
 
 function createBaseWaitStarted(): WaitStarted {
-  return { wait_id: '', kind: '', target: '', timeout_ms: 0 }
+  return { wait_id: "", kind: "", target: "", timeout_ms: 0 };
 }
 
 export const WaitStarted = {
   encode(message: WaitStarted, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
-    if (message.wait_id !== '') {
-      writer.uint32(10).string(message.wait_id)
+    if (message.wait_id !== "") {
+      writer.uint32(10).string(message.wait_id);
     }
-    if (message.kind !== '') {
-      writer.uint32(18).string(message.kind)
+    if (message.kind !== "") {
+      writer.uint32(18).string(message.kind);
     }
-    if (message.target !== '') {
-      writer.uint32(26).string(message.target)
+    if (message.target !== "") {
+      writer.uint32(26).string(message.target);
     }
     if (message.timeout_ms !== 0) {
-      writer.uint32(32).int32(message.timeout_ms)
+      writer.uint32(32).int32(message.timeout_ms);
     }
-    return writer
+    return writer;
   },
 
   decode(input: _m0.Reader | Uint8Array, length?: number): WaitStarted {
-    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input)
-    let end = length === undefined ? reader.len : reader.pos + length
-    const message = createBaseWaitStarted()
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseWaitStarted();
     while (reader.pos < end) {
-      const tag = reader.uint32()
+      const tag = reader.uint32();
       switch (tag >>> 3) {
         case 1:
           if (tag !== 10) {
-            break
+            break;
           }
 
-          message.wait_id = reader.string()
-          continue
+          message.wait_id = reader.string();
+          continue;
         case 2:
           if (tag !== 18) {
-            break
+            break;
           }
 
-          message.kind = reader.string()
-          continue
+          message.kind = reader.string();
+          continue;
         case 3:
           if (tag !== 26) {
-            break
+            break;
           }
 
-          message.target = reader.string()
-          continue
+          message.target = reader.string();
+          continue;
         case 4:
           if (tag !== 32) {
-            break
+            break;
           }
 
-          message.timeout_ms = reader.int32()
-          continue
+          message.timeout_ms = reader.int32();
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
-        break
+        break;
       }
-      reader.skipType(tag & 7)
+      reader.skipType(tag & 7);
     }
-    return message
+    return message;
   },
 
   fromJSON(object: any): WaitStarted {
     return {
-      wait_id: isSet(object.wait_id) ? globalThis.String(object.wait_id) : '',
-      kind: isSet(object.kind) ? globalThis.String(object.kind) : '',
-      target: isSet(object.target) ? globalThis.String(object.target) : '',
+      wait_id: isSet(object.wait_id) ? globalThis.String(object.wait_id) : "",
+      kind: isSet(object.kind) ? globalThis.String(object.kind) : "",
+      target: isSet(object.target) ? globalThis.String(object.target) : "",
       timeout_ms: isSet(object.timeout_ms) ? globalThis.Number(object.timeout_ms) : 0,
-    }
+    };
   },
 
   toJSON(message: WaitStarted): unknown {
-    const obj: any = {}
-    if (message.wait_id !== '') {
-      obj.wait_id = message.wait_id
+    const obj: any = {};
+    if (message.wait_id !== "") {
+      obj.wait_id = message.wait_id;
     }
-    if (message.kind !== '') {
-      obj.kind = message.kind
+    if (message.kind !== "") {
+      obj.kind = message.kind;
     }
-    if (message.target !== '') {
-      obj.target = message.target
+    if (message.target !== "") {
+      obj.target = message.target;
     }
     if (message.timeout_ms !== 0) {
-      obj.timeout_ms = Math.round(message.timeout_ms)
+      obj.timeout_ms = Math.round(message.timeout_ms);
     }
-    return obj
+    return obj;
   },
 
   create<I extends Exact<DeepPartial<WaitStarted>, I>>(base?: I): WaitStarted {
-    return WaitStarted.fromPartial(base ?? ({} as any))
+    return WaitStarted.fromPartial(base ?? ({} as any));
   },
   fromPartial<I extends Exact<DeepPartial<WaitStarted>, I>>(object: I): WaitStarted {
-    const message = createBaseWaitStarted()
-    message.wait_id = object.wait_id ?? ''
-    message.kind = object.kind ?? ''
-    message.target = object.target ?? ''
-    message.timeout_ms = object.timeout_ms ?? 0
-    return message
+    const message = createBaseWaitStarted();
+    message.wait_id = object.wait_id ?? "";
+    message.kind = object.kind ?? "";
+    message.target = object.target ?? "";
+    message.timeout_ms = object.timeout_ms ?? 0;
+    return message;
   },
-}
+};
 
 function createBaseWaitResolved(): WaitResolved {
-  return { wait_id: '', success: false, reason: '', duration_ns: 0 }
+  return { wait_id: "", success: false, reason: "", duration_ns: 0 };
 }
 
 export const WaitResolved = {
   encode(message: WaitResolved, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
-    if (message.wait_id !== '') {
-      writer.uint32(10).string(message.wait_id)
+    if (message.wait_id !== "") {
+      writer.uint32(10).string(message.wait_id);
     }
     if (message.success !== false) {
-      writer.uint32(16).bool(message.success)
+      writer.uint32(16).bool(message.success);
     }
-    if (message.reason !== '') {
-      writer.uint32(26).string(message.reason)
+    if (message.reason !== "") {
+      writer.uint32(26).string(message.reason);
     }
     if (message.duration_ns !== 0) {
-      writer.uint32(32).int64(message.duration_ns)
+      writer.uint32(32).int64(message.duration_ns);
     }
-    return writer
+    return writer;
   },
 
   decode(input: _m0.Reader | Uint8Array, length?: number): WaitResolved {
-    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input)
-    let end = length === undefined ? reader.len : reader.pos + length
-    const message = createBaseWaitResolved()
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseWaitResolved();
     while (reader.pos < end) {
-      const tag = reader.uint32()
+      const tag = reader.uint32();
       switch (tag >>> 3) {
         case 1:
           if (tag !== 10) {
-            break
+            break;
           }
 
-          message.wait_id = reader.string()
-          continue
+          message.wait_id = reader.string();
+          continue;
         case 2:
           if (tag !== 16) {
-            break
+            break;
           }
 
-          message.success = reader.bool()
-          continue
+          message.success = reader.bool();
+          continue;
         case 3:
           if (tag !== 26) {
-            break
+            break;
           }
 
-          message.reason = reader.string()
-          continue
+          message.reason = reader.string();
+          continue;
         case 4:
           if (tag !== 32) {
-            break
+            break;
           }
 
-          message.duration_ns = longToNumber(reader.int64() as Long)
-          continue
+          message.duration_ns = longToNumber(reader.int64() as Long);
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
-        break
+        break;
       }
-      reader.skipType(tag & 7)
+      reader.skipType(tag & 7);
     }
-    return message
+    return message;
   },
 
   fromJSON(object: any): WaitResolved {
     return {
-      wait_id: isSet(object.wait_id) ? globalThis.String(object.wait_id) : '',
+      wait_id: isSet(object.wait_id) ? globalThis.String(object.wait_id) : "",
       success: isSet(object.success) ? globalThis.Boolean(object.success) : false,
-      reason: isSet(object.reason) ? globalThis.String(object.reason) : '',
+      reason: isSet(object.reason) ? globalThis.String(object.reason) : "",
       duration_ns: isSet(object.duration_ns) ? globalThis.Number(object.duration_ns) : 0,
-    }
+    };
   },
 
   toJSON(message: WaitResolved): unknown {
-    const obj: any = {}
-    if (message.wait_id !== '') {
-      obj.wait_id = message.wait_id
+    const obj: any = {};
+    if (message.wait_id !== "") {
+      obj.wait_id = message.wait_id;
     }
     if (message.success !== false) {
-      obj.success = message.success
+      obj.success = message.success;
     }
-    if (message.reason !== '') {
-      obj.reason = message.reason
+    if (message.reason !== "") {
+      obj.reason = message.reason;
     }
     if (message.duration_ns !== 0) {
-      obj.duration_ns = Math.round(message.duration_ns)
+      obj.duration_ns = Math.round(message.duration_ns);
     }
-    return obj
+    return obj;
   },
 
   create<I extends Exact<DeepPartial<WaitResolved>, I>>(base?: I): WaitResolved {
-    return WaitResolved.fromPartial(base ?? ({} as any))
+    return WaitResolved.fromPartial(base ?? ({} as any));
   },
   fromPartial<I extends Exact<DeepPartial<WaitResolved>, I>>(object: I): WaitResolved {
-    const message = createBaseWaitResolved()
-    message.wait_id = object.wait_id ?? ''
-    message.success = object.success ?? false
-    message.reason = object.reason ?? ''
-    message.duration_ns = object.duration_ns ?? 0
-    return message
+    const message = createBaseWaitResolved();
+    message.wait_id = object.wait_id ?? "";
+    message.success = object.success ?? false;
+    message.reason = object.reason ?? "";
+    message.duration_ns = object.duration_ns ?? 0;
+    return message;
   },
-}
+};
 
 function createBaseLocatorResolved(): LocatorResolved {
-  return { query: '', matched: false, duration_ns: 0, tree_version: 0 }
+  return { query: "", matched: false, duration_ns: 0, tree_version: 0 };
 }
 
 export const LocatorResolved = {
   encode(message: LocatorResolved, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
-    if (message.query !== '') {
-      writer.uint32(10).string(message.query)
+    if (message.query !== "") {
+      writer.uint32(10).string(message.query);
     }
     if (message.matched !== false) {
-      writer.uint32(16).bool(message.matched)
+      writer.uint32(16).bool(message.matched);
     }
     if (message.duration_ns !== 0) {
-      writer.uint32(24).int64(message.duration_ns)
+      writer.uint32(24).int64(message.duration_ns);
     }
     if (message.tree_version !== 0) {
-      writer.uint32(32).int32(message.tree_version)
+      writer.uint32(32).int32(message.tree_version);
     }
-    return writer
+    return writer;
   },
 
   decode(input: _m0.Reader | Uint8Array, length?: number): LocatorResolved {
-    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input)
-    let end = length === undefined ? reader.len : reader.pos + length
-    const message = createBaseLocatorResolved()
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseLocatorResolved();
     while (reader.pos < end) {
-      const tag = reader.uint32()
+      const tag = reader.uint32();
       switch (tag >>> 3) {
         case 1:
           if (tag !== 10) {
-            break
+            break;
           }
 
-          message.query = reader.string()
-          continue
+          message.query = reader.string();
+          continue;
         case 2:
           if (tag !== 16) {
-            break
+            break;
           }
 
-          message.matched = reader.bool()
-          continue
+          message.matched = reader.bool();
+          continue;
         case 3:
           if (tag !== 24) {
-            break
+            break;
           }
 
-          message.duration_ns = longToNumber(reader.int64() as Long)
-          continue
+          message.duration_ns = longToNumber(reader.int64() as Long);
+          continue;
         case 4:
           if (tag !== 32) {
-            break
+            break;
           }
 
-          message.tree_version = reader.int32()
-          continue
+          message.tree_version = reader.int32();
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
-        break
+        break;
       }
-      reader.skipType(tag & 7)
+      reader.skipType(tag & 7);
     }
-    return message
+    return message;
   },
 
   fromJSON(object: any): LocatorResolved {
     return {
-      query: isSet(object.query) ? globalThis.String(object.query) : '',
+      query: isSet(object.query) ? globalThis.String(object.query) : "",
       matched: isSet(object.matched) ? globalThis.Boolean(object.matched) : false,
       duration_ns: isSet(object.duration_ns) ? globalThis.Number(object.duration_ns) : 0,
       tree_version: isSet(object.tree_version) ? globalThis.Number(object.tree_version) : 0,
-    }
+    };
   },
 
   toJSON(message: LocatorResolved): unknown {
-    const obj: any = {}
-    if (message.query !== '') {
-      obj.query = message.query
+    const obj: any = {};
+    if (message.query !== "") {
+      obj.query = message.query;
     }
     if (message.matched !== false) {
-      obj.matched = message.matched
+      obj.matched = message.matched;
     }
     if (message.duration_ns !== 0) {
-      obj.duration_ns = Math.round(message.duration_ns)
+      obj.duration_ns = Math.round(message.duration_ns);
     }
     if (message.tree_version !== 0) {
-      obj.tree_version = Math.round(message.tree_version)
+      obj.tree_version = Math.round(message.tree_version);
     }
-    return obj
+    return obj;
   },
 
   create<I extends Exact<DeepPartial<LocatorResolved>, I>>(base?: I): LocatorResolved {
-    return LocatorResolved.fromPartial(base ?? ({} as any))
+    return LocatorResolved.fromPartial(base ?? ({} as any));
   },
   fromPartial<I extends Exact<DeepPartial<LocatorResolved>, I>>(object: I): LocatorResolved {
-    const message = createBaseLocatorResolved()
-    message.query = object.query ?? ''
-    message.matched = object.matched ?? false
-    message.duration_ns = object.duration_ns ?? 0
-    message.tree_version = object.tree_version ?? 0
-    return message
+    const message = createBaseLocatorResolved();
+    message.query = object.query ?? "";
+    message.matched = object.matched ?? false;
+    message.duration_ns = object.duration_ns ?? 0;
+    message.tree_version = object.tree_version ?? 0;
+    return message;
   },
-}
+};
 
 function createBaseBatchStep(): BatchStep {
-  return { batch_id: '', index: 0, kind: '' }
+  return { batch_id: "", index: 0, kind: "" };
 }
 
 export const BatchStep = {
   encode(message: BatchStep, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
-    if (message.batch_id !== '') {
-      writer.uint32(10).string(message.batch_id)
+    if (message.batch_id !== "") {
+      writer.uint32(10).string(message.batch_id);
     }
     if (message.index !== 0) {
-      writer.uint32(16).int32(message.index)
+      writer.uint32(16).int32(message.index);
     }
-    if (message.kind !== '') {
-      writer.uint32(26).string(message.kind)
+    if (message.kind !== "") {
+      writer.uint32(26).string(message.kind);
     }
-    return writer
+    return writer;
   },
 
   decode(input: _m0.Reader | Uint8Array, length?: number): BatchStep {
-    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input)
-    let end = length === undefined ? reader.len : reader.pos + length
-    const message = createBaseBatchStep()
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseBatchStep();
     while (reader.pos < end) {
-      const tag = reader.uint32()
+      const tag = reader.uint32();
       switch (tag >>> 3) {
         case 1:
           if (tag !== 10) {
-            break
+            break;
           }
 
-          message.batch_id = reader.string()
-          continue
+          message.batch_id = reader.string();
+          continue;
         case 2:
           if (tag !== 16) {
-            break
+            break;
           }
 
-          message.index = reader.int32()
-          continue
+          message.index = reader.int32();
+          continue;
         case 3:
           if (tag !== 26) {
-            break
+            break;
           }
 
-          message.kind = reader.string()
-          continue
+          message.kind = reader.string();
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
-        break
+        break;
       }
-      reader.skipType(tag & 7)
+      reader.skipType(tag & 7);
     }
-    return message
+    return message;
   },
 
   fromJSON(object: any): BatchStep {
     return {
-      batch_id: isSet(object.batch_id) ? globalThis.String(object.batch_id) : '',
+      batch_id: isSet(object.batch_id) ? globalThis.String(object.batch_id) : "",
       index: isSet(object.index) ? globalThis.Number(object.index) : 0,
-      kind: isSet(object.kind) ? globalThis.String(object.kind) : '',
-    }
+      kind: isSet(object.kind) ? globalThis.String(object.kind) : "",
+    };
   },
 
   toJSON(message: BatchStep): unknown {
-    const obj: any = {}
-    if (message.batch_id !== '') {
-      obj.batch_id = message.batch_id
+    const obj: any = {};
+    if (message.batch_id !== "") {
+      obj.batch_id = message.batch_id;
     }
     if (message.index !== 0) {
-      obj.index = Math.round(message.index)
+      obj.index = Math.round(message.index);
     }
-    if (message.kind !== '') {
-      obj.kind = message.kind
+    if (message.kind !== "") {
+      obj.kind = message.kind;
     }
-    return obj
+    return obj;
   },
 
   create<I extends Exact<DeepPartial<BatchStep>, I>>(base?: I): BatchStep {
-    return BatchStep.fromPartial(base ?? ({} as any))
+    return BatchStep.fromPartial(base ?? ({} as any));
   },
   fromPartial<I extends Exact<DeepPartial<BatchStep>, I>>(object: I): BatchStep {
-    const message = createBaseBatchStep()
-    message.batch_id = object.batch_id ?? ''
-    message.index = object.index ?? 0
-    message.kind = object.kind ?? ''
-    return message
+    const message = createBaseBatchStep();
+    message.batch_id = object.batch_id ?? "";
+    message.index = object.index ?? 0;
+    message.kind = object.kind ?? "";
+    return message;
   },
-}
+};
 
 function createBaseDiagnosticEvent(): DiagnosticEvent {
   return {
     mono_ns: 0,
     wall_ms: 0,
-    source: '',
+    source: "",
     category: 0,
     action_started: undefined,
     action_finished: undefined,
@@ -4638,165 +4683,165 @@ function createBaseDiagnosticEvent(): DiagnosticEvent {
     wait_resolved: undefined,
     locator_resolved: undefined,
     batch_step: undefined,
-  }
+  };
 }
 
 export const DiagnosticEvent = {
   encode(message: DiagnosticEvent, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
     if (message.mono_ns !== 0) {
-      writer.uint32(8).int64(message.mono_ns)
+      writer.uint32(8).int64(message.mono_ns);
     }
     if (message.wall_ms !== 0) {
-      writer.uint32(16).int64(message.wall_ms)
+      writer.uint32(16).int64(message.wall_ms);
     }
-    if (message.source !== '') {
-      writer.uint32(26).string(message.source)
+    if (message.source !== "") {
+      writer.uint32(26).string(message.source);
     }
     if (message.category !== 0) {
-      writer.uint32(32).int32(message.category)
+      writer.uint32(32).int32(message.category);
     }
     if (message.action_started !== undefined) {
-      ActionStarted.encode(message.action_started, writer.uint32(82).fork()).ldelim()
+      ActionStarted.encode(message.action_started, writer.uint32(82).fork()).ldelim();
     }
     if (message.action_finished !== undefined) {
-      ActionFinished.encode(message.action_finished, writer.uint32(90).fork()).ldelim()
+      ActionFinished.encode(message.action_finished, writer.uint32(90).fork()).ldelim();
     }
     if (message.a11y_received !== undefined) {
-      AccessibilityEventReceived.encode(message.a11y_received, writer.uint32(98).fork()).ldelim()
+      AccessibilityEventReceived.encode(message.a11y_received, writer.uint32(98).fork()).ldelim();
     }
     if (message.tree_invalidated !== undefined) {
-      TreeInvalidated.encode(message.tree_invalidated, writer.uint32(106).fork()).ldelim()
+      TreeInvalidated.encode(message.tree_invalidated, writer.uint32(106).fork()).ldelim();
     }
     if (message.diff_produced !== undefined) {
-      DiffProduced.encode(message.diff_produced, writer.uint32(114).fork()).ldelim()
+      DiffProduced.encode(message.diff_produced, writer.uint32(114).fork()).ldelim();
     }
     if (message.wait_started !== undefined) {
-      WaitStarted.encode(message.wait_started, writer.uint32(122).fork()).ldelim()
+      WaitStarted.encode(message.wait_started, writer.uint32(122).fork()).ldelim();
     }
     if (message.wait_resolved !== undefined) {
-      WaitResolved.encode(message.wait_resolved, writer.uint32(130).fork()).ldelim()
+      WaitResolved.encode(message.wait_resolved, writer.uint32(130).fork()).ldelim();
     }
     if (message.locator_resolved !== undefined) {
-      LocatorResolved.encode(message.locator_resolved, writer.uint32(138).fork()).ldelim()
+      LocatorResolved.encode(message.locator_resolved, writer.uint32(138).fork()).ldelim();
     }
     if (message.batch_step !== undefined) {
-      BatchStep.encode(message.batch_step, writer.uint32(146).fork()).ldelim()
+      BatchStep.encode(message.batch_step, writer.uint32(146).fork()).ldelim();
     }
-    return writer
+    return writer;
   },
 
   decode(input: _m0.Reader | Uint8Array, length?: number): DiagnosticEvent {
-    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input)
-    let end = length === undefined ? reader.len : reader.pos + length
-    const message = createBaseDiagnosticEvent()
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseDiagnosticEvent();
     while (reader.pos < end) {
-      const tag = reader.uint32()
+      const tag = reader.uint32();
       switch (tag >>> 3) {
         case 1:
           if (tag !== 8) {
-            break
+            break;
           }
 
-          message.mono_ns = longToNumber(reader.int64() as Long)
-          continue
+          message.mono_ns = longToNumber(reader.int64() as Long);
+          continue;
         case 2:
           if (tag !== 16) {
-            break
+            break;
           }
 
-          message.wall_ms = longToNumber(reader.int64() as Long)
-          continue
+          message.wall_ms = longToNumber(reader.int64() as Long);
+          continue;
         case 3:
           if (tag !== 26) {
-            break
+            break;
           }
 
-          message.source = reader.string()
-          continue
+          message.source = reader.string();
+          continue;
         case 4:
           if (tag !== 32) {
-            break
+            break;
           }
 
-          message.category = reader.int32() as any
-          continue
+          message.category = reader.int32() as any;
+          continue;
         case 10:
           if (tag !== 82) {
-            break
+            break;
           }
 
-          message.action_started = ActionStarted.decode(reader, reader.uint32())
-          continue
+          message.action_started = ActionStarted.decode(reader, reader.uint32());
+          continue;
         case 11:
           if (tag !== 90) {
-            break
+            break;
           }
 
-          message.action_finished = ActionFinished.decode(reader, reader.uint32())
-          continue
+          message.action_finished = ActionFinished.decode(reader, reader.uint32());
+          continue;
         case 12:
           if (tag !== 98) {
-            break
+            break;
           }
 
-          message.a11y_received = AccessibilityEventReceived.decode(reader, reader.uint32())
-          continue
+          message.a11y_received = AccessibilityEventReceived.decode(reader, reader.uint32());
+          continue;
         case 13:
           if (tag !== 106) {
-            break
+            break;
           }
 
-          message.tree_invalidated = TreeInvalidated.decode(reader, reader.uint32())
-          continue
+          message.tree_invalidated = TreeInvalidated.decode(reader, reader.uint32());
+          continue;
         case 14:
           if (tag !== 114) {
-            break
+            break;
           }
 
-          message.diff_produced = DiffProduced.decode(reader, reader.uint32())
-          continue
+          message.diff_produced = DiffProduced.decode(reader, reader.uint32());
+          continue;
         case 15:
           if (tag !== 122) {
-            break
+            break;
           }
 
-          message.wait_started = WaitStarted.decode(reader, reader.uint32())
-          continue
+          message.wait_started = WaitStarted.decode(reader, reader.uint32());
+          continue;
         case 16:
           if (tag !== 130) {
-            break
+            break;
           }
 
-          message.wait_resolved = WaitResolved.decode(reader, reader.uint32())
-          continue
+          message.wait_resolved = WaitResolved.decode(reader, reader.uint32());
+          continue;
         case 17:
           if (tag !== 138) {
-            break
+            break;
           }
 
-          message.locator_resolved = LocatorResolved.decode(reader, reader.uint32())
-          continue
+          message.locator_resolved = LocatorResolved.decode(reader, reader.uint32());
+          continue;
         case 18:
           if (tag !== 146) {
-            break
+            break;
           }
 
-          message.batch_step = BatchStep.decode(reader, reader.uint32())
-          continue
+          message.batch_step = BatchStep.decode(reader, reader.uint32());
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
-        break
+        break;
       }
-      reader.skipType(tag & 7)
+      reader.skipType(tag & 7);
     }
-    return message
+    return message;
   },
 
   fromJSON(object: any): DiagnosticEvent {
     return {
       mono_ns: isSet(object.mono_ns) ? globalThis.Number(object.mono_ns) : 0,
       wall_ms: isSet(object.wall_ms) ? globalThis.Number(object.wall_ms) : 0,
-      source: isSet(object.source) ? globalThis.String(object.source) : '',
+      source: isSet(object.source) ? globalThis.String(object.source) : "",
       category: isSet(object.category) ? diagnosticCategoryFromJSON(object.category) : 0,
       action_started: isSet(object.action_started) ? ActionStarted.fromJSON(object.action_started) : undefined,
       action_finished: isSet(object.action_finished) ? ActionFinished.fromJSON(object.action_finished) : undefined,
@@ -4809,433 +4854,423 @@ export const DiagnosticEvent = {
       wait_resolved: isSet(object.wait_resolved) ? WaitResolved.fromJSON(object.wait_resolved) : undefined,
       locator_resolved: isSet(object.locator_resolved) ? LocatorResolved.fromJSON(object.locator_resolved) : undefined,
       batch_step: isSet(object.batch_step) ? BatchStep.fromJSON(object.batch_step) : undefined,
-    }
+    };
   },
 
   toJSON(message: DiagnosticEvent): unknown {
-    const obj: any = {}
+    const obj: any = {};
     if (message.mono_ns !== 0) {
-      obj.mono_ns = Math.round(message.mono_ns)
+      obj.mono_ns = Math.round(message.mono_ns);
     }
     if (message.wall_ms !== 0) {
-      obj.wall_ms = Math.round(message.wall_ms)
+      obj.wall_ms = Math.round(message.wall_ms);
     }
-    if (message.source !== '') {
-      obj.source = message.source
+    if (message.source !== "") {
+      obj.source = message.source;
     }
     if (message.category !== 0) {
-      obj.category = diagnosticCategoryToJSON(message.category)
+      obj.category = diagnosticCategoryToJSON(message.category);
     }
     if (message.action_started !== undefined) {
-      obj.action_started = ActionStarted.toJSON(message.action_started)
+      obj.action_started = ActionStarted.toJSON(message.action_started);
     }
     if (message.action_finished !== undefined) {
-      obj.action_finished = ActionFinished.toJSON(message.action_finished)
+      obj.action_finished = ActionFinished.toJSON(message.action_finished);
     }
     if (message.a11y_received !== undefined) {
-      obj.a11y_received = AccessibilityEventReceived.toJSON(message.a11y_received)
+      obj.a11y_received = AccessibilityEventReceived.toJSON(message.a11y_received);
     }
     if (message.tree_invalidated !== undefined) {
-      obj.tree_invalidated = TreeInvalidated.toJSON(message.tree_invalidated)
+      obj.tree_invalidated = TreeInvalidated.toJSON(message.tree_invalidated);
     }
     if (message.diff_produced !== undefined) {
-      obj.diff_produced = DiffProduced.toJSON(message.diff_produced)
+      obj.diff_produced = DiffProduced.toJSON(message.diff_produced);
     }
     if (message.wait_started !== undefined) {
-      obj.wait_started = WaitStarted.toJSON(message.wait_started)
+      obj.wait_started = WaitStarted.toJSON(message.wait_started);
     }
     if (message.wait_resolved !== undefined) {
-      obj.wait_resolved = WaitResolved.toJSON(message.wait_resolved)
+      obj.wait_resolved = WaitResolved.toJSON(message.wait_resolved);
     }
     if (message.locator_resolved !== undefined) {
-      obj.locator_resolved = LocatorResolved.toJSON(message.locator_resolved)
+      obj.locator_resolved = LocatorResolved.toJSON(message.locator_resolved);
     }
     if (message.batch_step !== undefined) {
-      obj.batch_step = BatchStep.toJSON(message.batch_step)
+      obj.batch_step = BatchStep.toJSON(message.batch_step);
     }
-    return obj
+    return obj;
   },
 
   create<I extends Exact<DeepPartial<DiagnosticEvent>, I>>(base?: I): DiagnosticEvent {
-    return DiagnosticEvent.fromPartial(base ?? ({} as any))
+    return DiagnosticEvent.fromPartial(base ?? ({} as any));
   },
   fromPartial<I extends Exact<DeepPartial<DiagnosticEvent>, I>>(object: I): DiagnosticEvent {
-    const message = createBaseDiagnosticEvent()
-    message.mono_ns = object.mono_ns ?? 0
-    message.wall_ms = object.wall_ms ?? 0
-    message.source = object.source ?? ''
-    message.category = object.category ?? 0
-    message.action_started =
-      object.action_started !== undefined && object.action_started !== null
-        ? ActionStarted.fromPartial(object.action_started)
-        : undefined
-    message.action_finished =
-      object.action_finished !== undefined && object.action_finished !== null
-        ? ActionFinished.fromPartial(object.action_finished)
-        : undefined
-    message.a11y_received =
-      object.a11y_received !== undefined && object.a11y_received !== null
-        ? AccessibilityEventReceived.fromPartial(object.a11y_received)
-        : undefined
-    message.tree_invalidated =
-      object.tree_invalidated !== undefined && object.tree_invalidated !== null
-        ? TreeInvalidated.fromPartial(object.tree_invalidated)
-        : undefined
-    message.diff_produced =
-      object.diff_produced !== undefined && object.diff_produced !== null
-        ? DiffProduced.fromPartial(object.diff_produced)
-        : undefined
-    message.wait_started =
-      object.wait_started !== undefined && object.wait_started !== null
-        ? WaitStarted.fromPartial(object.wait_started)
-        : undefined
-    message.wait_resolved =
-      object.wait_resolved !== undefined && object.wait_resolved !== null
-        ? WaitResolved.fromPartial(object.wait_resolved)
-        : undefined
-    message.locator_resolved =
-      object.locator_resolved !== undefined && object.locator_resolved !== null
-        ? LocatorResolved.fromPartial(object.locator_resolved)
-        : undefined
-    message.batch_step =
-      object.batch_step !== undefined && object.batch_step !== null
-        ? BatchStep.fromPartial(object.batch_step)
-        : undefined
-    return message
+    const message = createBaseDiagnosticEvent();
+    message.mono_ns = object.mono_ns ?? 0;
+    message.wall_ms = object.wall_ms ?? 0;
+    message.source = object.source ?? "";
+    message.category = object.category ?? 0;
+    message.action_started = (object.action_started !== undefined && object.action_started !== null)
+      ? ActionStarted.fromPartial(object.action_started)
+      : undefined;
+    message.action_finished = (object.action_finished !== undefined && object.action_finished !== null)
+      ? ActionFinished.fromPartial(object.action_finished)
+      : undefined;
+    message.a11y_received = (object.a11y_received !== undefined && object.a11y_received !== null)
+      ? AccessibilityEventReceived.fromPartial(object.a11y_received)
+      : undefined;
+    message.tree_invalidated = (object.tree_invalidated !== undefined && object.tree_invalidated !== null)
+      ? TreeInvalidated.fromPartial(object.tree_invalidated)
+      : undefined;
+    message.diff_produced = (object.diff_produced !== undefined && object.diff_produced !== null)
+      ? DiffProduced.fromPartial(object.diff_produced)
+      : undefined;
+    message.wait_started = (object.wait_started !== undefined && object.wait_started !== null)
+      ? WaitStarted.fromPartial(object.wait_started)
+      : undefined;
+    message.wait_resolved = (object.wait_resolved !== undefined && object.wait_resolved !== null)
+      ? WaitResolved.fromPartial(object.wait_resolved)
+      : undefined;
+    message.locator_resolved = (object.locator_resolved !== undefined && object.locator_resolved !== null)
+      ? LocatorResolved.fromPartial(object.locator_resolved)
+      : undefined;
+    message.batch_step = (object.batch_step !== undefined && object.batch_step !== null)
+      ? BatchStep.fromPartial(object.batch_step)
+      : undefined;
+    return message;
   },
-}
+};
 
 function createBaseAppFailure(): AppFailure {
-  return { kind: 0, package_name: '', pid: 0, reason: '', stacktrace: '' }
+  return { kind: 0, package_name: "", pid: 0, reason: "", stacktrace: "" };
 }
 
 export const AppFailure = {
   encode(message: AppFailure, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
     if (message.kind !== 0) {
-      writer.uint32(8).int32(message.kind)
+      writer.uint32(8).int32(message.kind);
     }
-    if (message.package_name !== '') {
-      writer.uint32(18).string(message.package_name)
+    if (message.package_name !== "") {
+      writer.uint32(18).string(message.package_name);
     }
     if (message.pid !== 0) {
-      writer.uint32(24).int32(message.pid)
+      writer.uint32(24).int32(message.pid);
     }
-    if (message.reason !== '') {
-      writer.uint32(34).string(message.reason)
+    if (message.reason !== "") {
+      writer.uint32(34).string(message.reason);
     }
-    if (message.stacktrace !== '') {
-      writer.uint32(42).string(message.stacktrace)
+    if (message.stacktrace !== "") {
+      writer.uint32(42).string(message.stacktrace);
     }
-    return writer
+    return writer;
   },
 
   decode(input: _m0.Reader | Uint8Array, length?: number): AppFailure {
-    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input)
-    let end = length === undefined ? reader.len : reader.pos + length
-    const message = createBaseAppFailure()
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseAppFailure();
     while (reader.pos < end) {
-      const tag = reader.uint32()
+      const tag = reader.uint32();
       switch (tag >>> 3) {
         case 1:
           if (tag !== 8) {
-            break
+            break;
           }
 
-          message.kind = reader.int32() as any
-          continue
+          message.kind = reader.int32() as any;
+          continue;
         case 2:
           if (tag !== 18) {
-            break
+            break;
           }
 
-          message.package_name = reader.string()
-          continue
+          message.package_name = reader.string();
+          continue;
         case 3:
           if (tag !== 24) {
-            break
+            break;
           }
 
-          message.pid = reader.int32()
-          continue
+          message.pid = reader.int32();
+          continue;
         case 4:
           if (tag !== 34) {
-            break
+            break;
           }
 
-          message.reason = reader.string()
-          continue
+          message.reason = reader.string();
+          continue;
         case 5:
           if (tag !== 42) {
-            break
+            break;
           }
 
-          message.stacktrace = reader.string()
-          continue
+          message.stacktrace = reader.string();
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
-        break
+        break;
       }
-      reader.skipType(tag & 7)
+      reader.skipType(tag & 7);
     }
-    return message
+    return message;
   },
 
   fromJSON(object: any): AppFailure {
     return {
       kind: isSet(object.kind) ? appFailure_KindFromJSON(object.kind) : 0,
-      package_name: isSet(object.package_name) ? globalThis.String(object.package_name) : '',
+      package_name: isSet(object.package_name) ? globalThis.String(object.package_name) : "",
       pid: isSet(object.pid) ? globalThis.Number(object.pid) : 0,
-      reason: isSet(object.reason) ? globalThis.String(object.reason) : '',
-      stacktrace: isSet(object.stacktrace) ? globalThis.String(object.stacktrace) : '',
-    }
+      reason: isSet(object.reason) ? globalThis.String(object.reason) : "",
+      stacktrace: isSet(object.stacktrace) ? globalThis.String(object.stacktrace) : "",
+    };
   },
 
   toJSON(message: AppFailure): unknown {
-    const obj: any = {}
+    const obj: any = {};
     if (message.kind !== 0) {
-      obj.kind = appFailure_KindToJSON(message.kind)
+      obj.kind = appFailure_KindToJSON(message.kind);
     }
-    if (message.package_name !== '') {
-      obj.package_name = message.package_name
+    if (message.package_name !== "") {
+      obj.package_name = message.package_name;
     }
     if (message.pid !== 0) {
-      obj.pid = Math.round(message.pid)
+      obj.pid = Math.round(message.pid);
     }
-    if (message.reason !== '') {
-      obj.reason = message.reason
+    if (message.reason !== "") {
+      obj.reason = message.reason;
     }
-    if (message.stacktrace !== '') {
-      obj.stacktrace = message.stacktrace
+    if (message.stacktrace !== "") {
+      obj.stacktrace = message.stacktrace;
     }
-    return obj
+    return obj;
   },
 
   create<I extends Exact<DeepPartial<AppFailure>, I>>(base?: I): AppFailure {
-    return AppFailure.fromPartial(base ?? ({} as any))
+    return AppFailure.fromPartial(base ?? ({} as any));
   },
   fromPartial<I extends Exact<DeepPartial<AppFailure>, I>>(object: I): AppFailure {
-    const message = createBaseAppFailure()
-    message.kind = object.kind ?? 0
-    message.package_name = object.package_name ?? ''
-    message.pid = object.pid ?? 0
-    message.reason = object.reason ?? ''
-    message.stacktrace = object.stacktrace ?? ''
-    return message
+    const message = createBaseAppFailure();
+    message.kind = object.kind ?? 0;
+    message.package_name = object.package_name ?? "";
+    message.pid = object.pid ?? 0;
+    message.reason = object.reason ?? "";
+    message.stacktrace = object.stacktrace ?? "";
+    return message;
   },
-}
+};
 
 function createBaseUIEvent(): UIEvent {
   return {
     type: 0,
-    source_id: '',
-    text: '',
+    source_id: "",
+    text: "",
     timestamp: 0,
     diffs: [],
-    event_package: '',
-    destination: '',
+    event_package: "",
+    destination: "",
     base_version: 0,
     tree_version: 0,
     app_failure: undefined,
-  }
+  };
 }
 
 export const UIEvent = {
   encode(message: UIEvent, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
     if (message.type !== 0) {
-      writer.uint32(8).int32(message.type)
+      writer.uint32(8).int32(message.type);
     }
-    if (message.source_id !== '') {
-      writer.uint32(18).string(message.source_id)
+    if (message.source_id !== "") {
+      writer.uint32(18).string(message.source_id);
     }
-    if (message.text !== '') {
-      writer.uint32(26).string(message.text)
+    if (message.text !== "") {
+      writer.uint32(26).string(message.text);
     }
     if (message.timestamp !== 0) {
-      writer.uint32(32).int64(message.timestamp)
+      writer.uint32(32).int64(message.timestamp);
     }
     for (const v of message.diffs) {
-      NodeDiff.encode(v!, writer.uint32(42).fork()).ldelim()
+      NodeDiff.encode(v!, writer.uint32(42).fork()).ldelim();
     }
-    if (message.event_package !== '') {
-      writer.uint32(50).string(message.event_package)
+    if (message.event_package !== "") {
+      writer.uint32(50).string(message.event_package);
     }
-    if (message.destination !== '') {
-      writer.uint32(58).string(message.destination)
+    if (message.destination !== "") {
+      writer.uint32(58).string(message.destination);
     }
     if (message.base_version !== 0) {
-      writer.uint32(64).uint32(message.base_version)
+      writer.uint32(64).uint32(message.base_version);
     }
     if (message.tree_version !== 0) {
-      writer.uint32(72).uint32(message.tree_version)
+      writer.uint32(72).uint32(message.tree_version);
     }
     if (message.app_failure !== undefined) {
-      AppFailure.encode(message.app_failure, writer.uint32(82).fork()).ldelim()
+      AppFailure.encode(message.app_failure, writer.uint32(82).fork()).ldelim();
     }
-    return writer
+    return writer;
   },
 
   decode(input: _m0.Reader | Uint8Array, length?: number): UIEvent {
-    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input)
-    let end = length === undefined ? reader.len : reader.pos + length
-    const message = createBaseUIEvent()
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseUIEvent();
     while (reader.pos < end) {
-      const tag = reader.uint32()
+      const tag = reader.uint32();
       switch (tag >>> 3) {
         case 1:
           if (tag !== 8) {
-            break
+            break;
           }
 
-          message.type = reader.int32() as any
-          continue
+          message.type = reader.int32() as any;
+          continue;
         case 2:
           if (tag !== 18) {
-            break
+            break;
           }
 
-          message.source_id = reader.string()
-          continue
+          message.source_id = reader.string();
+          continue;
         case 3:
           if (tag !== 26) {
-            break
+            break;
           }
 
-          message.text = reader.string()
-          continue
+          message.text = reader.string();
+          continue;
         case 4:
           if (tag !== 32) {
-            break
+            break;
           }
 
-          message.timestamp = longToNumber(reader.int64() as Long)
-          continue
+          message.timestamp = longToNumber(reader.int64() as Long);
+          continue;
         case 5:
           if (tag !== 42) {
-            break
+            break;
           }
 
-          message.diffs.push(NodeDiff.decode(reader, reader.uint32()))
-          continue
+          message.diffs.push(NodeDiff.decode(reader, reader.uint32()));
+          continue;
         case 6:
           if (tag !== 50) {
-            break
+            break;
           }
 
-          message.event_package = reader.string()
-          continue
+          message.event_package = reader.string();
+          continue;
         case 7:
           if (tag !== 58) {
-            break
+            break;
           }
 
-          message.destination = reader.string()
-          continue
+          message.destination = reader.string();
+          continue;
         case 8:
           if (tag !== 64) {
-            break
+            break;
           }
 
-          message.base_version = reader.uint32()
-          continue
+          message.base_version = reader.uint32();
+          continue;
         case 9:
           if (tag !== 72) {
-            break
+            break;
           }
 
-          message.tree_version = reader.uint32()
-          continue
+          message.tree_version = reader.uint32();
+          continue;
         case 10:
           if (tag !== 82) {
-            break
+            break;
           }
 
-          message.app_failure = AppFailure.decode(reader, reader.uint32())
-          continue
+          message.app_failure = AppFailure.decode(reader, reader.uint32());
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
-        break
+        break;
       }
-      reader.skipType(tag & 7)
+      reader.skipType(tag & 7);
     }
-    return message
+    return message;
   },
 
   fromJSON(object: any): UIEvent {
     return {
       type: isSet(object.type) ? uIEvent_TypeFromJSON(object.type) : 0,
-      source_id: isSet(object.source_id) ? globalThis.String(object.source_id) : '',
-      text: isSet(object.text) ? globalThis.String(object.text) : '',
+      source_id: isSet(object.source_id) ? globalThis.String(object.source_id) : "",
+      text: isSet(object.text) ? globalThis.String(object.text) : "",
       timestamp: isSet(object.timestamp) ? globalThis.Number(object.timestamp) : 0,
       diffs: globalThis.Array.isArray(object?.diffs) ? object.diffs.map((e: any) => NodeDiff.fromJSON(e)) : [],
-      event_package: isSet(object.event_package) ? globalThis.String(object.event_package) : '',
-      destination: isSet(object.destination) ? globalThis.String(object.destination) : '',
+      event_package: isSet(object.event_package) ? globalThis.String(object.event_package) : "",
+      destination: isSet(object.destination) ? globalThis.String(object.destination) : "",
       base_version: isSet(object.base_version) ? globalThis.Number(object.base_version) : 0,
       tree_version: isSet(object.tree_version) ? globalThis.Number(object.tree_version) : 0,
       app_failure: isSet(object.app_failure) ? AppFailure.fromJSON(object.app_failure) : undefined,
-    }
+    };
   },
 
   toJSON(message: UIEvent): unknown {
-    const obj: any = {}
+    const obj: any = {};
     if (message.type !== 0) {
-      obj.type = uIEvent_TypeToJSON(message.type)
+      obj.type = uIEvent_TypeToJSON(message.type);
     }
-    if (message.source_id !== '') {
-      obj.source_id = message.source_id
+    if (message.source_id !== "") {
+      obj.source_id = message.source_id;
     }
-    if (message.text !== '') {
-      obj.text = message.text
+    if (message.text !== "") {
+      obj.text = message.text;
     }
     if (message.timestamp !== 0) {
-      obj.timestamp = Math.round(message.timestamp)
+      obj.timestamp = Math.round(message.timestamp);
     }
     if (message.diffs?.length) {
-      obj.diffs = message.diffs.map((e) => NodeDiff.toJSON(e))
+      obj.diffs = message.diffs.map((e) => NodeDiff.toJSON(e));
     }
-    if (message.event_package !== '') {
-      obj.event_package = message.event_package
+    if (message.event_package !== "") {
+      obj.event_package = message.event_package;
     }
-    if (message.destination !== '') {
-      obj.destination = message.destination
+    if (message.destination !== "") {
+      obj.destination = message.destination;
     }
     if (message.base_version !== 0) {
-      obj.base_version = Math.round(message.base_version)
+      obj.base_version = Math.round(message.base_version);
     }
     if (message.tree_version !== 0) {
-      obj.tree_version = Math.round(message.tree_version)
+      obj.tree_version = Math.round(message.tree_version);
     }
     if (message.app_failure !== undefined) {
-      obj.app_failure = AppFailure.toJSON(message.app_failure)
+      obj.app_failure = AppFailure.toJSON(message.app_failure);
     }
-    return obj
+    return obj;
   },
 
   create<I extends Exact<DeepPartial<UIEvent>, I>>(base?: I): UIEvent {
-    return UIEvent.fromPartial(base ?? ({} as any))
+    return UIEvent.fromPartial(base ?? ({} as any));
   },
   fromPartial<I extends Exact<DeepPartial<UIEvent>, I>>(object: I): UIEvent {
-    const message = createBaseUIEvent()
-    message.type = object.type ?? 0
-    message.source_id = object.source_id ?? ''
-    message.text = object.text ?? ''
-    message.timestamp = object.timestamp ?? 0
-    message.diffs = object.diffs?.map((e) => NodeDiff.fromPartial(e)) || []
-    message.event_package = object.event_package ?? ''
-    message.destination = object.destination ?? ''
-    message.base_version = object.base_version ?? 0
-    message.tree_version = object.tree_version ?? 0
-    message.app_failure =
-      object.app_failure !== undefined && object.app_failure !== null
-        ? AppFailure.fromPartial(object.app_failure)
-        : undefined
-    return message
+    const message = createBaseUIEvent();
+    message.type = object.type ?? 0;
+    message.source_id = object.source_id ?? "";
+    message.text = object.text ?? "";
+    message.timestamp = object.timestamp ?? 0;
+    message.diffs = object.diffs?.map((e) => NodeDiff.fromPartial(e)) || [];
+    message.event_package = object.event_package ?? "";
+    message.destination = object.destination ?? "";
+    message.base_version = object.base_version ?? 0;
+    message.tree_version = object.tree_version ?? 0;
+    message.app_failure = (object.app_failure !== undefined && object.app_failure !== null)
+      ? AppFailure.fromPartial(object.app_failure)
+      : undefined;
+    return message;
   },
-}
+};
 
-export type DeviceServiceService = typeof DeviceServiceService
+export type DeviceServiceService = typeof DeviceServiceService;
 export const DeviceServiceService = {
   tap: {
-    path: '/nova.DeviceService/Tap',
+    path: "/nova.DeviceService/Tap",
     requestStream: false,
     responseStream: false,
     requestSerialize: (value: TapRequest) => Buffer.from(TapRequest.encode(value).finish()),
@@ -5244,7 +5279,7 @@ export const DeviceServiceService = {
     responseDeserialize: (value: Buffer) => ActionResult.decode(value),
   },
   type: {
-    path: '/nova.DeviceService/Type',
+    path: "/nova.DeviceService/Type",
     requestStream: false,
     responseStream: false,
     requestSerialize: (value: TypeRequest) => Buffer.from(TypeRequest.encode(value).finish()),
@@ -5253,7 +5288,7 @@ export const DeviceServiceService = {
     responseDeserialize: (value: Buffer) => ActionResult.decode(value),
   },
   typeIntoNth: {
-    path: '/nova.DeviceService/TypeIntoNth',
+    path: "/nova.DeviceService/TypeIntoNth",
     requestStream: false,
     responseStream: false,
     requestSerialize: (value: TypeIntoNthRequest) => Buffer.from(TypeIntoNthRequest.encode(value).finish()),
@@ -5262,7 +5297,7 @@ export const DeviceServiceService = {
     responseDeserialize: (value: Buffer) => ActionResult.decode(value),
   },
   swipe: {
-    path: '/nova.DeviceService/Swipe',
+    path: "/nova.DeviceService/Swipe",
     requestStream: false,
     responseStream: false,
     requestSerialize: (value: SwipeRequest) => Buffer.from(SwipeRequest.encode(value).finish()),
@@ -5271,7 +5306,7 @@ export const DeviceServiceService = {
     responseDeserialize: (value: Buffer) => ActionResult.decode(value),
   },
   longPress: {
-    path: '/nova.DeviceService/LongPress',
+    path: "/nova.DeviceService/LongPress",
     requestStream: false,
     responseStream: false,
     requestSerialize: (value: TapRequest) => Buffer.from(TapRequest.encode(value).finish()),
@@ -5280,7 +5315,7 @@ export const DeviceServiceService = {
     responseDeserialize: (value: Buffer) => ActionResult.decode(value),
   },
   goBack: {
-    path: '/nova.DeviceService/GoBack',
+    path: "/nova.DeviceService/GoBack",
     requestStream: false,
     responseStream: false,
     requestSerialize: (value: Empty) => Buffer.from(Empty.encode(value).finish()),
@@ -5289,7 +5324,7 @@ export const DeviceServiceService = {
     responseDeserialize: (value: Buffer) => ActionResult.decode(value),
   },
   screenshot: {
-    path: '/nova.DeviceService/Screenshot',
+    path: "/nova.DeviceService/Screenshot",
     requestStream: false,
     responseStream: false,
     requestSerialize: (value: Empty) => Buffer.from(Empty.encode(value).finish()),
@@ -5298,7 +5333,7 @@ export const DeviceServiceService = {
     responseDeserialize: (value: Buffer) => ScreenshotResult.decode(value),
   },
   getTree: {
-    path: '/nova.DeviceService/GetTree',
+    path: "/nova.DeviceService/GetTree",
     requestStream: false,
     responseStream: false,
     requestSerialize: (value: Empty) => Buffer.from(Empty.encode(value).finish()),
@@ -5307,7 +5342,7 @@ export const DeviceServiceService = {
     responseDeserialize: (value: Buffer) => AccessibilityTree.decode(value),
   },
   streamEvents: {
-    path: '/nova.DeviceService/StreamEvents',
+    path: "/nova.DeviceService/StreamEvents",
     requestStream: false,
     responseStream: true,
     requestSerialize: (value: Empty) => Buffer.from(Empty.encode(value).finish()),
@@ -5316,7 +5351,7 @@ export const DeviceServiceService = {
     responseDeserialize: (value: Buffer) => UIEvent.decode(value),
   },
   hideKeyboard: {
-    path: '/nova.DeviceService/HideKeyboard',
+    path: "/nova.DeviceService/HideKeyboard",
     requestStream: false,
     responseStream: false,
     requestSerialize: (value: Empty) => Buffer.from(Empty.encode(value).finish()),
@@ -5325,7 +5360,7 @@ export const DeviceServiceService = {
     responseDeserialize: (value: Buffer) => ActionResult.decode(value),
   },
   batchActions: {
-    path: '/nova.DeviceService/BatchActions',
+    path: "/nova.DeviceService/BatchActions",
     requestStream: false,
     responseStream: false,
     requestSerialize: (value: BatchRequest) => Buffer.from(BatchRequest.encode(value).finish()),
@@ -5334,7 +5369,7 @@ export const DeviceServiceService = {
     responseDeserialize: (value: Buffer) => BatchResult.decode(value),
   },
   scroll: {
-    path: '/nova.DeviceService/Scroll',
+    path: "/nova.DeviceService/Scroll",
     requestStream: false,
     responseStream: false,
     requestSerialize: (value: ScrollRequest) => Buffer.from(ScrollRequest.encode(value).finish()),
@@ -5343,7 +5378,7 @@ export const DeviceServiceService = {
     responseDeserialize: (value: Buffer) => ActionResult.decode(value),
   },
   pressKey: {
-    path: '/nova.DeviceService/PressKey',
+    path: "/nova.DeviceService/PressKey",
     requestStream: false,
     responseStream: false,
     requestSerialize: (value: PressKeyRequest) => Buffer.from(PressKeyRequest.encode(value).finish()),
@@ -5352,7 +5387,7 @@ export const DeviceServiceService = {
     responseDeserialize: (value: Buffer) => ActionResult.decode(value),
   },
   clearText: {
-    path: '/nova.DeviceService/ClearText',
+    path: "/nova.DeviceService/ClearText",
     requestStream: false,
     responseStream: false,
     requestSerialize: (value: ClearTextRequest) => Buffer.from(ClearTextRequest.encode(value).finish()),
@@ -5361,7 +5396,7 @@ export const DeviceServiceService = {
     responseDeserialize: (value: Buffer) => ActionResult.decode(value),
   },
   interact: {
-    path: '/nova.DeviceService/Interact',
+    path: "/nova.DeviceService/Interact",
     requestStream: false,
     responseStream: false,
     requestSerialize: (value: InteractRequest) => Buffer.from(InteractRequest.encode(value).finish()),
@@ -5370,7 +5405,7 @@ export const DeviceServiceService = {
     responseDeserialize: (value: Buffer) => InteractResult.decode(value),
   },
   streamDiagnostics: {
-    path: '/nova.DeviceService/StreamDiagnostics',
+    path: "/nova.DeviceService/StreamDiagnostics",
     requestStream: false,
     responseStream: true,
     requestSerialize: (value: DiagnosticsRequest) => Buffer.from(DiagnosticsRequest.encode(value).finish()),
@@ -5380,7 +5415,7 @@ export const DeviceServiceService = {
   },
   /** Called first on every connection: reports what this daemon speaks. */
   hello: {
-    path: '/nova.DeviceService/Hello',
+    path: "/nova.DeviceService/Hello",
     requestStream: false,
     responseStream: false,
     requestSerialize: (value: HelloRequest) => Buffer.from(HelloRequest.encode(value).finish()),
@@ -5390,7 +5425,7 @@ export const DeviceServiceService = {
   },
   /** Whether the soft keyboard (an input-method window) is on screen. */
   getKeyboard: {
-    path: '/nova.DeviceService/GetKeyboard',
+    path: "/nova.DeviceService/GetKeyboard",
     requestStream: false,
     responseStream: false,
     requestSerialize: (value: Empty) => Buffer.from(Empty.encode(value).finish()),
@@ -5398,309 +5433,307 @@ export const DeviceServiceService = {
     responseSerialize: (value: KeyboardState) => Buffer.from(KeyboardState.encode(value).finish()),
     responseDeserialize: (value: Buffer) => KeyboardState.decode(value),
   },
-} as const
+} as const;
 
 export interface DeviceServiceServer extends UntypedServiceImplementation {
-  tap: handleUnaryCall<TapRequest, ActionResult>
-  type: handleUnaryCall<TypeRequest, ActionResult>
-  typeIntoNth: handleUnaryCall<TypeIntoNthRequest, ActionResult>
-  swipe: handleUnaryCall<SwipeRequest, ActionResult>
-  longPress: handleUnaryCall<TapRequest, ActionResult>
-  goBack: handleUnaryCall<Empty, ActionResult>
-  screenshot: handleUnaryCall<Empty, ScreenshotResult>
-  getTree: handleUnaryCall<Empty, AccessibilityTree>
-  streamEvents: handleServerStreamingCall<Empty, UIEvent>
-  hideKeyboard: handleUnaryCall<Empty, ActionResult>
-  batchActions: handleUnaryCall<BatchRequest, BatchResult>
-  scroll: handleUnaryCall<ScrollRequest, ActionResult>
-  pressKey: handleUnaryCall<PressKeyRequest, ActionResult>
-  clearText: handleUnaryCall<ClearTextRequest, ActionResult>
-  interact: handleUnaryCall<InteractRequest, InteractResult>
-  streamDiagnostics: handleServerStreamingCall<DiagnosticsRequest, DiagnosticEvent>
+  tap: handleUnaryCall<TapRequest, ActionResult>;
+  type: handleUnaryCall<TypeRequest, ActionResult>;
+  typeIntoNth: handleUnaryCall<TypeIntoNthRequest, ActionResult>;
+  swipe: handleUnaryCall<SwipeRequest, ActionResult>;
+  longPress: handleUnaryCall<TapRequest, ActionResult>;
+  goBack: handleUnaryCall<Empty, ActionResult>;
+  screenshot: handleUnaryCall<Empty, ScreenshotResult>;
+  getTree: handleUnaryCall<Empty, AccessibilityTree>;
+  streamEvents: handleServerStreamingCall<Empty, UIEvent>;
+  hideKeyboard: handleUnaryCall<Empty, ActionResult>;
+  batchActions: handleUnaryCall<BatchRequest, BatchResult>;
+  scroll: handleUnaryCall<ScrollRequest, ActionResult>;
+  pressKey: handleUnaryCall<PressKeyRequest, ActionResult>;
+  clearText: handleUnaryCall<ClearTextRequest, ActionResult>;
+  interact: handleUnaryCall<InteractRequest, InteractResult>;
+  streamDiagnostics: handleServerStreamingCall<DiagnosticsRequest, DiagnosticEvent>;
   /** Called first on every connection: reports what this daemon speaks. */
-  hello: handleUnaryCall<HelloRequest, HelloResponse>
+  hello: handleUnaryCall<HelloRequest, HelloResponse>;
   /** Whether the soft keyboard (an input-method window) is on screen. */
-  getKeyboard: handleUnaryCall<Empty, KeyboardState>
+  getKeyboard: handleUnaryCall<Empty, KeyboardState>;
 }
 
 export interface DeviceServiceClient extends Client {
-  tap(request: TapRequest, callback: (error: ServiceError | null, response: ActionResult) => void): ClientUnaryCall
+  tap(request: TapRequest, callback: (error: ServiceError | null, response: ActionResult) => void): ClientUnaryCall;
   tap(
     request: TapRequest,
     metadata: Metadata,
-    callback: (error: ServiceError | null, response: ActionResult) => void
-  ): ClientUnaryCall
+    callback: (error: ServiceError | null, response: ActionResult) => void,
+  ): ClientUnaryCall;
   tap(
     request: TapRequest,
     metadata: Metadata,
     options: Partial<CallOptions>,
-    callback: (error: ServiceError | null, response: ActionResult) => void
-  ): ClientUnaryCall
-  type(request: TypeRequest, callback: (error: ServiceError | null, response: ActionResult) => void): ClientUnaryCall
+    callback: (error: ServiceError | null, response: ActionResult) => void,
+  ): ClientUnaryCall;
+  type(request: TypeRequest, callback: (error: ServiceError | null, response: ActionResult) => void): ClientUnaryCall;
   type(
     request: TypeRequest,
     metadata: Metadata,
-    callback: (error: ServiceError | null, response: ActionResult) => void
-  ): ClientUnaryCall
+    callback: (error: ServiceError | null, response: ActionResult) => void,
+  ): ClientUnaryCall;
   type(
     request: TypeRequest,
     metadata: Metadata,
     options: Partial<CallOptions>,
-    callback: (error: ServiceError | null, response: ActionResult) => void
-  ): ClientUnaryCall
+    callback: (error: ServiceError | null, response: ActionResult) => void,
+  ): ClientUnaryCall;
   typeIntoNth(
     request: TypeIntoNthRequest,
-    callback: (error: ServiceError | null, response: ActionResult) => void
-  ): ClientUnaryCall
+    callback: (error: ServiceError | null, response: ActionResult) => void,
+  ): ClientUnaryCall;
   typeIntoNth(
     request: TypeIntoNthRequest,
     metadata: Metadata,
-    callback: (error: ServiceError | null, response: ActionResult) => void
-  ): ClientUnaryCall
+    callback: (error: ServiceError | null, response: ActionResult) => void,
+  ): ClientUnaryCall;
   typeIntoNth(
     request: TypeIntoNthRequest,
     metadata: Metadata,
     options: Partial<CallOptions>,
-    callback: (error: ServiceError | null, response: ActionResult) => void
-  ): ClientUnaryCall
-  swipe(request: SwipeRequest, callback: (error: ServiceError | null, response: ActionResult) => void): ClientUnaryCall
+    callback: (error: ServiceError | null, response: ActionResult) => void,
+  ): ClientUnaryCall;
+  swipe(request: SwipeRequest, callback: (error: ServiceError | null, response: ActionResult) => void): ClientUnaryCall;
   swipe(
     request: SwipeRequest,
     metadata: Metadata,
-    callback: (error: ServiceError | null, response: ActionResult) => void
-  ): ClientUnaryCall
+    callback: (error: ServiceError | null, response: ActionResult) => void,
+  ): ClientUnaryCall;
   swipe(
     request: SwipeRequest,
     metadata: Metadata,
     options: Partial<CallOptions>,
-    callback: (error: ServiceError | null, response: ActionResult) => void
-  ): ClientUnaryCall
+    callback: (error: ServiceError | null, response: ActionResult) => void,
+  ): ClientUnaryCall;
   longPress(
     request: TapRequest,
-    callback: (error: ServiceError | null, response: ActionResult) => void
-  ): ClientUnaryCall
+    callback: (error: ServiceError | null, response: ActionResult) => void,
+  ): ClientUnaryCall;
   longPress(
     request: TapRequest,
     metadata: Metadata,
-    callback: (error: ServiceError | null, response: ActionResult) => void
-  ): ClientUnaryCall
+    callback: (error: ServiceError | null, response: ActionResult) => void,
+  ): ClientUnaryCall;
   longPress(
     request: TapRequest,
     metadata: Metadata,
     options: Partial<CallOptions>,
-    callback: (error: ServiceError | null, response: ActionResult) => void
-  ): ClientUnaryCall
-  goBack(request: Empty, callback: (error: ServiceError | null, response: ActionResult) => void): ClientUnaryCall
+    callback: (error: ServiceError | null, response: ActionResult) => void,
+  ): ClientUnaryCall;
+  goBack(request: Empty, callback: (error: ServiceError | null, response: ActionResult) => void): ClientUnaryCall;
   goBack(
     request: Empty,
     metadata: Metadata,
-    callback: (error: ServiceError | null, response: ActionResult) => void
-  ): ClientUnaryCall
+    callback: (error: ServiceError | null, response: ActionResult) => void,
+  ): ClientUnaryCall;
   goBack(
     request: Empty,
     metadata: Metadata,
     options: Partial<CallOptions>,
-    callback: (error: ServiceError | null, response: ActionResult) => void
-  ): ClientUnaryCall
+    callback: (error: ServiceError | null, response: ActionResult) => void,
+  ): ClientUnaryCall;
   screenshot(
     request: Empty,
-    callback: (error: ServiceError | null, response: ScreenshotResult) => void
-  ): ClientUnaryCall
+    callback: (error: ServiceError | null, response: ScreenshotResult) => void,
+  ): ClientUnaryCall;
   screenshot(
     request: Empty,
     metadata: Metadata,
-    callback: (error: ServiceError | null, response: ScreenshotResult) => void
-  ): ClientUnaryCall
+    callback: (error: ServiceError | null, response: ScreenshotResult) => void,
+  ): ClientUnaryCall;
   screenshot(
     request: Empty,
     metadata: Metadata,
     options: Partial<CallOptions>,
-    callback: (error: ServiceError | null, response: ScreenshotResult) => void
-  ): ClientUnaryCall
-  getTree(request: Empty, callback: (error: ServiceError | null, response: AccessibilityTree) => void): ClientUnaryCall
+    callback: (error: ServiceError | null, response: ScreenshotResult) => void,
+  ): ClientUnaryCall;
+  getTree(request: Empty, callback: (error: ServiceError | null, response: AccessibilityTree) => void): ClientUnaryCall;
   getTree(
     request: Empty,
     metadata: Metadata,
-    callback: (error: ServiceError | null, response: AccessibilityTree) => void
-  ): ClientUnaryCall
+    callback: (error: ServiceError | null, response: AccessibilityTree) => void,
+  ): ClientUnaryCall;
   getTree(
     request: Empty,
     metadata: Metadata,
     options: Partial<CallOptions>,
-    callback: (error: ServiceError | null, response: AccessibilityTree) => void
-  ): ClientUnaryCall
-  streamEvents(request: Empty, options?: Partial<CallOptions>): ClientReadableStream<UIEvent>
-  streamEvents(request: Empty, metadata?: Metadata, options?: Partial<CallOptions>): ClientReadableStream<UIEvent>
-  hideKeyboard(request: Empty, callback: (error: ServiceError | null, response: ActionResult) => void): ClientUnaryCall
+    callback: (error: ServiceError | null, response: AccessibilityTree) => void,
+  ): ClientUnaryCall;
+  streamEvents(request: Empty, options?: Partial<CallOptions>): ClientReadableStream<UIEvent>;
+  streamEvents(request: Empty, metadata?: Metadata, options?: Partial<CallOptions>): ClientReadableStream<UIEvent>;
+  hideKeyboard(request: Empty, callback: (error: ServiceError | null, response: ActionResult) => void): ClientUnaryCall;
   hideKeyboard(
     request: Empty,
     metadata: Metadata,
-    callback: (error: ServiceError | null, response: ActionResult) => void
-  ): ClientUnaryCall
+    callback: (error: ServiceError | null, response: ActionResult) => void,
+  ): ClientUnaryCall;
   hideKeyboard(
     request: Empty,
     metadata: Metadata,
     options: Partial<CallOptions>,
-    callback: (error: ServiceError | null, response: ActionResult) => void
-  ): ClientUnaryCall
+    callback: (error: ServiceError | null, response: ActionResult) => void,
+  ): ClientUnaryCall;
   batchActions(
     request: BatchRequest,
-    callback: (error: ServiceError | null, response: BatchResult) => void
-  ): ClientUnaryCall
-  batchActions(
-    request: BatchRequest,
-    metadata: Metadata,
-    callback: (error: ServiceError | null, response: BatchResult) => void
-  ): ClientUnaryCall
+    callback: (error: ServiceError | null, response: BatchResult) => void,
+  ): ClientUnaryCall;
   batchActions(
     request: BatchRequest,
     metadata: Metadata,
+    callback: (error: ServiceError | null, response: BatchResult) => void,
+  ): ClientUnaryCall;
+  batchActions(
+    request: BatchRequest,
+    metadata: Metadata,
     options: Partial<CallOptions>,
-    callback: (error: ServiceError | null, response: BatchResult) => void
-  ): ClientUnaryCall
+    callback: (error: ServiceError | null, response: BatchResult) => void,
+  ): ClientUnaryCall;
   scroll(
     request: ScrollRequest,
-    callback: (error: ServiceError | null, response: ActionResult) => void
-  ): ClientUnaryCall
+    callback: (error: ServiceError | null, response: ActionResult) => void,
+  ): ClientUnaryCall;
   scroll(
     request: ScrollRequest,
     metadata: Metadata,
-    callback: (error: ServiceError | null, response: ActionResult) => void
-  ): ClientUnaryCall
+    callback: (error: ServiceError | null, response: ActionResult) => void,
+  ): ClientUnaryCall;
   scroll(
     request: ScrollRequest,
     metadata: Metadata,
     options: Partial<CallOptions>,
-    callback: (error: ServiceError | null, response: ActionResult) => void
-  ): ClientUnaryCall
+    callback: (error: ServiceError | null, response: ActionResult) => void,
+  ): ClientUnaryCall;
   pressKey(
     request: PressKeyRequest,
-    callback: (error: ServiceError | null, response: ActionResult) => void
-  ): ClientUnaryCall
+    callback: (error: ServiceError | null, response: ActionResult) => void,
+  ): ClientUnaryCall;
   pressKey(
     request: PressKeyRequest,
     metadata: Metadata,
-    callback: (error: ServiceError | null, response: ActionResult) => void
-  ): ClientUnaryCall
+    callback: (error: ServiceError | null, response: ActionResult) => void,
+  ): ClientUnaryCall;
   pressKey(
     request: PressKeyRequest,
     metadata: Metadata,
     options: Partial<CallOptions>,
-    callback: (error: ServiceError | null, response: ActionResult) => void
-  ): ClientUnaryCall
+    callback: (error: ServiceError | null, response: ActionResult) => void,
+  ): ClientUnaryCall;
   clearText(
     request: ClearTextRequest,
-    callback: (error: ServiceError | null, response: ActionResult) => void
-  ): ClientUnaryCall
+    callback: (error: ServiceError | null, response: ActionResult) => void,
+  ): ClientUnaryCall;
   clearText(
     request: ClearTextRequest,
     metadata: Metadata,
-    callback: (error: ServiceError | null, response: ActionResult) => void
-  ): ClientUnaryCall
+    callback: (error: ServiceError | null, response: ActionResult) => void,
+  ): ClientUnaryCall;
   clearText(
     request: ClearTextRequest,
     metadata: Metadata,
     options: Partial<CallOptions>,
-    callback: (error: ServiceError | null, response: ActionResult) => void
-  ): ClientUnaryCall
+    callback: (error: ServiceError | null, response: ActionResult) => void,
+  ): ClientUnaryCall;
   interact(
     request: InteractRequest,
-    callback: (error: ServiceError | null, response: InteractResult) => void
-  ): ClientUnaryCall
+    callback: (error: ServiceError | null, response: InteractResult) => void,
+  ): ClientUnaryCall;
   interact(
     request: InteractRequest,
     metadata: Metadata,
-    callback: (error: ServiceError | null, response: InteractResult) => void
-  ): ClientUnaryCall
+    callback: (error: ServiceError | null, response: InteractResult) => void,
+  ): ClientUnaryCall;
   interact(
     request: InteractRequest,
     metadata: Metadata,
     options: Partial<CallOptions>,
-    callback: (error: ServiceError | null, response: InteractResult) => void
-  ): ClientUnaryCall
-  streamDiagnostics(request: DiagnosticsRequest, options?: Partial<CallOptions>): ClientReadableStream<DiagnosticEvent>
+    callback: (error: ServiceError | null, response: InteractResult) => void,
+  ): ClientUnaryCall;
+  streamDiagnostics(request: DiagnosticsRequest, options?: Partial<CallOptions>): ClientReadableStream<DiagnosticEvent>;
   streamDiagnostics(
     request: DiagnosticsRequest,
     metadata?: Metadata,
-    options?: Partial<CallOptions>
-  ): ClientReadableStream<DiagnosticEvent>
+    options?: Partial<CallOptions>,
+  ): ClientReadableStream<DiagnosticEvent>;
   /** Called first on every connection: reports what this daemon speaks. */
-  hello(request: HelloRequest, callback: (error: ServiceError | null, response: HelloResponse) => void): ClientUnaryCall
+  hello(
+    request: HelloRequest,
+    callback: (error: ServiceError | null, response: HelloResponse) => void,
+  ): ClientUnaryCall;
   hello(
     request: HelloRequest,
     metadata: Metadata,
-    callback: (error: ServiceError | null, response: HelloResponse) => void
-  ): ClientUnaryCall
+    callback: (error: ServiceError | null, response: HelloResponse) => void,
+  ): ClientUnaryCall;
   hello(
     request: HelloRequest,
     metadata: Metadata,
     options: Partial<CallOptions>,
-    callback: (error: ServiceError | null, response: HelloResponse) => void
-  ): ClientUnaryCall
+    callback: (error: ServiceError | null, response: HelloResponse) => void,
+  ): ClientUnaryCall;
   /** Whether the soft keyboard (an input-method window) is on screen. */
-  getKeyboard(request: Empty, callback: (error: ServiceError | null, response: KeyboardState) => void): ClientUnaryCall
+  getKeyboard(request: Empty, callback: (error: ServiceError | null, response: KeyboardState) => void): ClientUnaryCall;
   getKeyboard(
     request: Empty,
     metadata: Metadata,
-    callback: (error: ServiceError | null, response: KeyboardState) => void
-  ): ClientUnaryCall
+    callback: (error: ServiceError | null, response: KeyboardState) => void,
+  ): ClientUnaryCall;
   getKeyboard(
     request: Empty,
     metadata: Metadata,
     options: Partial<CallOptions>,
-    callback: (error: ServiceError | null, response: KeyboardState) => void
-  ): ClientUnaryCall
+    callback: (error: ServiceError | null, response: KeyboardState) => void,
+  ): ClientUnaryCall;
 }
 
 export const DeviceServiceClient = makeGenericClientConstructor(
   DeviceServiceService,
-  'nova.DeviceService'
+  "nova.DeviceService",
 ) as unknown as {
-  new (address: string, credentials: ChannelCredentials, options?: Partial<ClientOptions>): DeviceServiceClient
-  service: typeof DeviceServiceService
-  serviceName: string
-}
+  new (address: string, credentials: ChannelCredentials, options?: Partial<ClientOptions>): DeviceServiceClient;
+  service: typeof DeviceServiceService;
+  serviceName: string;
+};
 
 function bytesFromBase64(b64: string): Uint8Array {
-  return Uint8Array.from(globalThis.Buffer.from(b64, 'base64'))
+  return Uint8Array.from(globalThis.Buffer.from(b64, "base64"));
 }
 
 function base64FromBytes(arr: Uint8Array): string {
-  return globalThis.Buffer.from(arr).toString('base64')
+  return globalThis.Buffer.from(arr).toString("base64");
 }
 
-type Builtin = Date | Function | Uint8Array | string | number | boolean | undefined
+type Builtin = Date | Function | Uint8Array | string | number | boolean | undefined;
 
-export type DeepPartial<T> = T extends Builtin
-  ? T
-  : T extends globalThis.Array<infer U>
-    ? globalThis.Array<DeepPartial<U>>
-    : T extends ReadonlyArray<infer U>
-      ? ReadonlyArray<DeepPartial<U>>
-      : T extends {}
-        ? { [K in keyof T]?: DeepPartial<T[K]> }
-        : Partial<T>
+export type DeepPartial<T> = T extends Builtin ? T
+  : T extends globalThis.Array<infer U> ? globalThis.Array<DeepPartial<U>>
+  : T extends ReadonlyArray<infer U> ? ReadonlyArray<DeepPartial<U>>
+  : T extends {} ? { [K in keyof T]?: DeepPartial<T[K]> }
+  : Partial<T>;
 
-type KeysOfUnion<T> = T extends T ? keyof T : never
-export type Exact<P, I extends P> = P extends Builtin
-  ? P
-  : P & { [K in keyof P]: Exact<P[K], I[K]> } & { [K in Exclude<keyof I, KeysOfUnion<P>>]: never }
+type KeysOfUnion<T> = T extends T ? keyof T : never;
+export type Exact<P, I extends P> = P extends Builtin ? P
+  : P & { [K in keyof P]: Exact<P[K], I[K]> } & { [K in Exclude<keyof I, KeysOfUnion<P>>]: never };
 
 function longToNumber(long: Long): number {
   if (long.gt(globalThis.Number.MAX_SAFE_INTEGER)) {
-    throw new globalThis.Error('Value is larger than Number.MAX_SAFE_INTEGER')
+    throw new globalThis.Error("Value is larger than Number.MAX_SAFE_INTEGER");
   }
   if (long.lt(globalThis.Number.MIN_SAFE_INTEGER)) {
-    throw new globalThis.Error('Value is smaller than Number.MIN_SAFE_INTEGER')
+    throw new globalThis.Error("Value is smaller than Number.MIN_SAFE_INTEGER");
   }
-  return long.toNumber()
+  return long.toNumber();
 }
 
 if (_m0.util.Long !== Long) {
-  _m0.util.Long = Long as any
-  _m0.configure()
+  _m0.util.Long = Long as any;
+  _m0.configure();
 }
 
 function isSet(value: any): boolean {
-  return value !== null && value !== undefined
+  return value !== null && value !== undefined;
 }

@@ -105,6 +105,28 @@ class LocatorAssert {
   }
 
   /**
+   * Retries until the element's selected state matches - selected tabs,
+   * navigation items and chips.
+   *
+   * @example
+   * await expect(device.getById('tab_saved')).toBeSelected()
+   * await expect(device.getById('tab_home')).toBeSelected({ selected: false })
+   */
+  toBeSelected(opts: { selected?: boolean } & AssertOptions = {}): Promise<void> {
+    const stack = callerStack()
+    const want = opts.selected ?? true
+    const name = this.negated ? 'not.toBeSelected' : want ? 'toBeSelected' : 'toBeSelected({ selected: false })'
+    return this.assert(name, stack, () =>
+      this.retryNode(
+        (node) => node !== undefined && (this.negated ? node.selected !== want : node.selected === want),
+        opts.timeout ?? DEFAULT_TIMEOUT,
+        name,
+        stack
+      )
+    )
+  }
+
+  /**
    * Retries until the element's text or content_desc contains the substring,
    * matches the RegExp, or satisfies every pattern in an array.
    *

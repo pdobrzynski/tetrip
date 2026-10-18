@@ -169,8 +169,9 @@ jobs:
             # Install the daemon APK
             pnpm mob:install
 
-            # Start daemon and forward tcp:7777 - exits once gRPC is ready
-            pnpm mob:connect --timeout 30000
+            # Start daemon and forward tcp:7777 - exits once gRPC is ready.
+            # On failure, dump whether the daemon process is alive and why it died, then fail.
+            pnpm mob:connect --timeout 30000 || { echo '--- daemon process ---'; adb shell ps -A | grep -i moblight; echo '--- logcat ---'; adb logcat -d -s moblight:V AndroidRuntime:V ActivityManager:V TestRunner:V System.err:V | tail -n 300; exit 1; }
 
             # Examples verified stable on an emulator: individual actions + assertions,
             # read-after-action state, and daemon-resolved batches with a permission dialog.

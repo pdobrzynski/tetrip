@@ -101,7 +101,8 @@ class DeviceServiceImpl(
 
     override suspend fun scroll(request: ScrollRequest): ActionResult = timed("scroll", request.nodeKey) {
         val tree = cache.get()
-        val container = ScrollTargets.containerFor(tree.nodesList, findNode(tree, request.nodeKey))
+        val target = if (request.nodeKey.isEmpty()) null else findNode(tree, request.nodeKey)
+        val container = ScrollTargets.containerFor(tree.nodesList, target)
         ActionResult.newBuilder().setSuccess(container != null && gestures.scroll(container, request.forward))
     }
 
@@ -403,6 +404,8 @@ class DeviceServiceImpl(
                 gestures.swipe(cx, cy, x2, y2, 400)
             }
 
+            InteractRequest.ActionCase.REVEAL -> true
+
             InteractRequest.ActionCase.SWIPE_FINGER -> {
                 val g    = request.swipeFinger
                 val dist = if (g.hasDistancePx() && g.distancePx > 0) g.distancePx.toFloat() else 300f
@@ -474,6 +477,10 @@ class DeviceServiceImpl(
         var forward = true
         var exhausted = false
         var atEnd = false
+        // After a scroll the list may still be moving when the target first shows
+        // up: act only once its bounds read the same twice, 100ms apart.
+        var scrolled = false
+        var lastBounds: Rect? = null
 
         while (System.currentTimeMillis() < deadline) {
             cache.invalidate()
@@ -487,9 +494,14 @@ class DeviceServiceImpl(
 
             if (node != null &&
                 node.visible &&
-                node.enabled &&
+                (node.enabled || request.actionCase == InteractRequest.ActionCase.REVEAL) &&
                 (!needsEditable || node.editable)
-            ) return node to tree
+            ) {
+                if (!scrolled || node.bounds == lastBounds) return node to tree
+                lastBounds = node.bounds
+                delay(100)
+                continue
+            }
 
             // Auto-scroll: if the node is missing or not visible yet, scroll its container
             // (see ScrollTargets). Grace period of 200ms avoids a premature scroll on
@@ -508,6 +520,10 @@ class DeviceServiceImpl(
                         continue
                     }
                     atEnd = !moved
+                    if (moved) {
+                        scrolled = true
+                        lastBounds = null
+                    }
                     settle(deadline)
                     continue  // cache.invalidate() at top of loop handles the fresh fetch
                 }

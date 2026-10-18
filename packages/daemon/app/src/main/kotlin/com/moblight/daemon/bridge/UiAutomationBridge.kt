@@ -81,7 +81,8 @@ class UiAutomationBridge(private val uiAuto: UiAutomation) {
 
         val resourceId    = node.viewIdResourceName ?: ""
         val className     = node.className?.toString() ?: ""
-        val text          = node.text?.toString() ?: ""
+        // An empty field reports its hint as text; the hint is in `hint`.
+        val text          = if (node.isShowingHintText) "" else node.text?.toString() ?: ""
         val contentDesc   = node.contentDescription?.toString() ?: ""
         val hint          = node.hintText?.toString() ?: ""
         val packageName   = node.packageName?.toString() ?: ""

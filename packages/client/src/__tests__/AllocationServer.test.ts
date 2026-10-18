@@ -432,11 +432,13 @@ describe('AllocationServer leases', () => {
   })
 
   it('a late release from an expired lease does not free the next holder', async () => {
-    await server.start([{ serial: 'emulator-5554', port: 7777 }], port, 50)
+    await server.start([{ serial: 'emulator-5554', port: 7777 }], port, 300)
     const first = (await call(port, 'POST', '/claim')).body as { leaseId: string }
-    await delay(80) // lease expires
+    await delay(350) // lease expires
     const second = (await call(port, 'POST', '/claim')).body as { leaseId: string }
     expect(second.leaseId).not.toBe(first.leaseId)
+    // Renew the new holder's lease so it cannot expire on a slow run before the checks below.
+    await call(port, 'POST', '/heartbeat', { serial: 'emulator-5554', leaseId: second.leaseId })
 
     const late = await call(port, 'POST', '/release', { serial: 'emulator-5554', leaseId: first.leaseId })
     expect(late.status).toBe(409)

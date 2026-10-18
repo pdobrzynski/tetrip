@@ -71,6 +71,16 @@ device.getByBounds({ left, top, right, bottom })
 
 Locators are lazy: they hold a query, not a node. The action (`.tap()`, `.type()`, `.scroll()`) is what triggers the resolve + auto-wait against the live tree cache.
 
+Find elements inside other elements:
+
+```ts
+const card = device.getByContentDesc('Card').filter({ has: device.getByText('Item 3') })
+await card.getById('btn_bookmark').tap()
+await device.getById('nav_bar').getByText('Saved').tap()
+```
+
+An action on a locator that matches more than one element fails and lists each match with a locator that targets only it.
+
 ## Permission dialogs
 
 Detected automatically from the event stream - no polling loops:

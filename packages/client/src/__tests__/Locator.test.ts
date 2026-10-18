@@ -278,7 +278,7 @@ describe('Locator assertUnique (via tap)', () => {
     const b = node({ node_key: 'b', text: 'OK' })
     const locator = makeLocator([a, b], { text: 'OK' })
     await expect(locator.tap()).rejects.toThrow(/matched 2 elements/)
-    await expect(locator.tap()).rejects.toThrow(/nth\(\).*filter\(\)/)
+    await expect(locator.tap()).rejects.toThrow(/device\.locator\(\{ text: 'OK' \}\)\.nth\(1\)/)
   })
 
   it('does not throw when nthIndex is set', async () => {

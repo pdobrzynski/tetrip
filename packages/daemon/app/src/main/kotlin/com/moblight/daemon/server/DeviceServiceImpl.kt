@@ -49,6 +49,20 @@ class DeviceServiceImpl(
     // The client's event stream, while one is attached.
     @Volatile private var stream: AccessibilityStream.Handle? = null
 
+    // Where app crashes/ANRs go, while a client holds the event stream.
+    @Volatile private var onAppFailure: ((AppFailure) -> Unit)? = null
+
+    // Started once and never closed: up to API 29, closing the read end of an
+    // executeShellCommand pipe while the command still writes crashes the
+    // `am instrument` process that owns the UiAutomation connection.
+    init {
+        try {
+            AppFailureWatcher(uiAuto).start { failure -> onAppFailure?.invoke(failure) }
+        } catch (e: Exception) {
+            android.util.Log.w("moblight", "could not start app failure watcher", e)
+        }
+    }
+
     /**
      * Streams the UI as it is after an action and returns that stream version,
      * so the client can wait for its cache to catch up before reading it.
@@ -696,27 +710,23 @@ class DeviceServiceImpl(
         }
         stream = streamHandle
 
-        val failures = try {
-            AppFailureWatcher(uiAuto).start { failure ->
-                trySend(
-                    UIEvent.newBuilder()
-                        .setType(UIEvent.Type.APP_FAILURE)
-                        .setTimestamp(System.currentTimeMillis())
-                        .setSourceId(failure.packageName)
-                        .setText(failure.reason)
-                        .setAppFailure(failure)
-                        .build()
-                )
-            }
-        } catch (e: Exception) {
-            android.util.Log.w("moblight", "could not start app failure watcher", e)
-            null
+        val sendFailure: (AppFailure) -> Unit = { failure ->
+            trySend(
+                UIEvent.newBuilder()
+                    .setType(UIEvent.Type.APP_FAILURE)
+                    .setTimestamp(System.currentTimeMillis())
+                    .setSourceId(failure.packageName)
+                    .setText(failure.reason)
+                    .setAppFailure(failure)
+                    .build()
+            )
         }
+        onAppFailure = sendFailure
 
         awaitClose {
             if (stream === streamHandle) stream = null
+            if (onAppFailure === sendFailure) onAppFailure = null
             streamHandle.close()
-            failures?.close()
         }
     }
 }

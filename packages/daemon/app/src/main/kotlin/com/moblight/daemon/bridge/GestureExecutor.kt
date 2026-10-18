@@ -24,8 +24,7 @@ class GestureExecutor(private val uiAuto: UiAutomation, private val bridge: UiAu
         // 16ms matches one frame - enough for the touch dispatcher to process DOWN
         // before UP arrives, without the 50ms that was padding every tap.
         delay(16)
-        inject(MotionEvent.ACTION_UP, x, y, downTime, SystemClock.uptimeMillis())
-        return true
+        return inject(MotionEvent.ACTION_UP, x, y, downTime, SystemClock.uptimeMillis())
     }
 
     suspend fun longPress(x: Float, y: Float): Boolean {
@@ -38,8 +37,7 @@ class GestureExecutor(private val uiAuto: UiAutomation, private val bridge: UiAu
                 ?: false
         }
         delay(600)
-        inject(MotionEvent.ACTION_UP, x, y, downTime, SystemClock.uptimeMillis())
-        return true
+        return inject(MotionEvent.ACTION_UP, x, y, downTime, SystemClock.uptimeMillis())
     }
 
     fun goBack(): Boolean =
@@ -93,7 +91,7 @@ class GestureExecutor(private val uiAuto: UiAutomation, private val bridge: UiAu
         val steps    = max(durationMs / 16, 10)   // ~60 fps; at least 10 steps
         val sleepMs  = durationMs.toLong() / steps
 
-        inject(MotionEvent.ACTION_DOWN, x1, y1, downTime, downTime)
+        if (!inject(MotionEvent.ACTION_DOWN, x1, y1, downTime, downTime)) return false
 
         for (i in 1..steps) {
             val t = i.toFloat() / steps
@@ -107,19 +105,9 @@ class GestureExecutor(private val uiAuto: UiAutomation, private val bridge: UiAu
             delay(sleepMs)
         }
 
-        inject(MotionEvent.ACTION_UP, x2, y2, downTime, SystemClock.uptimeMillis())
-        return true
+        return inject(MotionEvent.ACTION_UP, x2, y2, downTime, SystemClock.uptimeMillis())
     }
 
-    /**
-     * Scrolls a container by one logical page using the accessibility scroll action.
-     * Faster and more reliable than gesture-based swipes for programmatic scrolling:
-     * no animation duration, no bounce physics, and returns false when the container
-     * is already at the end of its scrollable range (use for stall detection).
-     *
-     * node_key supports exact resource_id match and suffix match (e.g. "list_items"
-     * matches "com.example:id/list_items").
-     */
     /**
      * Scrolls [container] (a node of the flattened tree) one page with
      * ACTION_SCROLL_FORWARD/BACKWARD. Returns false when it is already at

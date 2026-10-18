@@ -1,4 +1,6 @@
-const DEFAULT_TIMEOUT = parseInt(process.env.MOBLIGHT_ACTION_TIMEOUT ?? '5000', 10)
+import { envNumber } from './utils/env.js'
+
+const DEFAULT_TIMEOUT = envNumber('MOBLIGHT_ACTION_TIMEOUT', 5000)
 
 import { GrpcClient } from './transport/GrpcClient.js'
 import type { BatchAction, InteractRequest } from './generated/device.js'

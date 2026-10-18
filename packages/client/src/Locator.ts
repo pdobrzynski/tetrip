@@ -1,4 +1,6 @@
-const DEFAULT_TIMEOUT = parseInt(process.env.MOBLIGHT_ACTION_TIMEOUT ?? '5000', 10)
+import { envNumber, green, red } from './utils/env.js'
+
+const DEFAULT_TIMEOUT = envNumber('MOBLIGHT_ACTION_TIMEOUT', 5000)
 
 import { Waiter } from './state/Waiter.js'
 import { TreeCache } from './state/TreeCache.js'
@@ -477,6 +479,11 @@ export class Locator {
     }
 
     const res = await this.grpc.swipe({ x1, y1, x2, y2, ms: options.duration ?? 1000 })
+    if (!res.success)
+      throw (
+        this.appFailureSince(startedAt, stack) ??
+        actionError(`dragTo(): ${describeQuery(this.query)} - ${res.error || 'drag was not delivered'}`, stack)
+      )
     this.onAction?.({
       action: 'dragTo',
       from: describeQuery(this.query),
@@ -525,7 +532,11 @@ export class Locator {
       return
     }
     const node = await this.waitForActionable(['attached', 'visible'], timeout)
-    await this.scrollNode(node, options.direction, options.distance)
+    if (!(await this.scrollNode(node, options.direction, options.distance)))
+      throw (
+        this.appFailureSince(startedAt, stack) ??
+        actionError(`scroll(): ${describeQuery(this.query)} - scroll was not delivered`, stack)
+      )
     this.onAction?.({ action: 'scroll', target: describeQuery(this.query), direction: options.direction })
   }
 
@@ -587,6 +598,11 @@ export class Locator {
         break
     }
     const res = await this.grpc.swipe({ x1: cx, y1: cy, x2, y2, ms: 300 })
+    if (!res.success)
+      throw (
+        this.appFailureSince(startedAt, stack) ??
+        actionError(`swipe(): ${describeQuery(this.query)} - ${res.error || 'swipe was not delivered'}`, stack)
+      )
     this.onAction?.({ action: 'swipe', target: describeQuery(this.query), direction, durationMs: deviceDuration(res) })
   }
 
@@ -788,9 +804,7 @@ ${stack}`
             duration_ns: Diagnostics.monoNs() - waitT0,
           })
         }
-        const lines = results
-          .map((r) => (r.passed ? `  \x1b[32m${r.check}\x1b[0m` : `  \x1b[31m${r.check}\x1b[0m`))
-          .join('\n')
+        const lines = results.map((r) => `  ${r.passed ? green(r.check) : red(r.check)}`).join('\n')
         const err = new Error(`${describeQuery(this.query)} not actionable after ${timeout}ms\n${lines}`)
         Error.captureStackTrace(err, this.waitForActionable)
         throw err
@@ -804,7 +818,7 @@ ${stack}`
     node: AccessibilityNode,
     direction: 'up' | 'down' | 'left' | 'right',
     distance?: number
-  ): Promise<void> {
+  ): Promise<boolean> {
     const cx = (node.bounds.left + node.bounds.right) / 2
     const cy = (node.bounds.top + node.bounds.bottom) / 2
     const defaultDist =
@@ -830,7 +844,7 @@ ${stack}`
         break
     }
 
-    await this.grpc.swipe({ x1: cx, y1: cy, x2, y2, ms: 400 })
+    return (await this.grpc.swipe({ x1: cx, y1: cy, x2, y2, ms: 400 })).success
   }
 }
 

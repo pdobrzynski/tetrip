@@ -4,6 +4,7 @@ export interface ClaimedDevice {
   serial: string
   port: number
   name?: string
+  leaseId?: string
 }
 
 const HEARTBEAT_INTERVAL = 5_000
@@ -16,11 +17,20 @@ const HEARTBEAT_INTERVAL = 5_000
  * renews the server-side lease every 5 s. release() cancels it. If the
  * worker process crashes the interval stops naturally and the server
  * auto-releases the device once the lease expires.
+ *
+ * A heartbeat the server refuses means the lease expired and the device may
+ * already belong to another worker; release() then fails with that error
+ * instead of freeing the device under them.
  */
 export class PoolClient {
   private heartbeatTimers = new Map<string, ReturnType<typeof setInterval>>()
+  private leases = new Map<string, string | undefined>()
+  private lostLeases = new Set<string>()
 
-  constructor(private readonly serverPort: number) {}
+  constructor(
+    private readonly serverPort: number,
+    private readonly heartbeatMs = HEARTBEAT_INTERVAL
+  ) {}
 
   /**
    * Claim the next available device. Blocks until one is free or `timeout` elapses.
@@ -36,7 +46,7 @@ export class PoolClient {
     )
     if (!body.serial) throw new Error(body.error ?? 'Failed to claim device from pool')
     const device = body as ClaimedDevice
-    this.startHeartbeat(device.serial)
+    this.startHeartbeat(device)
     return device
   }
 
@@ -53,14 +63,25 @@ export class PoolClient {
     })
     if (!Array.isArray(body))
       throw new Error((body as { error?: string }).error ?? 'Failed to claim device batch from pool')
-    for (const device of body) this.startHeartbeat(device.serial)
+    for (const device of body) this.startHeartbeat(device)
     return body
   }
 
-  /** Release a previously claimed device back to the pool. Cancels the heartbeat. */
+  /**
+   * Release a previously claimed device back to the pool. Cancels the heartbeat.
+   * Throws when the lease was lost while the device was held.
+   */
   async release(serial: string): Promise<void> {
     this.stopHeartbeat(serial)
-    await poolRequest<void>(this.serverPort, 'POST', '/release', { serial })
+    const leaseId = this.leases.get(serial)
+    this.leases.delete(serial)
+    if (this.lostLeases.delete(serial)) {
+      throw new Error(
+        `[moblight] The pool lease on ${serial} expired while this test held it (no heartbeat for too long); ` +
+          'another worker may have used the device at the same time.'
+      )
+    }
+    await poolRequest<void>(this.serverPort, 'POST', '/release', { serial, leaseId })
   }
 
   /** Debug: snapshot of every device's current state. */
@@ -73,10 +94,17 @@ export class PoolClient {
     )
   }
 
-  private startHeartbeat(serial: string): void {
+  private startHeartbeat({ serial, leaseId }: ClaimedDevice): void {
+    this.leases.set(serial, leaseId)
     const timer = setInterval(() => {
-      poolRequest<void>(this.serverPort, 'POST', '/heartbeat', { serial }).catch(() => {})
-    }, HEARTBEAT_INTERVAL)
+      poolRequest<void>(this.serverPort, 'POST', '/heartbeat', { serial, leaseId }).catch((err: Error) => {
+        // 404: the server no longer holds this lease. Anything else (server busy, restarting) is retried.
+        if ((err as { status?: number }).status === 404) {
+          this.lostLeases.add(serial)
+          this.stopHeartbeat(serial)
+        }
+      })
+    }, this.heartbeatMs)
     timer.unref()
     this.heartbeatTimers.set(serial, timer)
   }
@@ -109,7 +137,11 @@ function poolRequest<T>(port: number, method: string, path: string, body: object
         try {
           const parsed = chunks.length > 0 ? JSON.parse(Buffer.concat(chunks).toString()) : {}
           if (res.statusCode && res.statusCode >= 400) {
-            reject(new Error(parsed.error ?? `Pool server returned HTTP ${res.statusCode}`))
+            reject(
+              Object.assign(new Error(parsed.error ?? `Pool server returned HTTP ${res.statusCode}`), {
+                status: res.statusCode,
+              })
+            )
           } else {
             resolve(parsed)
           }

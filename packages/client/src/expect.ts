@@ -2,6 +2,7 @@ import * as fs from 'fs'
 import * as path from 'path'
 import { expect as vitestExpect } from 'vitest'
 import { Locator, describeQuery, callerStack } from './Locator.js'
+import { envNumber } from './utils/env.js'
 import { AccessibilityNode } from './state/StateDetector.js'
 import { Device } from './Device.js'
 import { RECORD_ACTION, WAIT_FOR_NODE, getTestFilepath } from './internal.js'
@@ -13,8 +14,8 @@ export interface AssertOptions {
   timeout?: number
 }
 
-const DEFAULT_TIMEOUT = parseInt(process.env.MOBLIGHT_EXPECT_TIMEOUT ?? '5000', 10)
-const DEFAULT_VISUAL_TIMEOUT = parseInt(process.env.MOBLIGHT_VISUAL_TIMEOUT ?? '5000', 10)
+const DEFAULT_TIMEOUT = envNumber('MOBLIGHT_EXPECT_TIMEOUT', 5000)
+const DEFAULT_VISUAL_TIMEOUT = envNumber('MOBLIGHT_VISUAL_TIMEOUT', 5000)
 
 class LocatorAssert {
   constructor(
@@ -285,7 +286,7 @@ class DeviceAssert {
 
   async toHaveView(name: string, opts: VisualMatchOptions = {}): Promise<void> {
     const stack = callerStack()
-    const threshold = opts.threshold ?? parseFloat(process.env.MOBLIGHT_VISUAL_THRESHOLD ?? '0.1')
+    const threshold = opts.threshold ?? envNumber('MOBLIGHT_VISUAL_THRESHOLD', 0.1)
 
     const testFile = getTestFilepath(this.device)
     const fileDir = testFile

@@ -60,10 +60,10 @@ test('waitForEvent NODE_APPEARED resolves after login navigates to dashboard', a
 }, 25_000)
 
 test('waitForEvent with predicate resolves only when condition matches', async ({ device }) => {
-  const eventPromise = device.waitForEvent(
-    'NODE_APPEARED' as any,
-    (e: any) => Array.isArray(e.diffs) && e.diffs.length > 0
-  )
+  const eventPromise = device.waitForEvent('NODE_APPEARED' as any, {
+    predicate: (e: any) => Array.isArray(e.diffs) && e.diffs.length > 0,
+    timeout: 15_000,
+  })
 
   await login(device)
   await eventPromise

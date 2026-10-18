@@ -44,6 +44,7 @@ function stubWaiter(): Waiter {
   return {
     waitUntil: vi.fn().mockResolvedValue(undefined),
     nextChange: vi.fn().mockResolvedValue(undefined),
+    appFailureSince: vi.fn().mockReturnValue(undefined),
   } as unknown as Waiter
 }
 
@@ -321,5 +322,31 @@ describe('Locator.type() action events', () => {
   it('masks text passed with secret: true', async () => {
     const token = node({ node_key: 't', resource_id: 'input_token', editable: true })
     expect(await typedText(token, 'api-key-123', true)).toBe('••••••')
+  })
+})
+
+// ── failed gestures surface as errors ─────────────────────────────────────────
+
+describe('gestures the daemon could not deliver', () => {
+  const area = { left: 0, top: 0, right: 100, bottom: 50 }
+  const notDelivered = { success: false, error: '', started_at: 0, finished_at: 0 }
+
+  function boundsLocator(): Locator {
+    const grpc = stubGrpc({ swipe: vi.fn().mockResolvedValue(notDelivered) } as Partial<GrpcClient>)
+    return new Locator({ bounds: area }, stubWaiter(), stubCache([node({ node_key: 'a', bounds: area })]), grpc)
+  }
+
+  it('swipe() throws', async () => {
+    await expect(boundsLocator().swipe('left')).rejects.toThrow(/swipe was not delivered/)
+  })
+
+  it('scroll() throws', async () => {
+    await expect(boundsLocator().scroll({ direction: 'down' })).rejects.toThrow(/scroll was not delivered/)
+  })
+
+  it('dragTo() throws', async () => {
+    await expect(boundsLocator().dragTo({ left: 0, top: 200, right: 100, bottom: 250 })).rejects.toThrow(
+      /drag was not delivered/
+    )
   })
 })

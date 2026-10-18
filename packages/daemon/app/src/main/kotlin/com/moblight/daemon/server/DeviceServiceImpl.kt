@@ -18,6 +18,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Upper bound for awaitTextApplied - a field whose text does not change (same value typed) waits this long. */
@@ -38,6 +40,12 @@ class DeviceServiceImpl(
         AccessibilityStream.install(uiAuto) { eventSignal.tryEmit(Unit) }
     }
 
+    // One input-injecting action at a time, across every caller (parallel taps
+    // from a test, the inspector next to a test): interleaved MotionEvents
+    // would make gestures nobody asked for. Not reentrant - taken only at the
+    // RPC entry points below.
+    private val inputLock = Mutex()
+
     // The client's event stream, while one is attached.
     @Volatile private var stream: AccessibilityStream.Handle? = null
 
@@ -48,7 +56,11 @@ class DeviceServiceImpl(
      */
     private fun settledVersion(): Int = stream?.flush() ?: 0
 
-    private inline fun timed(kind: String, target: String = "", block: () -> ActionResult.Builder): ActionResult {
+    private suspend inline fun timed(
+        kind: String,
+        target: String = "",
+        block: () -> ActionResult.Builder,
+    ): ActionResult = inputLock.withLock {
         val actionId = if (Diagnostics.enabled) Diagnostics.nextActionId() else ""
         val t0Ns     = if (Diagnostics.enabled) Diagnostics.monoNs() else 0L
         if (Diagnostics.enabled) Diagnostics.emitActionStarted(actionId, kind, target)
@@ -60,7 +72,7 @@ class DeviceServiceImpl(
         if (Diagnostics.enabled) {
             Diagnostics.emitActionFinished(actionId, result.success, result.error, Diagnostics.monoNs() - t0Ns)
         }
-        return result
+        result
     }
 
     override suspend fun tap(request: TapRequest): ActionResult = timed("tap") {
@@ -138,7 +150,7 @@ class DeviceServiceImpl(
     override suspend fun getTree(request: Empty): AccessibilityTree =
         cache.snapshotForClient()
 
-    override suspend fun batchActions(request: BatchRequest): BatchResult {
+    override suspend fun batchActions(request: BatchRequest): BatchResult = inputLock.withLock {
         val results = mutableListOf<ActionResult>()
         val batchId = if (Diagnostics.enabled) Diagnostics.nextBatchId() else ""
 
@@ -177,7 +189,7 @@ class DeviceServiceImpl(
             results.add(result)
 
             if (!result.success) {
-                return BatchResult.newBuilder()
+                return@withLock BatchResult.newBuilder()
                     .setSuccess(false)
                     .setFailedAt(index)
                     .setError(result.error)
@@ -187,7 +199,7 @@ class DeviceServiceImpl(
             }
         }
 
-        return BatchResult.newBuilder()
+        BatchResult.newBuilder()
             .setSuccess(true)
             .setFailedAt(-1)
             .addAllResults(results)
@@ -301,7 +313,8 @@ class DeviceServiceImpl(
      *
      * The caller passes no coordinates and does zero client-side polling.
      */
-    override suspend fun interact(request: InteractRequest): InteractResult = interact(request, settle = true)
+    override suspend fun interact(request: InteractRequest): InteractResult =
+        inputLock.withLock { interact(request, settle = true) }
 
     /**
      * [settle] streams the post-action UI and reports its version (see settledVersion).

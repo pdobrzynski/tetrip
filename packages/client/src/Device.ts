@@ -1,4 +1,6 @@
-const DEFAULT_TIMEOUT = parseInt(process.env.MOBLIGHT_ACTION_TIMEOUT ?? '5000', 10)
+import { envNumber } from './utils/env.js'
+
+const DEFAULT_TIMEOUT = envNumber('MOBLIGHT_ACTION_TIMEOUT', 5000)
 
 import { EventEmitter } from 'events'
 import { AdbTunnel } from './transport/AdbTunnel.js'
@@ -269,7 +271,9 @@ export class Device {
   }
 
   async goBack(): Promise<void> {
+    const stack = callerStack()
     const res = await this.grpc.goBack()
+    if (!res.success) throw userError('goBack(): the Back action was not delivered', stack)
     this.emitAction({
       action: 'goBack',
       durationMs: res.finished_at && res.started_at ? res.finished_at - res.started_at : undefined,
@@ -386,7 +390,9 @@ export class Device {
    * await device.pressKey('volume_up')
    */
   async pressKey(key: KeyCode): Promise<void> {
-    await this.grpc.pressKey({ key })
+    const stack = callerStack()
+    const res = await this.grpc.pressKey({ key })
+    if (!res.success) throw userError(`pressKey(): ${res.error || `'${key}' was not delivered`}`, stack)
   }
 
   /**
@@ -551,7 +557,8 @@ export class Device {
 
   /**
    * Waits for an event to fire and returns its value. Create the promise before
-   * the action that triggers the event to avoid a race condition.
+   * the action that triggers the event to avoid a race condition. Times out
+   * after 5 s (MOBLIGHT_ACTION_TIMEOUT) unless `timeout` is given.
    *
    * @example
    * const stablePromise = device.waitForEvent('FRAME_STABLE')
@@ -564,9 +571,9 @@ export class Device {
       | ((value: Parameters<DeviceEventMap[K]>[0]) => boolean | Promise<boolean>)
       | { predicate?: (value: Parameters<DeviceEventMap[K]>[0]) => boolean | Promise<boolean>; timeout?: number }
   ): Promise<Parameters<DeviceEventMap[K]>[0]> {
-    const { predicate, timeout = 30_000 } =
+    const { predicate, timeout = DEFAULT_TIMEOUT } =
       typeof optionsOrPredicate === 'function'
-        ? { predicate: optionsOrPredicate, timeout: 30_000 }
+        ? { predicate: optionsOrPredicate, timeout: DEFAULT_TIMEOUT }
         : (optionsOrPredicate ?? {})
 
     const stack = callerStack()

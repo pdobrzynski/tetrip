@@ -68,8 +68,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # minSdk, a mid-range release, and targetSdk.
-        api-level: [26, 30, 34]
+        # minSdk, a mid-range release, and targetSdk. The default images for
+        # 26 and 30 time out booting on hosted runners; google_apis boots reliably.
+        include:
+          - api-level: 26
+            target: google_apis
+          - api-level: 30
+            target: google_apis
+          - api-level: 34
+            target: default
     permissions:
       contents: read
       checks: write
@@ -129,7 +136,7 @@ jobs:
           path: |
             ~/.android/avd/*
             ~/.android/adb*
-          key: avd-${{ matrix.api-level }}-x86_64
+          key: avd-${{ matrix.api-level }}-${{ matrix.target }}-x86_64
 
       - name: Create AVD snapshot
         if: steps.avd-cache.outputs.cache-hit != 'true'
@@ -137,9 +144,10 @@ jobs:
         with:
           api-level: ${{ matrix.api-level }}
           arch: x86_64
-          target: default
+          target: ${{ matrix.target }}
           profile: pixel_6
           force-avd-creation: false
+          emulator-boot-timeout: 900
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -memory 2048
           disable-animations: false
           script: echo "AVD snapshot created."
@@ -149,9 +157,10 @@ jobs:
         with:
           api-level: ${{ matrix.api-level }}
           arch: x86_64
-          target: default
+          target: ${{ matrix.target }}
           profile: pixel_6
           force-avd-creation: false
+          emulator-boot-timeout: 900
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -memory 2048
           disable-animations: true
           script: |

@@ -65,6 +65,11 @@ jobs:
   integration:
     needs: daemon
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # minSdk, a mid-range release, and targetSdk.
+        api-level: [26, 30, 34]
     permissions:
       contents: read
       checks: write
@@ -124,13 +129,13 @@ jobs:
           path: |
             ~/.android/avd/*
             ~/.android/adb*
-          key: avd-34-x86_64
+          key: avd-${{ matrix.api-level }}-x86_64
 
       - name: Create AVD snapshot
         if: steps.avd-cache.outputs.cache-hit != 'true'
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ matrix.api-level }}
           arch: x86_64
           target: default
           profile: pixel_6
@@ -142,7 +147,7 @@ jobs:
       - name: Run integration tests
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ matrix.api-level }}
           arch: x86_64
           target: default
           profile: pixel_6
@@ -170,7 +175,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: moblight-results
+          name: moblight-results-api-${{ matrix.api-level }}
           path: results/
           if-no-files-found: ignore
 
@@ -178,7 +183,7 @@ jobs:
         if: always()
         uses: dorny/test-reporter@v1
         with:
-          name: Moblight Tests
+          name: Moblight Tests (API ${{ matrix.api-level }})
           path: results/results.xml
           reporter: java-junit
           fail-on-error: false

@@ -2,7 +2,7 @@ import { EventEmitter } from 'events'
 import * as grpc from '@grpc/grpc-js'
 import { GrpcClient } from '../transport/GrpcClient.js'
 import { AccessibilityNode } from '../state/StateDetector.js'
-import { NodeDiff_Kind, UIEvent_Type } from '../generated/device.js'
+import { AppFailure_Kind, NodeDiff_Kind, UIEvent_Type } from '../generated/device.js'
 import type { UIEvent as GeneratedUIEvent } from '../generated/device.js'
 
 export type NodeDiffKind = 'ADDED' | 'REMOVED' | 'CHANGED'
@@ -14,13 +14,22 @@ export interface NodeDiff {
 }
 
 export interface UIEvent {
-  type: 'NODE_APPEARED' | 'NODE_DISAPPEARED' | 'TEXT_CHANGED' | 'FOCUS_CHANGED' | 'FRAME_STABLE' | 'NAVIGATION'
+  type:
+    | 'NODE_APPEARED'
+    | 'NODE_DISAPPEARED'
+    | 'TEXT_CHANGED'
+    | 'FOCUS_CHANGED'
+    | 'FRAME_STABLE'
+    | 'NAVIGATION'
+    | 'APP_FAILURE'
   source_id: string
   text: string
   timestamp: string
   diffs: NodeDiff[]
   event_package?: string
   destination?: string
+  /** Set on APP_FAILURE events: a crash or ANR of any app on the device. */
+  app_failure?: { kind: 'CRASH' | 'ANR'; package_name: string; pid: number; reason: string; stacktrace: string }
   /** Daemon tree version the diffs apply to. */
   base_version: number
   /** Daemon tree version after the diffs. Equal to base_version when nothing changed. */
@@ -37,6 +46,9 @@ function mapEvent(raw: GeneratedUIEvent): UIEvent {
     destination: raw.destination || undefined,
     base_version: raw.base_version,
     tree_version: raw.tree_version,
+    ...(raw.app_failure && {
+      app_failure: { ...raw.app_failure, kind: AppFailure_Kind[raw.app_failure.kind] as 'CRASH' | 'ANR' },
+    }),
     diffs: raw.diffs.map((d) => ({
       kind: NodeDiff_Kind[d.kind] as NodeDiffKind,
       key: d.key,
@@ -79,11 +91,18 @@ export function describeStreamFailure(failure: StreamFailure): string {
 const BUSY_RETRY_MS = 100
 const BUSY_RETRY_WINDOW_MS = 3_000
 
+// A dropped stream is re-opened for this long before the daemon is reported
+// gone - e.g. across an adb server restart, which removes the port forward.
+const RECONNECT_WINDOW_MS = 15_000
+const RECONNECT_DELAYS_MS = [250, 500, 1_000, 2_000]
+
 export class EventStream extends EventEmitter {
   private stream: grpc.ClientReadableStream<GeneratedUIEvent> | null = null
   private retryTimer: ReturnType<typeof setTimeout> | null = null
   private _stopped = false
   private _failure: StreamFailure | null = null
+  private reconnectUntil: number | null = null
+  private reconnectAttempt = 0
 
   get crashed(): boolean {
     return this._failure === 'crashed'
@@ -93,7 +112,16 @@ export class EventStream extends EventEmitter {
     return this._failure
   }
 
-  constructor(private grpc: GrpcClient) {
+  /**
+   * @param recover  Restores the route to the daemon after the stream drops
+   *                 (re-forward the port, check the daemon answers). Without it,
+   *                 a dropped stream is reported as crashed straight away.
+   *                 Emits 'reconnecting', then 'reconnected' or 'failure'.
+   */
+  constructor(
+    private grpc: GrpcClient,
+    private readonly recover?: () => Promise<void>
+  ) {
     super()
   }
 
@@ -125,17 +153,47 @@ export class EventStream extends EventEmitter {
           return
         }
         this.fail('busy')
+        if (this.listenerCount('error') > 0) this.emit('error', err)
       } else {
-        this.fail('crashed')
+        this.lost(err)
       }
-      if (this.listenerCount('error') > 0) this.emit('error', err)
     })
 
     stream.on('end', () => {
       if (stream !== this.stream || this._stopped) return
-      if (!this._failure) this.fail('crashed')
-      this.emit('end')
+      this.lost()
     })
+  }
+
+  /** The stream dropped: try to recover the route to the daemon, or report it crashed. */
+  private lost(err?: Error): void {
+    this.stream = null
+    if (this.recover && this.reconnectUntil === null) {
+      this.reconnectUntil = Date.now() + RECONNECT_WINDOW_MS
+      this.reconnectAttempt = 0
+      this.emit('reconnecting')
+    }
+    if (!this.recover || Date.now() >= this.reconnectUntil!) {
+      this.fail('crashed')
+      if (err && this.listenerCount('error') > 0) this.emit('error', err)
+      this.emit('end')
+      return
+    }
+    const delay = RECONNECT_DELAYS_MS[Math.min(this.reconnectAttempt++, RECONNECT_DELAYS_MS.length - 1)]
+    this.retryTimer = setTimeout(() => void this.reconnect(err), delay)
+  }
+
+  private async reconnect(err?: Error): Promise<void> {
+    if (this._stopped) return
+    try {
+      await this.recover!()
+    } catch {
+      return this.lost(err)
+    }
+    if (this._stopped) return
+    this.reconnectUntil = null
+    this.open(Date.now() + BUSY_RETRY_WINDOW_MS)
+    this.emit('reconnected')
   }
 
   private fail(failure: StreamFailure): void {

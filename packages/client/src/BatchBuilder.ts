@@ -1,14 +1,17 @@
-const DEFAULT_TIMEOUT = parseInt(process.env.MOBLIGHT_ACTION_TIMEOUT ?? '5000', 10)
+import { envNumber } from './utils/env.js'
+
+const DEFAULT_TIMEOUT = envNumber('MOBLIGHT_ACTION_TIMEOUT', 5000)
 
 import { GrpcClient } from './transport/GrpcClient.js'
-import type { BatchAction } from './generated/device.js'
+import type { BatchAction, InteractRequest } from './generated/device.js'
 import { WaitCondition_Kind } from './generated/device.js'
 import { TreeCache } from './state/TreeCache.js'
 import { Waiter } from './state/Waiter.js'
-import { Locator, ActionEvent, describeQuery } from './Locator.js'
+import { Locator, ActionEvent, MASKED_TEXT, describeQuery, toQueryLocator } from './Locator.js'
 import { callerStack, userError } from './utils/userError.js'
 import { Diagnostics } from './diag/Diagnostics.js'
 import { LOCATOR_NTH } from './internal.js'
+import { AppFailureError } from './session/AppFailure.js'
 import type { AccessibilityNode } from './state/StateDetector.js'
 
 type PendingAction =
@@ -16,8 +19,8 @@ type PendingAction =
   | { kind: 'tap_loc'; locator: Locator }
   | { kind: 'long_press'; x: number; y: number }
   | { kind: 'longpress_loc'; locator: Locator }
-  | { kind: 'type_text'; text: string }
-  | { kind: 'type_into'; locator: Locator; text: string }
+  | { kind: 'type_text'; text: string; secret: boolean }
+  | { kind: 'type_into'; locator: Locator; text: string; secret: boolean }
   | { kind: 'swipe'; x1: number; y1: number; x2: number; y2: number; ms: number }
   | { kind: 'go_back' }
   | { kind: 'hide_keyboard' }
@@ -35,8 +38,9 @@ export interface BatchResult {
 /**
  * Queues multiple actions and sends them in a single gRPC round-trip.
  *
- * Locators are resolved from the current TreeCache snapshot at run() time -
- * no extra getTree() RPC is needed if the cache is already warm.
+ * Locator steps are resolved by the daemon when each step runs, so a step can
+ * target an element that an earlier step brings on screen. Bounds-only locators
+ * are the exception: they resolve against the current snapshot at run() time.
  *
  * @example
  * await device.batch()
@@ -85,15 +89,16 @@ export class BatchBuilder {
   /**
    * Type text into the currently focused element.
    * Use typeInto() when you need to target a specific field.
+   * `secret` keeps the text out of traces; text for password fields always is.
    */
-  typeText(text: string): this {
-    this.pending.push({ kind: 'type_text', text })
+  typeText(text: string, { secret = false }: { secret?: boolean } = {}): this {
+    this.pending.push({ kind: 'type_text', text, secret })
     return this
   }
 
-  /** Type text into the element matched by a locator. */
-  typeInto(locator: Locator, text: string): this {
-    this.pending.push({ kind: 'type_into', locator, text })
+  /** Type text into the element matched by a locator. Masking in traces works as for typeText(). */
+  typeInto(locator: Locator, text: string, { secret = false }: { secret?: boolean } = {}): this {
+    this.pending.push({ kind: 'type_into', locator, text, secret })
     return this
   }
 
@@ -138,8 +143,12 @@ export class BatchBuilder {
   async run(options: { timeout?: number } = {}): Promise<BatchResult> {
     const perStepTimeout = options.timeout ?? DEFAULT_TIMEOUT
     const stack = callerStack()
+    const startedAt = Date.now()
 
-    this.onAction?.({ action: 'batch', steps: this.pending.map(describePending) })
+    if (this.onAction) {
+      await this.treeCache.get()
+      this.onAction({ action: 'batch', steps: this.pending.map((p) => describePending(p, this.isSecret(p))) })
+    }
 
     // Mint a client-side batch_id so each BatchStep emission in this run is
     // grouped together in the viewer. Daemon-side BatchSteps will carry their
@@ -166,6 +175,12 @@ export class BatchBuilder {
 
     if (!result.success) {
       const step = result.failedAt >= 0 ? ` at step ${result.failedAt}` : ''
+      const failure = this.waiter.appFailureSince(startedAt)
+      if (failure) {
+        const err = new AppFailureError(failure, `batch${step}`)
+        err.stack = `${err.message}\n${stack}`
+        throw err
+      }
       throw userError(`Batch failed${step}: ${result.error}`, stack)
     }
 
@@ -189,6 +204,9 @@ export class BatchBuilder {
     ) {
       return this.resolve(p, step, stack)
     }
+
+    const daemonSide = this.daemonStep(p, timeout)
+    if (daemonSide) return daemonSide
 
     const deadline = Date.now() + timeout
 
@@ -239,14 +257,32 @@ export class BatchBuilder {
       }
       case 'wait_visible': {
         const key = this.nodeKeyOf(p.locator, stepIndex, stack)
-        return { wait: { kind: WaitCondition_Kind.NODE_VISIBLE, node_key: key, timeout_ms: p.timeout, delay_ms: 0 } }
+        return {
+          wait: {
+            kind: WaitCondition_Kind.NODE_VISIBLE,
+            node_key: key,
+            query: undefined,
+            timeout_ms: p.timeout,
+            delay_ms: 0,
+          },
+        }
       }
       case 'wait_hidden': {
         const key = this.nodeKeyOf(p.locator, stepIndex, stack)
-        return { wait: { kind: WaitCondition_Kind.NODE_HIDDEN, node_key: key, timeout_ms: p.timeout, delay_ms: 0 } }
+        return {
+          wait: {
+            kind: WaitCondition_Kind.NODE_HIDDEN,
+            node_key: key,
+            query: undefined,
+            timeout_ms: p.timeout,
+            delay_ms: 0,
+          },
+        }
       }
       case 'delay': {
-        return { wait: { kind: WaitCondition_Kind.DELAY, delay_ms: p.ms, node_key: '', timeout_ms: 0 } }
+        return {
+          wait: { kind: WaitCondition_Kind.DELAY, delay_ms: p.ms, node_key: '', query: undefined, timeout_ms: 0 },
+        }
       }
     }
   }
@@ -293,6 +329,51 @@ export class BatchBuilder {
     )
   }
 
+  /**
+   * The step as the daemon resolves it when the step runs - by query, so earlier
+   * steps that change the UI cannot leave it aiming at a stale node. Null for
+   * locators the daemon cannot query (bounds); those resolve against the snapshot.
+   */
+  private daemonStep(p: PendingAction, timeout: number): BatchAction | null {
+    if (!('locator' in p)) return null
+    const query = toQueryLocator(p.locator.query, p.locator[LOCATOR_NTH])
+    if (!query) return null
+
+    // No idle wait after the action: steps run back-to-back, so a following
+    // waitVisible can still catch a short-lived element (e.g. a spinner).
+    const interact = (action: Partial<InteractRequest>): BatchAction => ({
+      interact: {
+        query,
+        scroll_into_view: false,
+        wait: { wait_for_idle: false, timeout_ms: timeout, quiet_window_ms: 0, conditions: [] },
+        ...action,
+      },
+    })
+    switch (p.kind) {
+      case 'tap_loc':
+        return interact({ tap: true })
+      case 'longpress_loc':
+        return interact({ long_press: true })
+      case 'type_into':
+        return interact({ type_text: p.text })
+      case 'wait_visible':
+        return {
+          wait: { kind: WaitCondition_Kind.NODE_VISIBLE, query, node_key: '', timeout_ms: p.timeout, delay_ms: 0 },
+        }
+      case 'wait_hidden':
+        return {
+          wait: { kind: WaitCondition_Kind.NODE_HIDDEN, query, node_key: '', timeout_ms: p.timeout, delay_ms: 0 },
+        }
+    }
+  }
+
+  /** True when a step's text must not appear in traces: marked secret, or aimed at a password field. */
+  private isSecret(p: PendingAction): boolean {
+    if (p.kind === 'type_into') return p.secret || this.match(p.locator)?.password === true
+    if (p.kind === 'type_text') return p.secret || this.treeCache.query({}).some((n) => n.focused && n.password)
+    return false
+  }
+
   /** The node `locator` targets in the current snapshot: its `.nth()` match, or the first match. */
   private match(locator: Locator): AccessibilityNode | undefined {
     const nodes = this.treeCache.query(locator.query)
@@ -305,7 +386,7 @@ function describeLocator(locator: Locator): string {
   return nth === undefined ? describeQuery(locator.query) : `${describeQuery(locator.query)}.nth(${nth})`
 }
 
-function describePending(p: PendingAction): string {
+function describePending(p: PendingAction, secret: boolean): string {
   switch (p.kind) {
     case 'tap':
       return `tap(${p.x}, ${p.y})`
@@ -316,9 +397,9 @@ function describePending(p: PendingAction): string {
     case 'longpress_loc':
       return `longPress(${describeLocator(p.locator)})`
     case 'type_text':
-      return `typeText("${p.text}")`
+      return `typeText("${secret ? MASKED_TEXT : p.text}")`
     case 'type_into':
-      return `typeInto(${describeLocator(p.locator)}, "${p.text}")`
+      return `typeInto(${describeLocator(p.locator)}, "${secret ? MASKED_TEXT : p.text}")`
     case 'swipe':
       return `swipe(${p.x1},${p.y1} → ${p.x2},${p.y2} ${p.ms}ms)`
     case 'go_back':

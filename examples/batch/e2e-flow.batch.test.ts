@@ -7,8 +7,22 @@
  */
 
 import { makeTest, expect } from '../../packages/client/src/fixtures'
+import type { Device } from '../../packages/client/src/Device'
+import { APP, openLogin } from '../support/app'
 
-const test = makeTest({ scope: 'file', verbose: true })
+// Each test starts on the login screen of a freshly started app.
+const test = makeTest({ scope: 'file', verbose: true, reset: openLogin })
+
+// Logs in with a single batch; resolves on the dashboard.
+async function login(device: Device) {
+  await device
+    .batch()
+    .typeInto(device.getById('input_email'), 'user@nova.test')
+    .typeInto(device.getById('input_password'), 'password123')
+    .tap(device.getById('btn_login'))
+    .waitVisible(device.getByContentDesc('Dashboard screen'), 10_000)
+    .run()
+}
 
 // Cannot batch: assertions are interleaved between every action.
 test('login button is disabled until both fields are filled', async ({ device }) => {
@@ -56,8 +70,10 @@ test('navigates to dashboard on valid login', async ({ device }) => {
     .typeInto(device.getById('input_email'), 'user@nova.test')
     .typeInto(device.getById('input_password'), 'password123')
     .tap(loginBtn)
-    .waitVisible(spinner, 3_000)
+    // The spinner shows for ~200ms - too short to reliably observe appearing, so
+    // wait for it to be gone and the dashboard to be up instead.
     .waitHidden(spinner, 5_000)
+    .waitVisible(dashboard, 10_000)
     .run()
 
   await expect(dashboard).toBeVisible({ timeout: 5_000 })
@@ -65,6 +81,7 @@ test('navigates to dashboard on valid login', async ({ device }) => {
 }, 30_000)
 
 test('auto-waits for tick counter increase', async ({ device }) => {
+  await login(device)
   const tickCounter = device.getById('label_counter')
 
   await expect(tickCounter).toBeVisible()
@@ -80,6 +97,7 @@ test('performs action in gestures', async ({ device }) => {
   const longPressLabel = device.getById('label_long_press_state')
   const droppedLabel = device.getById('label_dropped')
 
+  await login(device)
   await device.batch().tap(device.getByText('Gestures screen')).waitVisible(dragBox, 5_000).run()
 
   await dragBox.dragTo(dropBox)
@@ -87,27 +105,28 @@ test('performs action in gestures', async ({ device }) => {
 
   await holdMeButton.longPress()
   await expect(longPressLabel).toHaveText('Long pressed!', { timeout: 3_000 })
-
-  await device.batch().goBack().waitVisible(device.getByContentDesc('Dashboard screen')).run()
 }, 30_000)
 
-// Navigate to perms screen + trigger camera request + navigate back, two batches.
+// Navigate to perms screen in one batch, then answer the camera dialog.
 test('wait for permission and allow camera', async ({ device }) => {
-  const cameraPermissionBtn = device.getByText('Request').nth(1)
+  const cameraPermissionBtn = device.getById('btn_request_camera')
 
+  // Clear data and grants so the dialog is guaranteed to appear.
+  await device.resetApp(APP)
+  await login(device)
   await device.batch().tap(device.getByText('Perms')).waitVisible(cameraPermissionBtn, 5_000).run()
 
-  await cameraPermissionBtn.tap()
-  await expect(device.getByText('granted')).toBeVisible()
-
-  await device.batch().goBack().waitVisible(device.getByContentDesc('Dashboard screen')).run()
-}, 30_000)
+  const [dialog] = await Promise.all([device.waitForPermission('camera'), cameraPermissionBtn.tap()])
+  await dialog.allow()
+  await expect(device.getById('label_camera_state')).toHaveText('granted')
+}, 60_000)
 
 // Navigate to list screen + scroll to last item.
 test('auto-scrolls in list screen', async ({ device }) => {
   const lastListItem = device.getByText('Item 20')
   const contentOfLastItem = device.getByText('Content for item_19')
 
+  await login(device)
   await device.batch().tap(device.getByText('List screen')).waitVisible(device.getById('list_items'), 5_000).run()
 
   await lastListItem.tap({ scrollIntoView: true })

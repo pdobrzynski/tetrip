@@ -7,12 +7,11 @@
  */
 
 import { makeTest, expect } from '../../packages/client/src/fixtures'
+import type { Device } from '../../packages/client/src/Device'
+import { openLogin } from '../support/app'
 
-const test = makeTest({ scope: 'file', verbose: true })
-
-// ── Setup: land on dashboard ──────────────────────────────────────────────────
-
-test('login to reach dashboard', async ({ device }) => {
+// Logs in with a single batch; resolves on the dashboard.
+async function login(device: Device) {
   await device
     .batch()
     .typeInto(device.getById('input_email'), 'user@nova.test')
@@ -20,7 +19,17 @@ test('login to reach dashboard', async ({ device }) => {
     .tap(device.getById('btn_login'))
     .waitVisible(device.getByContentDesc('Dashboard screen'), 10_000)
     .run()
-}, 20_000)
+}
+
+// Each test starts on the dashboard of a freshly started, logged-in app.
+const test = makeTest({
+  scope: 'file',
+  verbose: true,
+  reset: async (device) => {
+    await openLogin(device)
+    await login(device)
+  },
+})
 
 // ── Forms: field interactions ─────────────────────────────────────────────────
 
@@ -38,27 +47,7 @@ test('form result screen shows submitted name and age', async ({ device }) => {
 
   await expect(device.getById('label_form_data')).toContainText('name=Alice')
   await expect(device.getById('label_form_data')).toContainText('age=30')
-
-  // form_result → forms → dashboard in one shot
-  await device.batch().goBack().goBack().waitVisible(device.getByContentDesc('Dashboard screen')).run()
 }, 30_000)
-
-test.skip('radio buttons are mutually exclusive', async ({ device }) => {
-  await device.batch().tap(device.getByText('Forms screen')).waitVisible(device.getById('screen_forms'), 5_000).run()
-
-  // assertions interleaved between taps - cannot batch
-  await expect(device.getByContentDesc('Option a radio button, selected')).toBeVisible()
-
-  await device.getById('radio_option_b').tap()
-  await expect(device.getByContentDesc('Option b radio button, selected')).toBeVisible()
-  await expect(device.getByContentDesc('Option a radio button, not selected')).toBeVisible()
-
-  await device.getById('radio_option_c').tap()
-  await expect(device.getByContentDesc('Option c radio button, selected')).toBeVisible()
-  await expect(device.getByContentDesc('Option b radio button, not selected')).toBeVisible()
-
-  await device.batch().goBack().waitVisible(device.getByContentDesc('Dashboard screen')).run()
-}, 20_000)
 
 test('switch toggles on and off', async ({ device }) => {
   await device.batch().tap(device.getByText('Forms screen')).waitVisible(device.getById('screen_forms'), 5_000).run()
@@ -71,44 +60,7 @@ test('switch toggles on and off', async ({ device }) => {
 
   await device.getById('switch_enabled').tap()
   await expect(device.getByContentDesc('Enable feature toggle, currently off')).toBeVisible()
-
-  await device.batch().goBack().waitVisible(device.getByContentDesc('Dashboard screen')).run()
 }, 20_000)
-
-test.skip('checkboxes are independent - all three can be checked at once', async ({ device }) => {
-  await device.batch().tap(device.getByText('Forms screen')).waitVisible(device.getById('screen_forms'), 5_000).run()
-
-  for (const key of ['alpha', 'beta', 'gamma']) {
-    const label = key.charAt(0).toUpperCase() + key.slice(1)
-    await device.getById(`checkbox_${key}`).tap()
-    await expect(device.getByContentDesc(`${label} checkbox, checked`)).toBeVisible()
-  }
-
-  for (const key of ['alpha', 'beta', 'gamma']) {
-    const label = key.charAt(0).toUpperCase() + key.slice(1)
-    await expect(device.getByContentDesc(`${label} checkbox, checked`)).toBeVisible()
-  }
-
-  await device.batch().goBack().waitVisible(device.getByContentDesc('Dashboard screen')).run()
-}, 20_000)
-
-test.skip('submitted form result includes switch and radio values', async ({ device }) => {
-  await device.batch().tap(device.getByText('Forms screen')).waitVisible(device.getById('screen_forms'), 5_000).run()
-
-  await device.getById('input_name').type('Bob')
-  await device.getById('switch_enabled').tap()
-  await expect(device.getByContentDesc('Enable feature toggle, currently on')).toBeVisible()
-
-  await device.getById('radio_option_b').tap()
-  await expect(device.getByContentDesc('Option b radio button, selected')).toBeVisible()
-
-  await device.batch().tap(device.getById('btn_submit_form')).waitVisible(device.getById('screen_form_result')).run()
-
-  await expect(device.getById('label_form_data')).toContainText('enabled=true')
-  await expect(device.getById('label_form_data')).toContainText('selected=option_b')
-
-  await device.batch().goBack().goBack().waitVisible(device.getByContentDesc('Dashboard screen')).run()
-}, 30_000)
 
 // ── Async: loading states ─────────────────────────────────────────────────────
 
@@ -125,8 +77,6 @@ test('load data shows spinner then success result', async ({ device }) => {
     .run()
 
   await expect(device.getById('label_success_data')).toContainText('Loaded at')
-
-  await device.batch().goBack().waitVisible(device.getByContentDesc('Dashboard screen')).run()
 }, 30_000)
 
 test('force-error checkbox makes load produce an error state', async ({ device }) => {
@@ -141,8 +91,6 @@ test('force-error checkbox makes load produce an error state', async ({ device }
   await expect(device.getById('label_error_message')).toContainText('Simulated network error')
   await expect(device.getById('btn_retry')).toBeVisible()
   await expect(device.getById('btn_load')).toBeHidden()
-
-  await device.batch().goBack().waitVisible(device.getByContentDesc('Dashboard screen')).run()
 }, 30_000)
 
 test('unchecking force-error and tapping retry reaches success state', async ({ device }) => {
@@ -162,8 +110,6 @@ test('unchecking force-error and tapping retry reaches success state', async ({ 
   await device.batch().tap(device.getById('btn_retry')).waitVisible(device.getById('label_success'), 10_000).run()
 
   await expect(device.getById('label_success_data')).toContainText('Retry succeeded')
-
-  await device.batch().goBack().waitVisible(device.getByContentDesc('Dashboard screen')).run()
 }, 30_000)
 
 test('reset from success restores the load-data button', async ({ device }) => {
@@ -174,8 +120,6 @@ test('reset from success restores the load-data button', async ({ device }) => {
   await device.getById('btn_reset').tap()
   await expect(device.getById('btn_load')).toBeVisible()
   await expect(device.getById('container_success')).toBeHidden()
-
-  await device.batch().goBack().waitVisible(device.getByContentDesc('Dashboard screen')).run()
 }, 30_000)
 
 // ── List: swipe-to-delete and detail navigation ───────────────────────────────
@@ -188,8 +132,6 @@ test('swiping a row left deletes it from the list', async ({ device }) => {
   await device.getById('swipeable_item_0').swipe('left')
   await expect(device.getById('list_item_item_0')).toBeHidden({ timeout: 3_000 })
   await expect(device.getById('list_item_item_1')).toBeVisible()
-
-  await device.batch().goBack().waitVisible(device.getByContentDesc('Dashboard screen')).run()
 }, 20_000)
 
 test('tapping a list item opens its detail screen', async ({ device }) => {
@@ -203,7 +145,4 @@ test('tapping a list item opens its detail screen', async ({ device }) => {
   await device.getById('list_item_item_1').tap()
   await expect(device.getById('screen_detail')).toBeVisible()
   await expect(device.getByText('Content for item_1')).toBeVisible()
-
-  // detail → list → dashboard in one shot
-  await device.batch().goBack().goBack().waitVisible(device.getByContentDesc('Dashboard screen')).run()
 }, 20_000)

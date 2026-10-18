@@ -18,6 +18,27 @@ service DeviceService {
   rpc ClearText         (ClearTextRequest)   returns (ActionResult);
   rpc Interact          (InteractRequest)    returns (InteractResult);
   rpc StreamDiagnostics (DiagnosticsRequest) returns (stream DiagnosticEvent);
+  // Called first on every connection: reports what this daemon speaks.
+  rpc Hello             (HelloRequest)       returns (HelloResponse);
+  // Whether the soft keyboard (an input-method window) is on screen.
+  rpc GetKeyboard       (Empty)              returns (KeyboardState);
+}
+
+// ── Handshake ─────────────────────────────────────────────────────────────────
+
+// Bump PROTOCOL (daemon Protocol.VERSION and client PROTOCOL_VERSION together)
+// whenever a change would make an older client or daemon misbehave.
+message HelloRequest {
+  uint32 protocol       = 1;  // client protocol version
+  string client_version = 2;  // @moblight/client package version, for messages
+}
+
+message HelloResponse {
+  uint32          protocol     = 1;  // daemon protocol version
+  string          version      = 2;  // daemon APK versionName
+  int32           sdk_int      = 3;  // Build.VERSION.SDK_INT of the device
+  repeated string capabilities = 4;  // feature flags, e.g. "tree_version"
+  bool            healthy      = 5;  // UiAutomation still connected - false means restart the daemon
 }
 
 message ScrollRequest     { string node_key = 1; bool forward = 2; }
@@ -39,6 +60,8 @@ message ActionResult {
 message Empty        {}
 
 message ScreenshotResult { bytes jpeg = 1; int32 width = 2; int32 height = 3; }
+
+message KeyboardState { bool visible = 1; }
 
 message AccessibilityTree {
   repeated AccessibilityNode nodes = 1;
@@ -72,6 +95,8 @@ message AccessibilityNode {
   string package_name    = 22;  // getPackageName()
   repeated string actions = 23; // getActionList() - semantic action names
   string role_description = 24; // setRoleDescription() - populated by Compose semantics, AppCompat
+  int32  window_id        = 25; // AccessibilityWindowInfo id; -1 when windows are unavailable
+  string window_type      = 26; // application | system | accessibility_overlay | ...
 }
 
 message Rect { int32 left=1; int32 top=2; int32 right=3; int32 bottom=4; }
@@ -86,6 +111,9 @@ message WaitCondition {
   string node_key   = 2;  // for NODE_VISIBLE / NODE_HIDDEN
   int32  timeout_ms = 3;  // for NODE_VISIBLE / NODE_HIDDEN (default 5000)
   int32  delay_ms   = 4;  // for DELAY
+  // For NODE_VISIBLE / NODE_HIDDEN: resolved against the live tree each check.
+  // Takes precedence over node_key.
+  QueryLocator query = 5;
 }
 
 message TapByKeyRequest { string node_key = 1; }
@@ -102,6 +130,9 @@ message BatchAction {
     WaitCondition      wait              = 8;
     TapByKeyRequest    tap_by_key        = 9;
     TapByKeyRequest    long_press_by_key = 10;
+    // Resolved by query when the step runs, so earlier steps that change the
+    // UI cannot leave it aiming at a stale node.
+    InteractRequest    interact          = 11;
   }
 }
 
@@ -133,8 +164,8 @@ message QueryLocator {
   optional string text         = 2;  // exact match
   optional string content_desc = 3;  // exact match
   optional string class_name   = 4;  // case-insensitive partial match
-  optional string name         = 5;  // OR match: node.text OR node.content_desc (used by getByRole)
-  optional string role         = 6;  // OR match: class_name contains OR role_description equals (case-insensitive)
+  reserved 5, 6;
+  optional int32  index        = 7;  // nth match in tree order (0-based); first match when unset
 }
 
 message InteractWaitCondition {
@@ -286,6 +317,19 @@ message DiagnosticEvent {
   }
 }
 
+// A crash or ANR reported by the system, for any app on the device.
+message AppFailure {
+  enum Kind {
+    CRASH = 0;
+    ANR   = 1;
+  }
+  Kind   kind         = 1;
+  string package_name = 2;
+  int32  pid          = 3;
+  string reason       = 4;  // exception line, or the ANR reason
+  string stacktrace   = 5;  // crashes only
+}
+
 message UIEvent {
   enum Type {
     NODE_APPEARED    = 0;
@@ -294,6 +338,7 @@ message UIEvent {
     FOCUS_CHANGED    = 3;
     FRAME_STABLE     = 4;
     NAVIGATION       = 5;
+    APP_FAILURE      = 6;  // an app crashed or stopped responding; see app_failure
   }
   Type              type          = 1;
   string            source_id     = 2;
@@ -307,4 +352,5 @@ message UIEvent {
   // missed an update and must re-fetch with GetTree.
   uint32            base_version  = 8;
   uint32            tree_version  = 9;
+  AppFailure        app_failure   = 10;  // set on APP_FAILURE events
 }

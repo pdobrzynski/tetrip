@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto'
 import http from 'http'
 
 export interface PoolDevice {
@@ -13,6 +14,8 @@ const DEFAULT_LEASE_TIMEOUT = 90_000
 
 interface PoolEntry extends PoolDevice {
   claimed: boolean
+  /** Identifies the current claim, so a holder whose lease expired cannot release or renew the next one. */
+  leaseId?: string
   leaseTimer?: ReturnType<typeof setTimeout>
   leaseExpiresAt?: number
 }
@@ -26,15 +29,19 @@ interface PoolEntry extends PoolDevice {
  * it after disconnecting.
  *
  * Protocol (all bodies are JSON):
- *   POST /claim      { timeout?: number }  → 200 PoolDevice | 503 { error }
- *   POST /release    { serial: string }    → 200
- *   POST /heartbeat  { serial: string }    → 200 | 404
+ *   POST /claim      { timeout?: number }                 → 200 PoolDevice & { leaseId } | 503 { error }
+ *   POST /release    { serial: string, leaseId?: string } → 200 | 409 (the lease is no longer yours)
+ *   POST /heartbeat  { serial: string, leaseId?: string } → 200 | 404 (lease lost)
  *   GET  /status                           → 200 Array<PoolDevice & { claimed, leaseExpiresAt? }>
  *
  * Lease expiry: each claim starts a countdown (default 90 s). Workers must
  * send periodic POST /heartbeat requests to renew the lease. If the worker
  * crashes without releasing, the device is automatically freed once the lease
  * expires so other workers are not blocked indefinitely.
+ *
+ * `leaseId` (returned by the claims, sent by PoolClient) is checked whenever it
+ * is given: once a lease expired and the device went to another worker, the old
+ * holder's late release or heartbeat is refused instead of freeing it.
  */
 interface BatchWaiter {
   count: number
@@ -70,11 +77,11 @@ export class AllocationServer {
           if (req.method === 'POST' && req.url === '/claim') {
             this.handleClaim(body as { timeout?: number }, res)
           } else if (req.method === 'POST' && req.url === '/release') {
-            this.handleRelease(body as { serial: string }, res)
+            this.handleRelease(body as { serial: string; leaseId?: string }, res)
           } else if (req.method === 'POST' && req.url === '/claim-batch') {
             this.handleClaimBatch(body as { count: number; timeout?: number }, res)
           } else if (req.method === 'POST' && req.url === '/heartbeat') {
-            this.handleHeartbeat(body as { serial: string }, res)
+            this.handleHeartbeat(body as { serial: string; leaseId?: string }, res)
           } else if (req.method === 'GET' && req.url === '/status') {
             this.handleStatus(res)
           } else {
@@ -101,12 +108,20 @@ export class AllocationServer {
     })
   }
 
+  /** Marks `entry` claimed under a new lease. */
+  private take(entry: PoolEntry): void {
+    entry.claimed = true
+    entry.leaseId = randomUUID()
+    this.startLease(entry)
+  }
+
   private startLease(entry: PoolEntry): void {
     this.clearLease(entry)
     entry.leaseExpiresAt = Date.now() + this.leaseTimeout
     entry.leaseTimer = setTimeout(() => {
       entry.leaseTimer = undefined
       entry.leaseExpiresAt = undefined
+      entry.leaseId = undefined
       entry.claimed = false
       this.drainWaiters()
     }, this.leaseTimeout)
@@ -132,9 +147,8 @@ export class AllocationServer {
     const tryNow = () => {
       const entry = this.entries.find((e) => !e.claimed)
       if (entry) {
-        entry.claimed = true
-        this.startLease(entry)
-        respond(200, { serial: entry.serial, port: entry.port, name: entry.name })
+        this.take(entry)
+        respond(200, describe(entry))
         return
       }
 
@@ -152,8 +166,8 @@ export class AllocationServer {
 
       const give = (entry: PoolEntry) => {
         clearTimeout(timer)
-        this.startLease(entry)
-        respond(200, { serial: entry.serial, port: entry.port, name: entry.name })
+        this.take(entry)
+        respond(200, describe(entry))
       }
 
       this.waiters.push(give)
@@ -178,14 +192,8 @@ export class AllocationServer {
       const free = this.entries.filter((e) => !e.claimed)
       if (free.length >= count) {
         const batch = free.slice(0, count)
-        for (const entry of batch) {
-          entry.claimed = true
-          this.startLease(entry)
-        }
-        respond(
-          200,
-          batch.map(({ serial, port, name }) => ({ serial, port, name }))
-        )
+        for (const entry of batch) this.take(entry)
+        respond(200, batch.map(describe))
         return
       }
 
@@ -205,11 +213,8 @@ export class AllocationServer {
         count,
         give: (entries: PoolEntry[]) => {
           clearTimeout(timer)
-          for (const entry of entries) this.startLease(entry)
-          respond(
-            200,
-            entries.map(({ serial, port, name }) => ({ serial, port, name }))
-          )
+          for (const entry of entries) this.take(entry)
+          respond(200, entries.map(describe))
         },
         timer,
       }
@@ -220,18 +225,25 @@ export class AllocationServer {
     tryNow()
   }
 
-  private handleRelease({ serial }: { serial: string }, res: http.ServerResponse): void {
+  private handleRelease({ serial, leaseId }: { serial: string; leaseId?: string }, res: http.ServerResponse): void {
     const entry = this.entries.find((e) => e.serial === serial)
+    if (entry?.claimed && leaseId !== undefined && leaseId !== entry.leaseId) {
+      res.writeHead(409).end()
+      return
+    }
     if (entry) {
       this.clearLease(entry)
+      entry.leaseId = undefined
       entry.claimed = false
       this.drainWaiters()
     }
     res.writeHead(200).end()
   }
 
-  private handleHeartbeat({ serial }: { serial: string }, res: http.ServerResponse): void {
-    const entry = this.entries.find((e) => e.serial === serial && e.claimed)
+  private handleHeartbeat({ serial, leaseId }: { serial: string; leaseId?: string }, res: http.ServerResponse): void {
+    const entry = this.entries.find(
+      (e) => e.serial === serial && e.claimed && (leaseId === undefined || leaseId === e.leaseId)
+    )
     if (!entry) {
       res.writeHead(404).end()
       return
@@ -281,6 +293,10 @@ export class AllocationServer {
       waiter(free)
     }
   }
+}
+
+function describe(entry: PoolEntry): PoolDevice & { leaseId?: string } {
+  return { serial: entry.serial, port: entry.port, name: entry.name, leaseId: entry.leaseId }
 }
 
 function readBody(req: http.IncomingMessage): Promise<unknown> {

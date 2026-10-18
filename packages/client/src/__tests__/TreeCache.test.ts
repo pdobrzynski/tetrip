@@ -215,11 +215,25 @@ describe('TreeCache.requireVersion()', () => {
   })
 
   it('does not wait for a version the snapshot already has', async () => {
-    const cache = new TreeCache(stubGrpc({ ...tree(node({ node_key: 'a' })), version: 7 }))
+    const getTree = vi.fn(() => Promise.resolve({ ...tree(node({ node_key: 'a' })), version: 7 }))
+    const cache = new TreeCache({ getTree } as unknown as GrpcClient)
     await cache.get()
     cache.requireVersion(7)
-    cache.requireVersion(0) // no stream attached on the daemon
     await expect(cache.get()).resolves.toBeDefined()
+    expect(getTree).toHaveBeenCalledTimes(1)
+  })
+
+  it('re-fetches when the action could not be settled (version 0: no stream attached)', async () => {
+    const getTree = vi
+      .fn()
+      .mockResolvedValueOnce({ ...tree(node({ node_key: 'cb', checked: false })), version: 7 })
+      .mockResolvedValueOnce({ ...tree(node({ node_key: 'cb', checked: true })), version: 8 })
+    const cache = new TreeCache({ getTree } as unknown as GrpcClient)
+    await cache.get()
+    cache.requireVersion(0)
+    await cache.get()
+    expect(getTree).toHaveBeenCalledTimes(2)
+    expect(cache.query({})[0]!.checked).toBe(true)
   })
 
   it('re-fetches when the version does not arrive in time', async () => {
@@ -363,6 +377,16 @@ describe('TreeCache.query()', () => {
     expect(cache.query({ resourceId: 'btn_other' })).toHaveLength(0)
   })
 
+  it('resourceId: suffix match only after a slash', async () => {
+    const a = node({ node_key: 'a', resource_id: 'com.app:id/save' })
+    const b = node({ node_key: 'b', resource_id: 'com.app:id/xsave' })
+    const c = node({ node_key: 'c', resource_id: 'btn_login' })
+    const cache = new TreeCache(stubGrpc(tree(a, b, c)))
+    await cache.get()
+    expect(cache.query({ resourceId: 'save' }).map((n) => n.node_key)).toEqual(['a'])
+    expect(cache.query({ resourceId: 'login' })).toHaveLength(0)
+  })
+
   it('className: case-insensitive partial match', async () => {
     const a = node({ node_key: 'a', class_name: 'android.widget.Button' })
     const cache = new TreeCache(stubGrpc(tree(a)))
@@ -371,19 +395,6 @@ describe('TreeCache.query()', () => {
     expect(cache.query({ className: 'button' })).toHaveLength(1)
     expect(cache.query({ className: 'BUTTON' })).toHaveLength(1)
     expect(cache.query({ className: 'TextView' })).toHaveLength(0)
-  })
-
-  it('name: matches text OR contentDesc', async () => {
-    const a = node({ node_key: 'a', text: 'Dashboard' })
-    const b = node({ node_key: 'b', content_desc: 'Dashboard' })
-    const c = node({ node_key: 'c', text: 'Other' })
-    const cache = new TreeCache(stubGrpc(tree(a, b, c)))
-    await cache.get()
-    const result = cache.query({ name: 'Dashboard' })
-    expect(result).toHaveLength(2)
-    const keys = result.map((n) => n.node_key)
-    expect(keys).toContain('a')
-    expect(keys).toContain('b')
   })
 
   it('multiple fields: intersection narrows the candidate set', async () => {

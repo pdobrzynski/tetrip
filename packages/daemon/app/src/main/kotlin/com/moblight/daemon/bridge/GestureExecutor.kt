@@ -9,10 +9,12 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
+import com.moblight.daemon.proto.AccessibilityNode
 import kotlin.math.max
 import kotlinx.coroutines.delay
 
-class GestureExecutor(private val uiAuto: UiAutomation) {
+class GestureExecutor(private val uiAuto: UiAutomation, private val bridge: UiAutomationBridge) {
 
     suspend fun tap(x: Float, y: Float): Boolean {
         val downTime = SystemClock.uptimeMillis()
@@ -22,8 +24,7 @@ class GestureExecutor(private val uiAuto: UiAutomation) {
         // 16ms matches one frame - enough for the touch dispatcher to process DOWN
         // before UP arrives, without the 50ms that was padding every tap.
         delay(16)
-        inject(MotionEvent.ACTION_UP, x, y, downTime, SystemClock.uptimeMillis())
-        return true
+        return inject(MotionEvent.ACTION_UP, x, y, downTime, SystemClock.uptimeMillis())
     }
 
     suspend fun longPress(x: Float, y: Float): Boolean {
@@ -36,8 +37,7 @@ class GestureExecutor(private val uiAuto: UiAutomation) {
                 ?: false
         }
         delay(600)
-        inject(MotionEvent.ACTION_UP, x, y, downTime, SystemClock.uptimeMillis())
-        return true
+        return inject(MotionEvent.ACTION_UP, x, y, downTime, SystemClock.uptimeMillis())
     }
 
     fun goBack(): Boolean =
@@ -61,26 +61,29 @@ class GestureExecutor(private val uiAuto: UiAutomation) {
      * the same ordering used by typeIntoNth.
      */
     fun clearText(index: Int): Boolean {
-        val root = uiAuto.rootInActiveWindow ?: return false
-        val editables = mutableListOf<AccessibilityNodeInfo>()
-        collectEditable(root, editables)
-        val node = editables.getOrNull(index) ?: return false
+        val node = editables().getOrNull(index) ?: return false
         return node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "")
         })
     }
 
+    /** True while an input-method window (the soft keyboard) is on screen. */
+    fun isKeyboardShown(): Boolean =
+        uiAuto.windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+
     /**
-     * Dismisses the soft keyboard by clearing input focus from the currently
-     * focused editable node. Does nothing if no editable has focus.
+     * Dismisses the soft keyboard with Back - which the keyboard consumes, so it
+     * never navigates - and waits for its window to go. Does nothing when no
+     * keyboard is shown. Returns false if it is still up after the wait.
      */
     suspend fun hideKeyboard(): Boolean {
-        val root = uiAuto.rootInActiveWindow ?: return true
-        val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
-            ?: return true  // no input focus → keyboard is already gone
-        val cleared = focused.performAction(AccessibilityNodeInfo.ACTION_CLEAR_FOCUS)
-        if (cleared) delay(100)  // wait for dismiss animation
-        return cleared
+        if (!isKeyboardShown()) return true
+        uiAuto.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+        repeat(20) {
+            if (!isKeyboardShown()) return true
+            delay(50)
+        }
+        return !isKeyboardShown()
     }
 
     suspend fun swipe(x1: Float, y1: Float, x2: Float, y2: Float, durationMs: Int): Boolean {
@@ -88,7 +91,7 @@ class GestureExecutor(private val uiAuto: UiAutomation) {
         val steps    = max(durationMs / 16, 10)   // ~60 fps; at least 10 steps
         val sleepMs  = durationMs.toLong() / steps
 
-        inject(MotionEvent.ACTION_DOWN, x1, y1, downTime, downTime)
+        if (!inject(MotionEvent.ACTION_DOWN, x1, y1, downTime, downTime)) return false
 
         for (i in 1..steps) {
             val t = i.toFloat() / steps
@@ -102,79 +105,57 @@ class GestureExecutor(private val uiAuto: UiAutomation) {
             delay(sleepMs)
         }
 
-        inject(MotionEvent.ACTION_UP, x2, y2, downTime, SystemClock.uptimeMillis())
-        return true
+        return inject(MotionEvent.ACTION_UP, x2, y2, downTime, SystemClock.uptimeMillis())
     }
 
     /**
-     * Scrolls a container by one logical page using the accessibility scroll action.
-     * Faster and more reliable than gesture-based swipes for programmatic scrolling:
-     * no animation duration, no bounce physics, and returns false when the container
-     * is already at the end of its scrollable range (use for stall detection).
-     *
-     * node_key supports exact resource_id match and suffix match (e.g. "list_items"
-     * matches "com.example:id/list_items").
+     * Scrolls [container] (a node of the flattened tree) one page with
+     * ACTION_SCROLL_FORWARD/BACKWARD. Returns false when it is already at
+     * that end of its range, or no longer on screen.
      */
-    fun scroll(nodeKey: String, forward: Boolean): Boolean {
-        val root = uiAuto.rootInActiveWindow ?: return false
-        // Key lookup first; fall back to the first scrollable node in the tree so that
-        // class-path keys (no viewIdResourceName) don't silently return false.
-        val node = findScrollableByKey(root, nodeKey)
-            ?: findFirstScrollable(root)
-            ?: return false
+    fun scroll(container: AccessibilityNode, forward: Boolean): Boolean {
+        val b = container.bounds
+        val target = Rect(b.left, b.top, b.right, b.bottom)
+        val node = bridge.windowRoots().firstNotNullOfOrNull { findScrollableAt(it.root, target) } ?: return false
         val action = if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
                      else        AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
         return node.performAction(action)
     }
 
-    private fun findScrollableByKey(root: AccessibilityNodeInfo, key: String): AccessibilityNodeInfo? {
-        // Fast path: resource ID lookup (handles fully qualified IDs).
-        root.findAccessibilityNodeInfosByViewId(key)
-            .firstOrNull { it.isScrollable }
-            ?.let { return it }
-
-        // Suffix walk: matches short keys like "list_items" → "com.example:id/list_items".
-        return walkForScrollable(root, key)
-    }
-
-    private fun walkForScrollable(node: AccessibilityNodeInfo, key: String): AccessibilityNodeInfo? {
-        val id = node.viewIdResourceName
-        if (node.isScrollable && id != null && (id == key || id.endsWith("/$key"))) return node
-        for (i in 0 until node.childCount) {
-            val found = walkForScrollable(node.getChild(i) ?: continue, key)
-            if (found != null) return found
+    /** The scrollable whose bounds are exactly [target], else the deepest scrollable containing its center. */
+    private fun findScrollableAt(root: AccessibilityNodeInfo, target: Rect): AccessibilityNodeInfo? {
+        var deepest: AccessibilityNodeInfo? = null
+        fun visit(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+            val bounds = Rect()
+            node.getBoundsInScreen(bounds)
+            if (!bounds.contains(target.centerX(), target.centerY())) return null
+            if (node.isScrollable) {
+                if (bounds == target) return node
+                deepest = node
+            }
+            for (i in 0 until node.childCount) {
+                visit(node.getChild(i) ?: continue)?.let { return it }
+            }
+            return null
         }
-        return null
-    }
-
-    private fun findFirstScrollable(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
-        if (node.isScrollable) return node
-        for (i in 0 until node.childCount) {
-            val found = findFirstScrollable(node.getChild(i) ?: continue)
-            if (found != null) return found
-        }
-        return null
+        return visit(root) ?: deepest
     }
 
     fun type(text: String): Boolean {
         val args = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
         }
-        val root = uiAuto.rootInActiveWindow ?: return false
-        val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+        val focused = uiAuto.rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
         if (focused != null) {
             return focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
         }
-        return findFirstEditable(root)
+        return editables().firstOrNull()
             ?.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
             ?: false
     }
 
     suspend fun typeIntoNth(index: Int, text: String): Boolean {
-        val root = uiAuto.rootInActiveWindow ?: return false
-        val editables = mutableListOf<AccessibilityNodeInfo>()
-        collectEditable(root, editables)
-        val node = editables.getOrNull(index) ?: return false
+        val node = editables().getOrNull(index) ?: return false
 
         // ACTION_SET_TEXT injects text directly without input focus - no keyboard needed.
         // ACTION_CLICK was removed: clicking an EditText triggers the soft keyboard animation
@@ -229,14 +210,14 @@ class GestureExecutor(private val uiAuto: UiAutomation) {
         return if (node.isClickable) node else null
     }
 
-    private fun findFirstEditable(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
-        if (node.isEditable) return node
-        for (i in 0 until node.childCount) {
-            val found = findFirstEditable(node.getChild(i) ?: continue)
-            if (found != null) return found
+    /**
+     * Editable fields across the tree's windows, in the same order as the tree
+     * (UiAutomationBridge.getTree), so an index computed from it matches here.
+     */
+    private fun editables(): List<AccessibilityNodeInfo> =
+        mutableListOf<AccessibilityNodeInfo>().also { result ->
+            bridge.windowRoots().forEach { collectEditable(it.root, result) }
         }
-        return null
-    }
 
     private fun collectEditable(node: AccessibilityNodeInfo, result: MutableList<AccessibilityNodeInfo>) {
         if (node.isEditable) result.add(node)

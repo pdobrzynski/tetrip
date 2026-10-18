@@ -1,8 +1,12 @@
-const DEFAULT_TIMEOUT = parseInt(process.env.MOBLIGHT_ACTION_TIMEOUT ?? '5000', 10)
+import { envNumber } from './utils/env.js'
+
+const DEFAULT_TIMEOUT = envNumber('MOBLIGHT_ACTION_TIMEOUT', 5000)
 
 import { EventEmitter } from 'events'
 import { AdbTunnel } from './transport/AdbTunnel.js'
 import { GrpcClient } from './transport/GrpcClient.js'
+import { handshake } from './transport/handshake.js'
+import { tokenFor } from './transport/token.js'
 import { EventStream, UIEvent, describeStreamFailure, eventTypes } from './session/EventStream.js'
 import {
   PermissionDialog,
@@ -11,7 +15,8 @@ import {
   isPermissionDialogPresent,
 } from './session/PermissionDialog.js'
 import { AnrDialog, detectAnrDialog, isAnrDialogPresent } from './session/AnrDialog.js'
-import { StateDetector, AccessibilityTree, AccessibilityNode } from './state/StateDetector.js'
+import type { AppFailure } from './session/AppFailure.js'
+import { StateDetector, AccessibilityTree } from './state/StateDetector.js'
 import { TreeCache } from './state/TreeCache.js'
 import { Waiter } from './state/Waiter.js'
 import { Locator, LocatorQuery, BoundsQuery, ActionEvent, callerStack } from './Locator.js'
@@ -29,6 +34,8 @@ type DeviceEventMap = {
   '*': (event: UIEvent) => void
   permission: (dialog: PermissionDialog) => void
   anr: (dialog: AnrDialog) => void
+  /** The app under test crashed or stopped responding (see `Device.on`). */
+  appFailure: (failure: AppFailure) => void
   action: (event: ActionEvent) => void
   navigation: (event: NavigationEvent) => void
 }
@@ -54,27 +61,11 @@ export type KeyCode =
   | 'dpad_right'
   | 'dpad_center'
 
-/** Logical role identifiers - matched against className OR roleDescription. */
-export type Role =
-  | 'button' // android.widget.Button / Compose Button
-  | 'textbox' // android.widget.EditText / Compose TextField
-  | 'checkbox' // android.widget.CheckBox / Compose Checkbox
-  | 'radio' // android.widget.RadioButton / Compose RadioButton
-  | 'switch' // android.widget.Switch / Compose Switch
-  | 'slider' // android.widget.SeekBar / Compose Slider
-  | 'img' // android.widget.ImageView / Compose Image
-  | 'tab' // android.widget.Tab / Compose Tab (matches via roleDescription)
+/** How often waitForKeyboard() re-checks when no UI event arrives. */
+const KEYBOARD_POLL_MS = 100
 
-const ROLE_TOKEN: Record<Role, string> = {
-  button: 'Button',
-  textbox: 'EditText',
-  checkbox: 'CheckBox',
-  radio: 'RadioButton',
-  switch: 'Switch',
-  slider: 'SeekBar',
-  img: 'ImageView',
-  tab: 'Tab',
-}
+/** How long one reconnect attempt waits for the daemon's channel. */
+const RECONNECT_READY_MS = 2_000
 
 export class Device {
   private readonly treeCache: TreeCache
@@ -86,6 +77,8 @@ export class Device {
   private _permissionDialogOpen = false
   private _anrDialogOpen = false
   private currentHash: string | null = null
+  /** Packages started through launchApp / resetApp / launchActivity. */
+  private readonly appPackages = new Set<string>()
 
   /** @internal - diagnostics stream consumer; null when MOBLIGHT_DIAG is off. */
   private diagnosticsStream: DiagnosticsStreamConsumer | null = null
@@ -105,10 +98,26 @@ export class Device {
     this.treeCache = new TreeCache(grpc)
     grpc.onTreeVersion = (version) => this.treeCache.requireVersion(version)
     this.waiter = new Waiter(events, this.treeCache)
+    // The daemon may have restarted (versions reset) or missed updates meanwhile.
+    events.on('reconnected', () => this.treeCache.invalidate())
     events.on('event', async (event: UIEvent) => {
       this.treeCache.applyEvent(event)
       for (const type of eventTypes(event)) this.publicEmitter.emit(type, event)
       this.publicEmitter.emit('*', event)
+      if (event.app_failure && this.isAppUnderTest(event.app_failure.package_name)) {
+        const f = event.app_failure
+        const failure: AppFailure = {
+          kind: f.kind === 'CRASH' ? 'crash' : 'anr',
+          packageName: f.package_name,
+          pid: f.pid,
+          reason: f.reason,
+          stacktrace: f.stacktrace,
+          at: Date.now(),
+        }
+        this.waiter.recordAppFailure(failure)
+        this.publicEmitter.emit('appFailure', failure)
+        return
+      }
       const permDialog = detectPermissionDialog(event, this.grpc, this.treeCache)
       if (permDialog && !this._permissionDialogOpen) {
         this._permissionDialogOpen = true
@@ -168,7 +177,7 @@ export class Device {
     { timeout = 15_000, port = 7777 }: { timeout?: number; port?: number } = {}
   ): Promise<Device> {
     const tunnel = await AdbTunnel.open(serial, port)
-    const grpc = new GrpcClient(`localhost:${port}`)
+    const grpc = new GrpcClient(`localhost:${port}`, await tokenFor(port, serial))
     try {
       await grpc.waitReady(timeout)
     } catch {
@@ -177,7 +186,19 @@ export class Device {
           `Make sure you ran: moblight connect`
       )
     }
-    const events = new EventStream(grpc)
+    try {
+      await handshake(grpc)
+    } catch (err) {
+      grpc.close()
+      throw err
+    }
+    // Recovery after a dropped stream: an adb server restart removes the port
+    // forward, so re-create it, then make sure the daemon still answers.
+    const events = new EventStream(grpc, async () => {
+      await AdbTunnel.open(serial, port)
+      await grpc.waitReady(RECONNECT_READY_MS)
+      await handshake(grpc)
+    })
     const device = new Device(grpc, events, tunnel)
     events.start()
 
@@ -236,24 +257,6 @@ export class Device {
   }
 
   /**
-   * Find by widget role. Pass `{ name }` to narrow by accessible name.
-   *
-   * @example
-   * device.getByRole('button', { name: 'Log in' })
-   * device.getByRole('textbox')
-   */
-  getByRole(role: Role, options?: { name?: string }): Locator {
-    return new Locator(
-      { role: ROLE_TOKEN[role], name: options?.name },
-      this.waiter,
-      this.treeCache,
-      this.grpc,
-      undefined,
-      this.emitAction
-    )
-  }
-
-  /**
    * Returns a BatchBuilder for queuing multiple actions into a single round-trip.
    *
    * @example
@@ -268,7 +271,9 @@ export class Device {
   }
 
   async goBack(): Promise<void> {
+    const stack = callerStack()
     const res = await this.grpc.goBack()
+    if (!res.success) throw userError('goBack(): the Back action was not delivered', stack)
     this.emitAction({
       action: 'goBack',
       durationMs: res.finished_at && res.started_at ? res.finished_at - res.started_at : undefined,
@@ -288,6 +293,7 @@ export class Device {
     { clearData = true, timeout = 10_000 }: { clearData?: boolean; timeout?: number } = {}
   ): Promise<void> {
     const stack = callerStack()
+    this.relaunching(packageId)
     await this.tunnel.shell('am', 'force-stop', packageId)
     if (clearData) {
       await this.tunnel.shell('pm', 'clear', packageId)
@@ -312,6 +318,7 @@ export class Device {
     { restart = false, timeout = 10_000 }: { restart?: boolean; timeout?: number } = {}
   ): Promise<void> {
     const stack = callerStack()
+    this.relaunching(packageId)
     if (restart) {
       await this.tunnel.shell('am', 'force-stop', packageId)
     }
@@ -340,10 +347,23 @@ export class Device {
    */
   async launchActivity(component: string, { timeout = 10_000 }: { timeout?: number } = {}): Promise<void> {
     const stack = callerStack()
+    const packageId = component.split('/')[0]!
+    this.relaunching(packageId)
     const out = await this.tunnel.shell('am', 'start', '-n', component)
     if (out.includes('Error')) throw userError(`launchActivity(${component}) failed: ${out.trim()}`, stack)
-    const packageId = component.split('/')[0]!
     await this.waitForForeground(packageId, timeout, `launchActivity(${component})`, stack)
+  }
+
+  /** Marks `packageId` as an app under test and clears a crash/ANR recorded for the previous launch. */
+  private relaunching(packageId: string): void {
+    this.appPackages.add(packageId)
+    this.waiter.clearAppFailure()
+  }
+
+  /** A package this session launched, or one with nodes on screen right now. */
+  private isAppUnderTest(packageName: string): boolean {
+    if (this.appPackages.has(packageName)) return true
+    return this.treeCache.query({}).some((n) => n.package_name === packageName)
   }
 
   /**
@@ -370,7 +390,9 @@ export class Device {
    * await device.pressKey('volume_up')
    */
   async pressKey(key: KeyCode): Promise<void> {
-    await this.grpc.pressKey({ key })
+    const stack = callerStack()
+    const res = await this.grpc.pressKey({ key })
+    if (!res.success) throw userError(`pressKey(): ${res.error || `'${key}' was not delivered`}`, stack)
   }
 
   /**
@@ -404,15 +426,40 @@ export class Device {
     })
   }
 
-  /** Returns true if the soft keyboard is currently shown. */
+  /**
+   * Snapshot: true if the soft keyboard is shown right now. The keyboard animates
+   * in after a field is tapped - use waitForKeyboard() to wait for it.
+   */
   async isKeyboardVisible(): Promise<boolean> {
-    const tree: AccessibilityTree = await this.treeCache.get()
-    return tree.nodes.some((n: AccessibilityNode) => n.focused && n.editable)
+    return (await this.grpc.getKeyboard()).visible
   }
 
-  /** Dismisses the soft keyboard if shown. */
+  /**
+   * Resolves once the soft keyboard is shown (or hidden, with `visible: false`).
+   *
+   * @example
+   * await device.getById('input_email').tap()
+   * await device.waitForKeyboard()
+   */
+  async waitForKeyboard({
+    visible = true,
+    timeout = DEFAULT_TIMEOUT,
+  }: { visible?: boolean; timeout?: number } = {}): Promise<void> {
+    const stack = callerStack()
+    const deadline = Date.now() + timeout
+    while ((await this.grpc.getKeyboard()).visible !== visible) {
+      if (Date.now() >= deadline) {
+        throw userError(`waitForKeyboard(): keyboard still ${visible ? 'hidden' : 'shown'} after ${timeout}ms`, stack)
+      }
+      await this.waiter.nextChange(KEYBOARD_POLL_MS)
+    }
+  }
+
+  /** Dismisses the soft keyboard if shown; throws if it is still up afterwards. */
   async hideKeyboard(): Promise<void> {
-    await this.grpc.hideKeyboard()
+    const stack = callerStack()
+    const res = await this.grpc.hideKeyboard()
+    if (!res.success) throw userError('hideKeyboard(): the soft keyboard is still shown', stack)
   }
 
   /** Takes a JPEG screenshot, hiding the soft keyboard first if visible. */
@@ -510,7 +557,8 @@ export class Device {
 
   /**
    * Waits for an event to fire and returns its value. Create the promise before
-   * the action that triggers the event to avoid a race condition.
+   * the action that triggers the event to avoid a race condition. Times out
+   * after 5 s (MOBLIGHT_ACTION_TIMEOUT) unless `timeout` is given.
    *
    * @example
    * const stablePromise = device.waitForEvent('FRAME_STABLE')
@@ -523,9 +571,9 @@ export class Device {
       | ((value: Parameters<DeviceEventMap[K]>[0]) => boolean | Promise<boolean>)
       | { predicate?: (value: Parameters<DeviceEventMap[K]>[0]) => boolean | Promise<boolean>; timeout?: number }
   ): Promise<Parameters<DeviceEventMap[K]>[0]> {
-    const { predicate, timeout = 30_000 } =
+    const { predicate, timeout = DEFAULT_TIMEOUT } =
       typeof optionsOrPredicate === 'function'
-        ? { predicate: optionsOrPredicate, timeout: 30_000 }
+        ? { predicate: optionsOrPredicate, timeout: DEFAULT_TIMEOUT }
         : (optionsOrPredicate ?? {})
 
     const stack = callerStack()

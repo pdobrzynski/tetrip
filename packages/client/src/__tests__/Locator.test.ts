@@ -44,6 +44,7 @@ function stubWaiter(): Waiter {
   return {
     waitUntil: vi.fn().mockResolvedValue(undefined),
     nextChange: vi.fn().mockResolvedValue(undefined),
+    appFailureSince: vi.fn().mockReturnValue(undefined),
   } as unknown as Waiter
 }
 
@@ -116,10 +117,6 @@ describe('describeQuery()', () => {
     expect(describeQuery({ className: 'Button' })).toBe("locator({ className: 'Button' })")
   })
 
-  it('name field', () => {
-    expect(describeQuery({ name: 'Dashboard' })).toBe("locator({ name: 'Dashboard' })")
-  })
-
   it('bounds field - right/bottom form', () => {
     expect(describeQuery({ bounds: { left: 0, top: 0, right: 100, bottom: 50 } })).toBe(
       'locator({ bounds: (0,0)→(100,50) })'
@@ -177,15 +174,6 @@ describe('locator matching', () => {
     expect(await firstMatch([n], { className: 'BUTTON' })).toBe(n)
     expect(await firstMatch([n], { className: 'widget' })).toBe(n)
     expect(await firstMatch([n], { className: 'TextView' })).toBeUndefined()
-  })
-
-  it('name: matches text OR contentDesc', async () => {
-    const byText = node({ node_key: 'a', text: 'Dashboard' })
-    const byDesc = node({ node_key: 'b', content_desc: 'Dashboard' })
-    const neither = node({ node_key: 'c', text: 'Other' })
-    expect(await firstMatch([byText], { name: 'Dashboard' })).toBe(byText)
-    expect(await firstMatch([byDesc], { name: 'Dashboard' })).toBe(byDesc)
-    expect(await firstMatch([neither], { name: 'Dashboard' })).toBeUndefined()
   })
 
   it('multiple fields: all must match (AND semantics)', async () => {
@@ -304,5 +292,61 @@ describe('Locator assertUnique (via tap)', () => {
     const a = node({ node_key: 'a', text: 'OK' })
     const locator = makeLocator([a], { text: 'OK' })
     await expect(locator.tap()).resolves.toBeUndefined()
+  })
+})
+
+// ── secrets: typed text kept out of action events (and so out of traces) ─────
+
+describe('Locator.type() action events', () => {
+  async function typedText(field: AccessibilityNode, text: string, secret?: boolean): Promise<string | undefined> {
+    const cache = stubCache([field])
+    await cache.get()
+    let recorded: string | undefined
+    const locator = new Locator({ resourceId: field.resource_id }, stubWaiter(), cache, stubGrpc(), undefined, (e) => {
+      if (e.action === 'type') recorded = e.text
+    })
+    await locator.type(text, { secret })
+    return recorded
+  }
+
+  it('records the text typed into an ordinary field', async () => {
+    const email = node({ node_key: 'e', resource_id: 'input_email', editable: true })
+    expect(await typedText(email, 'user@example.com')).toBe('user@example.com')
+  })
+
+  it('masks the text typed into a password field', async () => {
+    const password = node({ node_key: 'p', resource_id: 'input_password', editable: true, password: true })
+    expect(await typedText(password, 'hunter2')).toBe('••••••')
+  })
+
+  it('masks text passed with secret: true', async () => {
+    const token = node({ node_key: 't', resource_id: 'input_token', editable: true })
+    expect(await typedText(token, 'api-key-123', true)).toBe('••••••')
+  })
+})
+
+// ── failed gestures surface as errors ─────────────────────────────────────────
+
+describe('gestures the daemon could not deliver', () => {
+  const area = { left: 0, top: 0, right: 100, bottom: 50 }
+  const notDelivered = { success: false, error: '', started_at: 0, finished_at: 0 }
+
+  function boundsLocator(): Locator {
+    const grpc = stubGrpc({ swipe: vi.fn().mockResolvedValue(notDelivered) } as Partial<GrpcClient>)
+    return new Locator({ bounds: area }, stubWaiter(), stubCache([node({ node_key: 'a', bounds: area })]), grpc)
+  }
+
+  it('swipe() throws', async () => {
+    await expect(boundsLocator().swipe('left')).rejects.toThrow(/swipe was not delivered/)
+  })
+
+  it('scroll() throws', async () => {
+    await expect(boundsLocator().scroll({ direction: 'down' })).rejects.toThrow(/scroll was not delivered/)
+  })
+
+  it('dragTo() throws', async () => {
+    await expect(boundsLocator().dragTo({ left: 0, top: 200, right: 100, bottom: 250 })).rejects.toThrow(
+      /drag was not delivered/
+    )
   })
 })

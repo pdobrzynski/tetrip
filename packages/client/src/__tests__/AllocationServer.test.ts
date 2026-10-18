@@ -409,3 +409,61 @@ describe('AllocationServer unknown routes', () => {
     await server.stop()
   })
 })
+
+// ── leases ────────────────────────────────────────────────────────────────────
+
+describe('AllocationServer leases', () => {
+  let server: AllocationServer
+  let port: number
+
+  beforeEach(async () => {
+    port = await findFreePort()
+    server = new AllocationServer()
+  })
+
+  afterEach(async () => {
+    await server.stop()
+  })
+
+  it('a claim returns a lease id', async () => {
+    await server.start([{ serial: 'emulator-5554', port: 7777 }], port)
+    const { body } = await call(port, 'POST', '/claim')
+    expect((body as { leaseId?: string }).leaseId).toMatch(/\w{8}-/)
+  })
+
+  it('a late release from an expired lease does not free the next holder', async () => {
+    await server.start([{ serial: 'emulator-5554', port: 7777 }], port, 50)
+    const first = (await call(port, 'POST', '/claim')).body as { leaseId: string }
+    await delay(80) // lease expires
+    const second = (await call(port, 'POST', '/claim')).body as { leaseId: string }
+    expect(second.leaseId).not.toBe(first.leaseId)
+
+    const late = await call(port, 'POST', '/release', { serial: 'emulator-5554', leaseId: first.leaseId })
+    expect(late.status).toBe(409)
+    const { body } = await call(port, 'GET', '/status')
+    expect((body as Array<{ claimed: boolean }>)[0]!.claimed).toBe(true)
+
+    const own = await call(port, 'POST', '/release', { serial: 'emulator-5554', leaseId: second.leaseId })
+    expect(own.status).toBe(200)
+  })
+
+  it('a heartbeat with an expired lease is refused', async () => {
+    await server.start([{ serial: 'emulator-5554', port: 7777 }], port, 50)
+    const first = (await call(port, 'POST', '/claim')).body as { leaseId: string }
+    await delay(80)
+    await call(port, 'POST', '/claim')
+    const { status } = await call(port, 'POST', '/heartbeat', { serial: 'emulator-5554', leaseId: first.leaseId })
+    expect(status).toBe(404)
+  })
+
+  it('PoolClient.release() reports a lease lost during the test', async () => {
+    const { PoolClient } = await import('../pool/PoolClient.js')
+    await server.start([{ serial: 'emulator-5554', port: 7777 }], port, 50)
+    const client = new PoolClient(port, 100)
+    await client.claim()
+    await delay(80) // lease expires before the first heartbeat
+    await call(port, 'POST', '/claim') // another worker takes the device
+    await delay(60) // the heartbeat is refused
+    await expect(client.release('emulator-5554')).rejects.toThrow(/lease on emulator-5554 expired/)
+  })
+})

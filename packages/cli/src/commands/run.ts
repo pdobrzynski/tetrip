@@ -115,6 +115,18 @@ export const runCommand = new Command('run')
           if (anyFailed) process.exit(1)
         }
 
+        const { checkDaemonAt } = await import('@moblight/client/internal')
+        const versions = await Promise.allSettled(
+          pool.map((d) => checkDaemonAt(d.localPort, DAEMON_PROBE_MS, d.serial))
+        )
+        const incompatible = versions.flatMap((r, i) =>
+          r.status === 'rejected' ? [[pool[i]!, r.reason] as const] : []
+        )
+        if (incompatible.length > 0) {
+          for (const [d, reason] of incompatible) console.error(`\n  ${d.serial}: ${(reason as Error).message}`)
+          process.exit(1)
+        }
+
         console.log('All daemons ready.')
       }
 

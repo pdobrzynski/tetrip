@@ -159,8 +159,9 @@ export class PermissionDialog {
     for (const query of queries) {
       const node = this.treeCache.query(query)[0]
       if (node) {
-        await this.tap(node)
-        return true
+        if (await this.tap(node)) return true
+        if (throws) throw userError(`PermissionDialog: tapping ${JSON.stringify(query)} was not delivered`, stack)
+        return false
       }
     }
     if (throws) {
@@ -172,10 +173,10 @@ export class PermissionDialog {
     return false
   }
 
-  private async tap(node: AccessibilityNode): Promise<void> {
+  private async tap(node: AccessibilityNode): Promise<boolean> {
     const x = (node.bounds.left + node.bounds.right) / 2
     const y = (node.bounds.top + node.bounds.bottom) / 2
-    await this.grpc.tap({ x, y })
+    return (await this.grpc.tap({ x, y })).success
   }
 }
 

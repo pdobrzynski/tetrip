@@ -17,7 +17,7 @@ export default defineConfig({
     port: 4444,
     // Proxy API calls to the trace server in dev mode.
     proxy: {
-      '/api': 'http://localhost:4445',
+      '/api': { target: 'http://localhost:4445', changeOrigin: true },
     },
   },
 })

@@ -48,23 +48,22 @@ describe('defaultShouldRetry() - reset() failures', () => {
   })
 })
 
-// ── timeout errors → transient, retry ────────────────────────────────────────
+// ── element / assertion timeouts → may be a real failure, no retry ───────────
 
-describe('defaultShouldRetry() - timeout errors', () => {
-  it('returns true for "timed out"', () => {
-    expect(defaultShouldRetry(new Error('locator timed out after 5000ms'))).toBe(true)
+describe('defaultShouldRetry() - element and assertion timeouts', () => {
+  it('returns false for an element that never became actionable', () => {
+    const msg = "tap(): locator({ resourceId: 'btn_login' }) - Timed out after 5000ms: element not found"
+    expect(defaultShouldRetry(new Error(msg))).toBe(false)
   })
 
-  it('returns true for "timeout" (no space, no d)', () => {
-    expect(defaultShouldRetry(new Error('waitForActionable timeout'))).toBe(true)
+  it('returns false for an expect() that timed out', () => {
+    const msg = "Timed out after 5000ms\n\n  expect(locator({ text: 'Home' })).toBeVisible"
+    expect(defaultShouldRetry(new Error(msg))).toBe(false)
   })
 
-  it('matches case-insensitively - "Timed Out"', () => {
-    expect(defaultShouldRetry(new Error('Timed Out waiting for element'))).toBe(true)
-  })
-
-  it('matches case-insensitively - "TIMEOUT"', () => {
-    expect(defaultShouldRetry(new Error('TIMEOUT exceeded'))).toBe(true)
+  it('returns false for waitForEvent / idle timeouts', () => {
+    expect(defaultShouldRetry(new Error("waitForEvent('NAVIGATION') timed out after 15000ms"))).toBe(false)
+    expect(defaultShouldRetry(new Error('device.idle() timed out after 5000ms'))).toBe(false)
   })
 })
 

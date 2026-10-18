@@ -9,18 +9,16 @@
  */
 
 import { makeTest, expect } from '../../packages/client/src/fixtures'
+import { APP, dismissLeftoverDialog, login, openScreen } from '../support/app'
 
+// Each test starts on the Perms screen of a freshly reset app (data and grants cleared).
 const test = makeTest({
   reset: async (device) => {
-    await device.resetApp('com.nova.testapp')
-    await device.getById('input_email').waitFor({ state: 'visible', timeout: 10_000 })
-    // Login and navigate to permissions screen
-    await device.getById('input_email').type('user@nova.test')
-    await device.getById('input_password').type('password123')
-    await device.getById('btn_login').tap()
-    await device.getByContentDesc('Dashboard screen').waitFor({ state: 'visible', timeout: 10_000 })
-    await device.getByContentDesc('Navigate to Perms').tap()
-    await device.getById('screen_permissions').waitFor({ state: 'visible', timeout: 5_000 })
+    await dismissLeftoverDialog(device)
+    await device.resetApp(APP)
+    await device.getById('input_email').waitFor({ timeout: 15_000 })
+    await login(device)
+    await openScreen(device, 'Navigate to Perms', 'screen_permissions')
   },
 })
 

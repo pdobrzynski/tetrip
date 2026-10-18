@@ -1,19 +1,16 @@
 /**
  * Login screen - locators, type, clear, assertions, keyboard (individual edition)
- * Each test resets the app to the login screen via resetApp().
+ * Each test starts on the login screen of a freshly started app.
  *
  * Run:  npx vitest run examples/individual/login.individual.test.ts
  * Prereq: mob connect
  */
 
 import { makeTest, expect } from '../../packages/client/src/fixtures'
+import { openLogin } from '../support/app'
 
-const test = makeTest({
-  reset: async (device) => {
-    await device.launchActivity('com.nova.testapp/com.nova.testapp.MainActivity')
-    await device.getById('input_email').waitFor({ state: 'visible', timeout: 10_000 })
-  },
-})
+// Each test starts on the login screen of a freshly started app.
+const test = makeTest({ reset: openLogin })
 
 // ── Locator varieties ─────────────────────────────────────────────────────────
 
@@ -30,22 +27,24 @@ test('getByContentDesc resolves the login button', async ({ device }) => {
   await expect(device.getByContentDesc('Login button')).toBeVisible()
 }, 15_000)
 
-test('getByRole textbox resolves both input fields - count returns 2', async ({ device }) => {
-  const fields = device.getByRole('textbox')
+test('className EditText resolves both input fields - count returns 2', async ({ device }) => {
+  const fields = device.locator({ className: 'EditText' })
   const n = await fields.count()
   expect(n).toBe(2)
 }, 15_000)
 
-test('getByRole textbox nth(0) and nth(1) target distinct fields', async ({ device }) => {
-  await device.getByRole('textbox').nth(0).type('first@test.com')
-  await device.getByRole('textbox').nth(1).type('secret')
+test('nth(0) and nth(1) target distinct input fields', async ({ device }) => {
+  await device.locator({ className: 'EditText' }).nth(0).type('first@test.com')
+  await device.locator({ className: 'EditText' }).nth(1).type('secret')
   await expect(device.getById('input_email')).toHaveText('first@test.com')
-  await expect(device.getById('input_password')).toHaveText('secret')
+  // Android reports password text masked, one '•' per character.
+  expect((await device.getById('input_password').getText())?.length).toBe('secret'.length)
 }, 20_000)
 
-test('first() and last() on textbox role resolve email and password respectively', async ({ device }) => {
-  const first = device.getByRole('textbox').first()
-  const last = await device.getByRole('textbox').last()
+test('first() and last() on input fields resolve email and password respectively', async ({ device }) => {
+  const fields = device.locator({ className: 'EditText' })
+  const first = fields.first()
+  const last = await fields.last()
   await expect(first).toBeVisible()
   await expect(last).toBeVisible()
   await first.type('a@b.com')
@@ -53,16 +52,16 @@ test('first() and last() on textbox role resolve email and password respectively
   await expect(device.getById('input_email')).toHaveText('a@b.com')
 }, 20_000)
 
-test('all() on textbox role iterates over both fields', async ({ device }) => {
-  const locators = await device.getByRole('textbox').all()
+test('all() on input fields iterates over both fields', async ({ device }) => {
+  const locators = await device.locator({ className: 'EditText' }).all()
   expect(locators.length).toBe(2)
   await locators[0].type('iter@test.com')
   await locators[1].type('pw123')
   await expect(device.getById('input_email')).toHaveText('iter@test.com')
 }, 20_000)
 
-test('filter() narrows getByRole button to the Log in button', async ({ device }) => {
-  const loginBtn = device.getByRole('button').filter({ name: 'Log in' })
+test('filter() narrows a className locator to the Log in label', async ({ device }) => {
+  const loginBtn = device.locator({ className: 'TextView' }).filter({ text: 'Log in' })
   await expect(loginBtn).toBeVisible()
 }, 15_000)
 
@@ -154,12 +153,13 @@ test('isVisible returns true for visible elements and false for hidden', async (
 
 test('keyboard becomes visible after tapping email input', async ({ device }) => {
   await device.getById('input_email').tap()
+  await device.waitForKeyboard()
   expect(await device.isKeyboardVisible()).toBe(true)
 }, 15_000)
 
 test('hideKeyboard dismisses the soft keyboard', async ({ device }) => {
   await device.getById('input_email').tap()
-  expect(await device.isKeyboardVisible()).toBe(true)
+  await device.waitForKeyboard()
   await device.hideKeyboard()
   expect(await device.isKeyboardVisible()).toBe(false)
 }, 15_000)

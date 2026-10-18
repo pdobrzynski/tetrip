@@ -2,12 +2,36 @@ import { EventStream, StreamFailure, describeStreamFailure } from '../session/Ev
 import { AccessibilityTree } from './StateDetector.js'
 import { TreeCache } from './TreeCache.js'
 import { Diagnostics } from '../diag/Diagnostics.js'
+import { AppFailure, AppFailureError } from '../session/AppFailure.js'
 
 export class Waiter {
+  private activeFailure: AppFailure | null = null
+  private readonly failureListeners = new Set<(failure: AppFailure) => void>()
+
   constructor(
     private stream: EventStream,
     private treeCache: TreeCache
   ) {}
+
+  /**
+   * Records a crash or ANR of the app under test. Pending waits fail with it at
+   * once, and so does every later wait until the app is relaunched
+   * (clearAppFailure) - nothing on screen can change while it is gone.
+   */
+  recordAppFailure(failure: AppFailure): void {
+    this.activeFailure = failure
+    for (const listener of [...this.failureListeners]) listener(failure)
+  }
+
+  /** The app was relaunched: waits run normally again. */
+  clearAppFailure(): void {
+    this.activeFailure = null
+  }
+
+  /** The app-under-test failure received at or after `since` (epoch ms), if one is active. */
+  appFailureSince(since: number): AppFailure | undefined {
+    return this.activeFailure && this.activeFailure.at >= since ? this.activeFailure : undefined
+  }
 
   async waitUntil(
     predicate: (tree: AccessibilityTree) => boolean,
@@ -35,11 +59,12 @@ export class Waiter {
         clearTimeout(timer)
         this.stream.off('event', onEvent)
         this.stream.off('failure', onFailure)
+        this.failureListeners.delete(onAppFailure)
         if (Diagnostics.enabled) {
           Diagnostics.emitWaitResolved({
             wait_id: waitId,
             success: !err,
-            reason: err ? 'timeout' : 'matched',
+            reason: err instanceof AppFailureError ? 'app_failure' : err ? 'timeout' : 'matched',
             duration_ns: Diagnostics.monoNs() - t0,
           })
         }
@@ -78,6 +103,16 @@ export class Waiter {
         finish(err)
       }
 
+      const onAppFailure = (failure: AppFailure) => {
+        const err = new AppFailureError(failure, label)
+        if (stack)
+          err.stack = `${err.message}
+${stack}`
+        finish(err)
+      }
+
+      if (this.activeFailure) return onAppFailure(this.activeFailure)
+      this.failureListeners.add(onAppFailure)
       this.stream.on('event', onEvent)
       this.stream.on('failure', onFailure)
       void onEvent().then(() => {

@@ -66,7 +66,6 @@ Want sample tests too? Use `npx moblight init --examples`.
 device.getById('btn_login')                       // testTag or resource ID
 device.getByText('Welcome')                       // visible label
 device.getByContentDesc('Submit')                 // contentDescription
-device.getByRole('button', { name: 'Log in' })
 device.getByBounds({ left, top, right, bottom })
 ```
 
@@ -122,10 +121,12 @@ npx moblight run            # runs the suite in parallel across both devices
 
 - **`adb not found`** - install Android SDK Platform-Tools and add its `platform-tools` folder to `PATH`, or set `ANDROID_HOME` to your SDK location.
 - **`adb: no devices/emulators found`** - USB debugging is not enabled, or the device is not authorised. Toggle USB debugging on the device and run `adb devices` to re-prompt the authorization dialog.
-- **`moblight connect` hangs or times out** - another accessibility service may be holding the slot. Disable competing services in Settings → Accessibility, then retry. On some OEM builds you also need `pm grant com.moblight.daemon android.permission.WRITE_SECURE_SETTINGS` manually.
+- **`moblight connect` hangs or times out** - another accessibility service may be holding the slot. Disable competing services in Settings → Accessibility, then retry.
 - **`error: listen EADDRINUSE`** or stale port forward - run `moblight disconnect` to remove the forward and stop a previous daemon, then `moblight connect` again. `adb forward --list` shows what is still bound.
 - **"The daemon stopped responding"** or gRPC `UNAVAILABLE` mid-run - the daemon was killed (low memory, device disconnected, screen off with the device sleeping). Run `moblight connect` again and re-run the suite.
 - **"Another client is connected to the daemon's event stream"** - the daemon serves one session at a time. Close the other one (usually a running `moblight serve`) and re-run.
+- **"The daemon rejected this session"** - every `moblight connect` starts the daemon with a new session token, stored in `~/.moblight/tokens`. Tests started from another machine or user account (or after a `connect` elsewhere) don't have it. Run `moblight connect` again where the tests run, or pass the token in `MOBLIGHT_TOKEN`.
+- **`toHaveView` fails on CI with "no baseline"** - baselines are only recorded outside CI. Run the test locally (or with `MOBLIGHT_UPDATE_SNAPSHOTS=1`) and commit the `*-visual/` folder.
 
 ## License
 

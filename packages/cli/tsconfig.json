@@ -15,5 +15,6 @@
       "@moblight/client/internal": ["../client/dist/internal.d.ts"]
     }
   },
-  "include": ["src/**/*"]
+  "include": ["src/**/*"],
+  "exclude": ["src/**/__tests__/**"]
 }

@@ -6,20 +6,10 @@
  */
 
 import { makeTest, expect } from '../../packages/client/src/fixtures'
+import { login, openLogin } from '../support/app'
 
-const test = makeTest({
-  reset: async (device) => {
-    await device.launchActivity('com.nova.testapp/com.nova.testapp.MainActivity')
-    await device.getById('input_email').waitFor({ state: 'visible', timeout: 10_000 })
-  },
-})
-
-async function login(device: any) {
-  await device.getById('input_email').type('user@nova.test')
-  await device.getById('input_password').type('password123')
-  await device.getById('btn_login').tap()
-  await device.getByContentDesc('Dashboard screen').waitFor({ state: 'visible', timeout: 10_000 })
-}
+// Each test starts on the login screen of a freshly started app.
+const test = makeTest({ reset: openLogin })
 
 // ── device.on / device.off ────────────────────────────────────────────────────
 
@@ -34,32 +24,29 @@ test('on("*") handler is called during login flow', async ({ device }) => {
 
   device.off('*', handler)
   expect(eventCount).toBeGreaterThan(0)
-  await device.goBack()
 }, 25_000)
 
 test('on("action") fires when locator.tap() is called', async ({ device }) => {
   const actions: string[] = []
-  device.on('action', (e) => {
-    actions.push(e.action)
-  })
+  const onAction = (e: { action: string }) => actions.push(e.action)
+  device.on('action', onAction)
 
   await device.getById('input_email').tap()
-  device.off('action', () => {})
+  device.off('action', onAction)
 
   expect(actions).toContain('tap')
-  await device.goBack()
 }, 15_000)
 
 test('on("navigation") fires with fromLabel and toLabel on screen change', async ({ device }) => {
   const navEvents: Array<{ fromLabel: string; toLabel: string }> = []
-  device.on('navigation', (e) => navEvents.push(e))
+  const onNavigation = (e: { fromLabel: string; toLabel: string }) => navEvents.push(e)
+  device.on('navigation', onNavigation)
 
   await login(device)
 
-  device.off('navigation', () => {})
+  device.off('navigation', onNavigation)
   expect(navEvents.length).toBeGreaterThan(0)
   expect(navEvents.some((e) => e.toLabel.toLowerCase().includes('dashboard'))).toBe(true)
-  await device.goBack()
 }, 25_000)
 
 // ── waitForEvent ─────────────────────────────────────────────────────────────
@@ -70,23 +57,20 @@ test('waitForEvent NODE_APPEARED resolves after login navigates to dashboard', a
   await login(device)
 
   await eventPromise
-  await device.goBack()
 }, 25_000)
 
 test('waitForEvent with predicate resolves only when condition matches', async ({ device }) => {
-  const eventPromise = device.waitForEvent(
-    'NODE_APPEARED' as any,
-    (e: any) => Array.isArray(e.diffs) && e.diffs.length > 0
-  )
+  const eventPromise = device.waitForEvent('NODE_APPEARED' as any, {
+    predicate: (e: any) => Array.isArray(e.diffs) && e.diffs.length > 0,
+    timeout: 15_000,
+  })
 
   await login(device)
   await eventPromise
-  await device.goBack()
 }, 25_000)
 
 test('waitForEvent times out when event never fires', async ({ device }) => {
   await expect(device.waitForEvent('NODE_APPEARED' as any, { timeout: 500 })).rejects.toThrow(/timed out/)
-  await device.goBack()
 }, 10_000)
 
 // ── idle ──────────────────────────────────────────────────────────────────────
@@ -100,7 +84,6 @@ test('device.idle resolves after dashboard counter tick fires', async ({ device 
 test('device.idle resolves after typing triggers UI updates', async ({ device }) => {
   await device.getById('input_email').type('a@b.com')
   await device.idle(200, 5_000)
-  await device.goBack()
 }, 15_000)
 
 // ── waitForNavigation ─────────────────────────────────────────────────────────
@@ -112,7 +95,6 @@ test('waitForNavigation resolves when dashboard screen node appears', async ({ d
 
   await device.waitForNavigation({ to: 'screen_dashboard', timeout: 10_000 })
   await expect(device.getByContentDesc('Dashboard screen')).toBeVisible()
-  await device.goBack()
 }, 25_000)
 
 // ── pressKey ─────────────────────────────────────────────────────────────────
@@ -124,7 +106,6 @@ test('pressKey back navigates from forms to dashboard', async ({ device }) => {
 
   await device.pressKey('back')
   await expect(device.getByContentDesc('Dashboard screen')).toBeVisible({ timeout: 5_000 })
-  await device.goBack()
 }, 25_000)
 
 // ── resetApp ─────────────────────────────────────────────────────────────────
@@ -133,14 +114,12 @@ test('resetApp brings back the login screen with a populated tree', async ({ dev
   await login(device)
   await device.resetApp('com.nova.testapp')
   await expect(device.getById('input_email')).toBeVisible({ timeout: 10_000 })
-  await device.goBack()
 }, 30_000)
 
 test('resetApp with clearData false relaunches without wiping fields', async ({ device }) => {
   // Type into email - after clear-less reset the field resets anyway (app state not persisted)
   await device.resetApp('com.nova.testapp', { clearData: false })
   await expect(device.getById('input_email')).toBeVisible({ timeout: 10_000 })
-  await device.goBack()
 }, 30_000)
 
 // ── screenshot ────────────────────────────────────────────────────────────────
@@ -153,9 +132,8 @@ test('device.screenshot returns a non-empty JPEG buffer', async ({ device }) => 
 
 test('screenshot auto-hides keyboard before capturing', async ({ device }) => {
   await device.getById('input_email').tap()
-  expect(await device.isKeyboardVisible()).toBe(true)
+  await device.waitForKeyboard()
   const buf = await device.screenshot()
   expect(buf.length).toBeGreaterThan(0)
   expect(await device.isKeyboardVisible()).toBe(false)
-  await device.goBack()
 }, 15_000)

@@ -45,6 +45,23 @@ object AccessibilityStream {
         "AccessibilityStream already attached - only one streamEvents client is supported at a time"
     )
 
+    // The attached client stream's event handler, fed by the listener [install]
+    // registers. UiAutomation supports a single listener, so it is shared.
+    @Volatile private var sink: ((AccessibilityEvent) -> Unit)? = null
+
+    /**
+     * Registers the daemon's one accessibility-event listener, for its whole
+     * lifetime. [onEvent] runs for every event - also while no client holds the
+     * event stream, so daemon-side waits (idle, wait conditions) always see UI
+     * activity. Events also reach the attached stream, if any.
+     */
+    fun install(uiAuto: UiAutomation, onEvent: () -> Unit) {
+        uiAuto.setOnAccessibilityEventListener { event ->
+            onEvent()
+            sink?.invoke(event)
+        }
+    }
+
     /** An attached stream. [close] detaches it. */
     interface Handle : Closeable {
         /**
@@ -56,10 +73,10 @@ object AccessibilityStream {
     }
 
     /**
-     * Registers an accessibility-event listener and starts coalescing events into
-     * UIEvent emissions. Returns a [Handle] whose close() cancels the coroutine
-     * scope and clears the listener - caller must invoke it when the stream ends,
-     * otherwise orphaned scopes keep firing into closed flows.
+     * Starts coalescing accessibility events (from the listener [install]
+     * registered) into UIEvent emissions. Returns a [Handle] whose close() cancels
+     * the coroutine scope and stops the forwarding - caller must invoke it when the
+     * stream ends, otherwise orphaned scopes keep firing into closed flows.
      *
      * Throws [AlreadyAttachedException] if another caller is already attached.
      */
@@ -79,7 +96,7 @@ object AccessibilityStream {
         val lastEventTime = AtomicLong(0L)
         var knownWindowIds = emptySet<Int>()
 
-        uiAuto.setOnAccessibilityEventListener { event ->
+        sink = sink@{ event ->
             Diagnostics.emitA11yReceived(
                 eventType   = event.eventType,
                 packageName = event.packageName?.toString().orEmpty(),
@@ -92,7 +109,7 @@ object AccessibilityStream {
 
             // Window transition events fire with no source on navigation and dialog
             // appearances - let them through. Everything else with no source is noise.
-            if (event.source == null && !isWindowTransition) return@setOnAccessibilityEventListener
+            if (event.source == null && !isWindowTransition) return@sink
 
             lastEventTime.set(System.currentTimeMillis())
             debounceJob?.cancel()
@@ -162,7 +179,7 @@ object AccessibilityStream {
             }
 
             override fun close() {
-                uiAuto.setOnAccessibilityEventListener(null)
+                sink = null
                 scope.cancel()
                 attached.set(false)
             }

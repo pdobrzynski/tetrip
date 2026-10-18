@@ -9,7 +9,7 @@ export { defineConfig } from './config.js'
 export type { MoblightConfig } from './config.js'
 
 export { Device } from './Device.js'
-export type { Role, KeyCode, DeviceEventType } from './Device.js'
+export type { KeyCode, DeviceEventType } from './Device.js'
 
 export type {
   Locator,
@@ -18,6 +18,7 @@ export type {
   ElementState,
   WaitForOptions,
   ActionOptions,
+  TypeOptions,
   ActionEvent,
   NodeAttributes,
 } from './Locator.js'
@@ -26,6 +27,8 @@ export type { BatchBuilder, BatchResult } from './BatchBuilder.js'
 
 export type { PermissionDialog, AndroidPermission } from './session/PermissionDialog.js'
 export type { AnrDialog, AnrType } from './session/AnrDialog.js'
+export { AppFailureError } from './session/AppFailure.js'
+export type { AppFailure } from './session/AppFailure.js'
 
 export type { UIEvent } from './session/EventStream.js'
 export type { AccessibilityTree, AccessibilityNode } from './state/StateDetector.js'

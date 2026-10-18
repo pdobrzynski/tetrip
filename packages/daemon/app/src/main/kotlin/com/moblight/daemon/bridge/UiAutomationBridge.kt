@@ -2,28 +2,79 @@ package com.moblight.daemon.bridge
 
 import android.app.UiAutomation
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import com.moblight.daemon.proto.AccessibilityNode
 import com.moblight.daemon.proto.AccessibilityTree
 import com.moblight.daemon.proto.Rect
 
+/** A window whose nodes go into the tree. */
+class WindowRoot(
+    val root: AccessibilityNodeInfo,
+    val windowId: Int,
+    val windowType: String,
+    /** Path prefix for this window's node keys - unique across windows. */
+    val path: String,
+    /** Screen areas of the windows stacked above this one. */
+    val coveredBy: List<android.graphics.Rect>,
+)
+
 class UiAutomationBridge(private val uiAuto: UiAutomation) {
 
-    fun getTree(): AccessibilityTree {
-        val root = uiAuto.rootInActiveWindow
-            ?: return AccessibilityTree.getDefaultInstance()
-        return AccessibilityTree.newBuilder()
-            .addAllNodes(flattenNode(root, path = "0"))
-            .build()
+    fun getTree(): AccessibilityTree = AccessibilityTree.newBuilder()
+        .addAllNodes(windowRoots().flatMap { flattenNode(it.root, it.path, it) })
+        .build()
+
+    /**
+     * The windows whose nodes form the tree, topmost first, so a query finds a
+     * dialog's node before one with the same text behind it:
+     *  - every application window (the app, its dialogs and popups, and other
+     *    apps' dialogs such as the permission controller);
+     *  - whichever window is active or focused (e.g. the notification shade).
+     * The soft keyboard and the system bars are left out unless active - their
+     * keys and buttons ("Done", "Back") would collide with the app's own nodes -
+     * but they still cover what lies beneath them.
+     *
+     * Falls back to the active window alone when the system reports no windows.
+     */
+    fun windowRoots(): List<WindowRoot> {
+        val windows = uiAuto.windows.sortedByDescending { it.layer }
+        if (windows.isEmpty()) {
+            val root = uiAuto.rootInActiveWindow ?: return emptyList()
+            return listOf(WindowRoot(root, -1, "application", "0", emptyList()))
+        }
+        // The active window is read through rootInActiveWindow: nodes reached via
+        // AccessibilityWindowInfo.getRoot() were seen to report stale text after edits.
+        val activeRoot = uiAuto.rootInActiveWindow
+        val above = mutableListOf<android.graphics.Rect>()
+        val roots = mutableListOf<WindowRoot>()
+        for (window in windows) {
+            val included = window.type != AccessibilityWindowInfo.TYPE_INPUT_METHOD &&
+                (window.type == AccessibilityWindowInfo.TYPE_APPLICATION || window.isActive || window.isFocused)
+            if (included) {
+                val root = activeRoot?.takeIf { it.windowId == window.id } ?: window.root
+                root?.let { roots += WindowRoot(it, window.id, typeName(window.type), "w${window.id}", above.toList()) }
+            }
+            above += android.graphics.Rect().also(window::getBoundsInScreen)
+        }
+        return roots
+    }
+
+    private fun typeName(type: Int): String = when (type) {
+        AccessibilityWindowInfo.TYPE_APPLICATION           -> "application"
+        AccessibilityWindowInfo.TYPE_SYSTEM                -> "system"
+        AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY -> "accessibility_overlay"
+        AccessibilityWindowInfo.TYPE_SPLIT_SCREEN_DIVIDER  -> "split_screen_divider"
+        else                                               -> "type_$type"
     }
 
     /**
      * DFS traversal that flattens the hierarchy into a list.
      *
-     * @param path  position string like "0", "0/2", "0/2/1" - stable across
+     * @param path  position string like "w12", "w12/2", "w12/2/1" - stable across
      *              events as long as the tree structure doesn't change.
      *              Used as the fallback identity key for anonymous nodes.
      */
-    private fun flattenNode(node: AccessibilityNodeInfo, path: String): List<AccessibilityNode> {
+    private fun flattenNode(node: AccessibilityNodeInfo, path: String, window: WindowRoot): List<AccessibilityNode> {
         val results = mutableListOf<AccessibilityNode>()
         val bounds = android.graphics.Rect()
         node.getBoundsInScreen(bounds)
@@ -34,7 +85,10 @@ class UiAutomationBridge(private val uiAuto: UiAutomation) {
         val contentDesc   = node.contentDescription?.toString() ?: ""
         val hint          = node.hintText?.toString() ?: ""
         val packageName   = node.packageName?.toString() ?: ""
-        val visible       = node.isVisibleToUser
+        // Visible to the user and not under a window stacked above this one
+        // (a dialog, the keyboard, a system bar) - a tap there would land on that window.
+        val visible       = node.isVisibleToUser &&
+            window.coveredBy.none { it.contains(bounds.centerX(), bounds.centerY()) }
         val enabled       = node.isEnabled
         val checked       = node.isChecked
         val focused       = node.isFocused
@@ -98,13 +152,15 @@ class UiAutomationBridge(private val uiAuto: UiAutomation) {
             .setPackageName(packageName)
             .addAllActions(actions)
             .setRoleDescription(roleDescription)
+            .setWindowId(window.windowId)
+            .setWindowType(window.windowType)
             .setNodeKey(nodeKey)
             .setContentHash(contentHash)
             .build()
 
         results.add(proto)
         for (i in 0 until node.childCount) {
-            node.getChild(i)?.let { results.addAll(flattenNode(it, "$path/$i")) }
+            node.getChild(i)?.let { results.addAll(flattenNode(it, "$path/$i", window)) }
         }
         return results
     }

@@ -3,6 +3,8 @@ name: Integration Tests
 on:
   pull_request:
     branches: [master]
+  push:
+    branches: [master]
 
 jobs:
   unit-tests:
@@ -23,13 +25,45 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build client
-        run: pnpm --filter @moblight/client build
+      - name: Build and type-check all packages
+        run: pnpm build
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Check formatting
+        run: pnpm format:check
 
       - name: Run unit tests
-        run: pnpm --filter @moblight/client test:unit
+        run: pnpm --filter @moblight/client test:unit && pnpm --filter moblight test
+
+  daemon:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      # gradlew is not marked executable in git, so run it through bash.
+      - name: Build daemon APK, lint, unit tests
+        working-directory: packages/daemon
+        run: bash ./gradlew assembleDebug lint testDebugUnitTest
+
+      - name: Upload daemon APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: moblight-daemon-apk
+          path: packages/daemon/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
 
   integration:
+    needs: daemon
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -66,6 +100,16 @@ jobs:
 
       - name: Build testapp APK
         run: cd apps/testapp && gradle assembleDebug --no-daemon
+
+      # Test the daemon built from this commit, not the APK checked into the repo.
+      - name: Download daemon APK
+        uses: actions/download-artifact@v4
+        with:
+          name: moblight-daemon-apk
+          path: daemon-apk
+
+      - name: Use the freshly built daemon APK
+        run: cp daemon-apk/app-debug.apk packages/cli/apks/moblight-daemon.apk
 
       - name: Enable KVM
         run: |
@@ -111,14 +155,16 @@ jobs:
             # Install the app under test
             adb install -r apps/testapp/app/build/outputs/apk/debug/app-debug.apk
 
-            # Install daemon APK and grant WRITE_SECURE_SETTINGS
+            # Install the daemon APK
             pnpm mob:install
 
             # Start daemon and forward tcp:7777 - exits once gRPC is ready
             pnpm mob:connect --timeout 30000
 
-            # Run the full example suite; exits 1 on any test failure
-            pnpm mob:run examples/individual/forms.individual.test.ts
+            # Examples verified stable on an emulator: individual actions + assertions,
+            # read-after-action state, and daemon-resolved batches with a permission dialog.
+            # Exits 1 on any test failure. One line: the emulator runner executes each line separately.
+            pnpm mob:run examples/individual/forms.individual.test.ts examples/individual/async.individual.test.ts examples/batch/e2e-flow.batch.test.ts
 
       - name: Upload test results
         if: always()

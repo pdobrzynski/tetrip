@@ -10,7 +10,7 @@ android {
 
     defaultConfig {
         applicationId = "com.moblight.daemon"
-        minSdk = 26
+        minSdk = 28
         targetSdk = 34
         versionCode = 1
         versionName = "0.0.1"  // keep in step with the npm packages

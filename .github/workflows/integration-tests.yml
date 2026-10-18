@@ -65,6 +65,11 @@ jobs:
   integration:
     needs: daemon
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # minSdk, a mid-range release, and targetSdk.
+        api-level: [28, 30, 34]
     permissions:
       contents: read
       checks: write
@@ -111,6 +116,12 @@ jobs:
       - name: Use the freshly built daemon APK
         run: cp daemon-apk/app-debug.apk packages/cli/apks/moblight-daemon.apk
 
+      # The emulator needs ~7.2 GB for userdata; a stock runner has ~6.5 GB free.
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/share/swift
+          df -h /
+
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -124,13 +135,13 @@ jobs:
           path: |
             ~/.android/avd/*
             ~/.android/adb*
-          key: avd-34-x86_64
+          key: avd-${{ matrix.api-level }}-x86_64
 
       - name: Create AVD snapshot
         if: steps.avd-cache.outputs.cache-hit != 'true'
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ matrix.api-level }}
           arch: x86_64
           target: default
           profile: pixel_6
@@ -142,7 +153,7 @@ jobs:
       - name: Run integration tests
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ matrix.api-level }}
           arch: x86_64
           target: default
           profile: pixel_6
@@ -158,19 +169,21 @@ jobs:
             # Install the daemon APK
             pnpm mob:install
 
-            # Start daemon and forward tcp:7777 - exits once gRPC is ready
-            pnpm mob:connect --timeout 30000
+            # Start daemon and forward tcp:7777 - exits once gRPC is ready.
+            # On failure, dump whether the daemon process is alive and why it died, then fail.
+            pnpm mob:connect --timeout 30000 || { echo '--- daemon process ---'; adb shell ps -A | grep -i moblight; echo '--- listening on :7777 (0x1E61) ---'; adb shell cat /proc/net/tcp /proc/net/tcp6 | grep -i ':1E61'; echo '--- logcat ---'; adb logcat -d -s moblight:V AndroidRuntime:V ActivityManager:V TestRunner:V System.err:V | tail -n 300; exit 1; }
 
             # Examples verified stable on an emulator: individual actions + assertions,
             # read-after-action state, and daemon-resolved batches with a permission dialog.
             # Exits 1 on any test failure. One line: the emulator runner executes each line separately.
-            pnpm mob:run examples/individual/forms.individual.test.ts examples/individual/async.individual.test.ts examples/batch/e2e-flow.batch.test.ts
+            # On failure, dump what is on screen and why the app is not in front, then fail.
+            pnpm mob:run examples/individual/forms.individual.test.ts examples/individual/async.individual.test.ts examples/batch/e2e-flow.batch.test.ts || { echo '--- focus ---'; adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'; echo '--- testapp pid ---'; adb shell pidof com.nova.testapp; echo '--- logcat ---'; adb logcat -d -s moblight:V AndroidRuntime:V ActivityManager:V ActivityTaskManager:V | tail -n 300; mkdir -p results; adb exec-out screencap -p > results/failure-screen.png; exit 1; }
 
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: moblight-results
+          name: moblight-results-api-${{ matrix.api-level }}
           path: results/
           if-no-files-found: ignore
 
@@ -178,7 +191,7 @@ jobs:
         if: always()
         uses: dorny/test-reporter@v1
         with:
-          name: Moblight Tests
+          name: Moblight Tests (API ${{ matrix.api-level }})
           path: results/results.xml
           reporter: java-junit
           fail-on-error: false

@@ -16,6 +16,7 @@ import {
 } from '../push/Fcm.js'
 
 const API34 = readFileSync(new URL('./fixtures/dumpsys-notification-api34.txt', import.meta.url), 'utf8')
+const API36 = readFileSync(new URL('./fixtures/dumpsys-notification-api36.txt', import.meta.url), 'utf8')
 
 describe('dumpsys notification parser', () => {
   it('reads the posted notifications of API 34', () => {
@@ -78,6 +79,24 @@ describe('dumpsys notification parser', () => {
         ongoing: true,
       },
     ])
+  })
+
+  it('reads Android 16 output: new group-summary tag and named flags (Samsung One UI)', () => {
+    const app = parseNotifications(API36)
+    expect(app.map((n) => [n.title, n.channel, n.importance, n.ongoing])).toEqual([
+      ['B', 'promos', 'low', false],
+      ['A', 'orders', 'high', false],
+    ])
+  })
+
+  it('reads named ongoing flags', () => {
+    const out = [
+      '  Notification List:',
+      '    NotificationRecord(0x1: pkg=a.b user=UserHandle{0} id=7 tag=null importance=3 key=0|a.b|7|null|10001: Notification(channel=c1 flags=ONGOING_EVENT|NO_CLEAR))',
+      '      flags=ONGOING_EVENT|NO_CLEAR',
+      '  Snoozed notifications:',
+    ].join('\n')
+    expect(parseNotifications(out)[0]?.ongoing).toBe(true)
   })
 
   it('returns nothing without a notification list', () => {

@@ -29,6 +29,23 @@ export async function closeSystemAnrs(device: Device): Promise<void> {
   if (await close.isVisible()) await close.tap()
 }
 
+/**
+ * Cold-starts the app straight on `screen` through its `nova://open/<screen>`
+ * link, with the dashboard behind it as after a login - much faster than logging
+ * in. Resolves once `screenId` is on screen.
+ */
+export async function openAt(device: Device, screen: string, screenId: string): Promise<void> {
+  await dismissLeftoverDialog(device)
+  await device.stopApp(APP)
+  await device.openDeepLink(`nova://open/${screen}`, APP)
+  await device.getById(screenId).waitFor({ timeout: 15_000 })
+  // The screens passed on the way (login, dashboard) stay on screen, and take taps, until their transitions end.
+  await device.getById('input_email').waitFor({ state: 'detached', timeout: 5_000 })
+  if (screenId !== 'screen_dashboard') {
+    await device.getById('screen_dashboard').waitFor({ state: 'detached', timeout: 5_000 })
+  }
+}
+
 /** Cold-starts the app (keeping its data and permissions); resolves on the login screen. */
 export async function openLogin(device: Device): Promise<void> {
   await dismissLeftoverDialog(device)
@@ -44,14 +61,10 @@ export async function login(device: Device): Promise<void> {
   await device.getByContentDesc('Dashboard screen').waitFor({ timeout: 10_000 })
 }
 
-/** Cold-starts the app and logs in; resolves on the dashboard. */
-export async function openDashboard(device: Device): Promise<void> {
-  await openLogin(device)
-  await login(device)
-}
-
 /** From the dashboard, opens a screen via its navigation button and waits for its root node. */
 export async function openScreen(device: Device, navContentDesc: string, screenId: string): Promise<void> {
   await device.getByContentDesc(navContentDesc).tap()
   await device.getById(screenId).waitFor({ timeout: 5_000 })
+  // The dashboard stays on screen, and takes taps, until the navigation transition ends.
+  await device.getById('screen_dashboard').waitFor({ state: 'detached', timeout: 5_000 })
 }

@@ -45,9 +45,11 @@ function detachListeners(device: Device, listeners: DeviceListeners): void {
 }
 
 type IndexEntry = {
-  /** Base name of the trace zip: unique per file, describe chain, test and retry attempt. */
+  /** Base name of the trace zip: unique per file, describe chain, test, retry attempt and device. */
   id: string
   name: string
+  /** Serial of the device the trace was recorded on. */
+  device?: string
   status: string | undefined
   duration: number | undefined
   retries: number
@@ -757,7 +759,8 @@ async function runTraceFixture(opts: {
 
   for (const [key, { state }] of installations) {
     const device = opts.devicesByName.get(key)!
-    const zipName = key ? `${id}_${key}` : id
+    // One trace per device: the same test run on two devices must not overwrite the other's.
+    const zipName = [id, key, slug(device.info.serial)].filter(Boolean).join('_')
     await finalizeDeviceTrace(device, state, {
       testName: opts.task.name,
       testState,
@@ -767,17 +770,17 @@ async function runTraceFixture(opts: {
       traceDir: opts.traceDir,
       zipName,
     })
+    updateTraceIndex(opts.traceDir, {
+      id: zipName,
+      name: opts.task.name,
+      device: device.info.serial,
+      file: opts.task.file?.filepath,
+      status: testState,
+      duration: opts.task.result?.duration,
+      retries: opts.retryState.count,
+      savedAt: Date.now(),
+    })
   }
-
-  updateTraceIndex(opts.traceDir, {
-    id,
-    name: opts.task.name,
-    file: opts.task.file?.filepath,
-    status: testState,
-    duration: opts.task.result?.duration,
-    retries: opts.retryState.count,
-    savedAt: Date.now(),
-  })
 }
 
 /**

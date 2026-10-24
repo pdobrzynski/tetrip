@@ -49,6 +49,26 @@ class ScrollTargetsTest {
     }
 
     @Test
+    fun `a node cut off at the bottom of its container is revealed by scrolling forward`() {
+        // A button only 30px of which shows above the navigation bar.
+        val sliver = node("android.view.View:w1/1/9", rect(45, 1970, 1035, 2000))
+        assertEquals(1, ScrollTargets.clippedEdge(sliver, list))
+    }
+
+    @Test
+    fun `a node cut off at the top of its container is revealed by scrolling back`() {
+        val sliver = node("android.view.View:w1/1/0", rect(0, 300, 1080, 340))
+        assertEquals(-1, ScrollTargets.clippedEdge(sliver, list))
+    }
+
+    @Test
+    fun `a node inside its container, or the container itself, needs no extra scroll`() {
+        val inside = node("android.view.View:w1/1/3", rect(0, 800, 1080, 1000))
+        assertEquals(0, ScrollTargets.clippedEdge(inside, list))
+        assertEquals(0, ScrollTargets.clippedEdge(list, list))
+    }
+
+    @Test
     fun `nothing to scroll on a screen without scrollables`() {
         assertNull(ScrollTargets.containerFor(listOf(card), null))
     }

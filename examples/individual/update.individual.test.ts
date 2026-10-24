@@ -15,7 +15,7 @@
 import { afterAll } from 'vitest'
 import { makeTest, expect } from '../../packages/client/src/fixtures'
 import type { Device } from '../../packages/client/src/Device'
-import { APP, openDashboard } from '../support/app'
+import { APP, openAt } from '../support/app'
 
 const V1 = 'apps/testapp/build/versions/testapp-v1.apk'
 const V2 = 'apps/testapp/build/versions/testapp-v2.apk'
@@ -39,7 +39,7 @@ async function favorite(device: Device, id: number): Promise<void> {
 test('an update keeps the data and migrates it', async ({ device }) => {
   shared = device
   await device.installApp(APP, V1)
-  await openDashboard(device)
+  await openAt(device, 'dashboard', 'screen_dashboard')
   await favorite(device, 1)
   await favorite(device, 2)
 
@@ -49,7 +49,7 @@ test('an update keeps the data and migrates it', async ({ device }) => {
   await device.launchApp(APP, { restart: true })
   await expect(device.getById('whats_new')).toBeVisible({ timeout: 15_000 })
   await device.getById('btn_whats_new_ok').tap()
-  await openDashboard(device)
+  await openAt(device, 'dashboard', 'screen_dashboard')
   await expect(device.getById('favorites_count')).toHaveText('Favourites: 2')
   await expect(device.getById('label_version')).toHaveText('Version 2.0')
 }, 180_000)
@@ -69,7 +69,7 @@ test('a fresh install of 2.0 shows no "What\'s new"', async ({ device }) => {
 
 test('a downgrade needs downgrade: true and keeps the data', async ({ device }) => {
   await device.installApp(APP, V2)
-  await openDashboard(device)
+  await openAt(device, 'dashboard', 'screen_dashboard')
   await favorite(device, 3)
 
   await expect(device.updateApp(APP, V1)).rejects.toThrow(/INSTALL_FAILED_VERSION_DOWNGRADE[\s\S]*downgrade: true/)

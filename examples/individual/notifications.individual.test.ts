@@ -11,7 +11,7 @@
 
 import { makeTest, expect } from '../../packages/client/src/fixtures'
 import type { Device } from '../../packages/client/src/Device'
-import { APP, login, openScreen } from '../support/app'
+import { APP, openAt, openScreen } from '../support/app'
 
 const POST_NOTIFICATION = 'com.nova.testapp.debug.POST_NOTIFICATION'
 const NOTIFICATIONS = 'android.permission.POST_NOTIFICATIONS'
@@ -19,15 +19,14 @@ const NOTIFICATIONS = 'android.permission.POST_NOTIFICATIONS'
 // Each test starts with no notifications and the permission granted, on the dashboard.
 const test = makeTest({
   reset: async (device) => {
-    await startLoggedIn(device, [NOTIFICATIONS])
+    await startOnDashboard(device, [NOTIFICATIONS])
   },
 })
 
-/** Clears the app's data (and notifications), starts it with `permissions` and logs in. */
-async function startLoggedIn(device: Device, permissions: string[] = []): Promise<void> {
-  await device.resetApp(APP, { permissions })
-  await device.getById('input_email').waitFor({ timeout: 15_000 })
-  await login(device)
+/** Clears the app's data (and notifications) and starts it on the dashboard with `permissions`. */
+async function startOnDashboard(device: Device, permissions: string[] = []): Promise<void> {
+  await device.resetApp(APP, { permissions, launch: false })
+  await openAt(device, 'dashboard', 'screen_dashboard')
 }
 
 async function openNotificationsScreen(device: Device): Promise<void> {
@@ -69,7 +68,7 @@ test('the app posts a notification from its own button', async ({ device }) => {
 
 test('without the permission nothing is posted', async ({ device, skip }) => {
   if (device.info.sdkInt < 33) skip('notifications need no permission before Android 13')
-  await startLoggedIn(device)
+  await startOnDashboard(device)
   await openNotificationsScreen(device)
   await expect(device.getById('label_notifications_state')).toHaveText('Notifications: blocked')
 
@@ -81,7 +80,7 @@ test('without the permission nothing is posted', async ({ device, skip }) => {
 
 test('allowing the permission from the app', async ({ device, skip }) => {
   if (device.info.sdkInt < 33) skip('notifications need no permission before Android 13')
-  await startLoggedIn(device)
+  await startOnDashboard(device)
   await openNotificationsScreen(device)
 
   const [dialog] = await Promise.all([

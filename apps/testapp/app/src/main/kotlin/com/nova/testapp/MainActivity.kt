@@ -9,6 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -46,7 +48,6 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navDeepLink
-import androidx.compose.foundation.isSystemInDarkTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -69,7 +70,9 @@ class MainActivity : ComponentActivity() {
         Notifications.createChannels(this)
         Favorites.load(this)
         openPushDeepLink(intent)
-        setContent { NovaTestApp(newIntent) }
+        // A fresh start only: a recreated activity (rotation, process death) keeps its screen.
+        val launchLink = if (savedInstanceState == null) intent.data else null
+        setContent { NovaTestApp(newIntent, launchLink) }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -103,13 +106,18 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun NovaTestApp(newIntent: Intent? = null) {
+fun NovaTestApp(newIntent: Intent? = null, launchLink: Uri? = null) {
     val navController = rememberNavController()
-    LaunchedEffect(newIntent) { newIntent?.let { navController.handleDeepLink(it) } }
-    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
+    LaunchedEffect(Unit) { navController.openFromLink(launchLink) }
+    LaunchedEffect(newIntent) {
+        newIntent?.let { if (!navController.openFromLink(it.data)) navController.handleDeepLink(it) }
+    }
+    NovaTheme {
         // testTagsAsResourceId makes every testTag() value appear as
         // viewIdResourceName in the accessibility tree (what the daemon reads).
-        Column(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
+        Column(Modifier.fillMaxSize()
+                   .background(MaterialTheme.colorScheme.background)
+                   .semantics { testTagsAsResourceId = true }) {
             OfflineBanner()
             PushBanner()
             WhatsNewDialog()
@@ -141,6 +149,20 @@ fun NovaTestApp(newIntent: Intent? = null) {
     }
 }
 
+/**
+ * `nova://open/<route>` opens a screen with the dashboard behind it - the back
+ * stack a logged-in user has - so tests can start on any screen without logging
+ * in. Returns false for other links.
+ */
+fun NavHostController.openFromLink(uri: Uri?): Boolean {
+    if (uri?.scheme != "nova" || uri.host != "open") return false
+    val route = uri.pathSegments.firstOrNull() ?: return false
+    if (graph.findNode(route) == null) return false
+    navigate("dashboard") { popUpTo("login") { inclusive = true } }
+    if (route != "dashboard") navigate(route)
+    return true
+}
+
 // ─── Screen 1: Login ─────────────────────────────────────────────────────────
 
 @Composable
@@ -155,6 +177,11 @@ fun LoginScreen(nav: NavHostController) {
         Modifier.fillMaxSize().padding(32.dp),
         verticalArrangement = Arrangement.Center
     ) {
+        Image(painterResource(R.drawable.logo), contentDescription = "moblight logo",
+              modifier = Modifier.height(56.dp).testTag("app_logo"))
+
+        Spacer(Modifier.height(24.dp))
+
         Text("Nova Test App", fontSize = 22.sp, fontWeight = FontWeight.Medium,
              modifier = Modifier.testTag("screen_title")
                  .semantics { contentDescription = "App title: Nova Test App" })

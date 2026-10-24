@@ -25,6 +25,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** Upper bound for awaitTextApplied - a field whose text does not change (same value typed) waits this long. */
 private const val TEXT_APPLY_WAIT_MS = 1_000L
 
+/** How far apart two equal reads of a target's bounds must be, after a scroll, before acting on it. */
+private const val SCROLL_STABLE_MS = 250L
+
 class DeviceServiceImpl(
     private val uiAuto: UiAutomation,
     private val daemonVersion: String,
@@ -492,9 +495,13 @@ class DeviceServiceImpl(
         var exhausted = false
         var atEnd = false
         // After a scroll the list may still be moving when the target first shows
-        // up: act only once its bounds read the same twice, 100ms apart.
+        // up: act only once its bounds read the same twice, 250ms apart - Compose reports
+        // positions to accessibility in ~100ms batches, and a tap during the scroll animation
+        // only stops the scroll instead of clicking.
         var scrolled = false
         var lastBounds: Rect? = null
+        // A target cut off at the edge of its container gets one more scroll toward that edge.
+        var edgeScrolled = false
 
         while (System.currentTimeMillis() < deadline) {
             cache.invalidate()
@@ -511,9 +518,20 @@ class DeviceServiceImpl(
                 (node.enabled || request.actionCase == InteractRequest.ActionCase.REVEAL) &&
                 (!needsEditable || node.editable)
             ) {
+                if (request.scrollIntoView && !edgeScrolled) {
+                    edgeScrolled = true
+                    val container = ScrollTargets.containerFor(tree.nodesList, node)
+                    val edge = container?.let { ScrollTargets.clippedEdge(node, it) } ?: 0
+                    if (container != null && edge != 0 && gestures.scroll(container, edge > 0)) {
+                        scrolled = true
+                        lastBounds = null
+                        settle(deadline)
+                        continue
+                    }
+                }
                 if (!scrolled || node.bounds == lastBounds) return node to tree
                 lastBounds = node.bounds
-                delay(100)
+                delay(SCROLL_STABLE_MS)
                 continue
             }
 

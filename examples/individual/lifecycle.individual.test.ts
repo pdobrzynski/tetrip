@@ -9,14 +9,11 @@
  */
 
 import { makeTest, expect } from '../../packages/client/src/fixtures'
-import { APP, openDashboard, openScreen } from '../support/app'
+import { APP, openAt } from '../support/app'
 
 // Each test starts on the Lifecycle screen of a freshly started, logged-in app.
 const test = makeTest({
-  reset: async (device) => {
-    await openDashboard(device)
-    await openScreen(device, 'Go to Lifecycle screen', 'screen_lifecycle')
-  },
+  reset: (device) => openAt(device, 'lifecycle', 'screen_lifecycle'),
 })
 
 test('going to the background and back pauses and resumes the app', async ({ device }) => {

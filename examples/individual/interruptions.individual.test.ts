@@ -9,16 +9,16 @@
  */
 
 import { makeTest, expect } from '../../packages/client/src/fixtures'
-import { APP, openDashboard, openScreen } from '../support/app'
+import { APP, openAt } from '../support/app'
 
 const CALLER = '5551234'
 
-// Each test starts on the Lifecycle screen, which shows the call state.
+// Each test starts on the Lifecycle screen, which shows the call state. One connection
+// for the file; on a device without the emulator console the app is not even started.
 const test = makeTest({
-  reset: async (device) => {
-    await openDashboard(device)
-    await openScreen(device, 'Go to Lifecycle screen', 'screen_lifecycle')
-  },
+  scope: 'file',
+  skipResetIf: async (device) => !device.isEmulator,
+  reset: (device) => openAt(device, 'lifecycle', 'screen_lifecycle'),
 })
 
 test('answering a call interrupts the app, which resumes where it was', async ({ device, skip }) => {

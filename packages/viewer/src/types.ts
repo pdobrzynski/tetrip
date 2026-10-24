@@ -2,6 +2,8 @@ export type IndexEntry = {
   /** Base name of the trace zip. Missing in traces saved before it existed, which used `name`. */
   id?: string
   name: string
+  /** Serial of the device the trace was recorded on (traces since 2026-10). */
+  device?: string
   status: string | undefined
   duration: number | undefined
   retries: number

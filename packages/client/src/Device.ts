@@ -45,6 +45,7 @@ import {
   networkShape,
   parseActiveNetwork,
   parseCallState,
+  parseAppLocales,
   parseNightMode,
   parseTopActivityState,
   parseWakefulness,
@@ -138,6 +139,9 @@ const CALL_IDLE = 0
 const CALL_RINGING = 1
 const CALL_OFFHOOK = 2
 
+/** Longest wait for a permission dialog to settle before the 'permission' event goes out anyway. */
+const PERMISSION_DIALOG_READY_MS = 3_000
+
 /** How often a wait on device state (rotation, screen on/off) re-checks it. */
 const SHELL_POLL_MS = 100
 
@@ -166,6 +170,8 @@ export class Device {
   private _permissionDialogOpen = false
   private _anrDialogOpen = false
   private currentHash: string | null = null
+  /** The permission controller app and the languages it had before this session switched it to English. */
+  private permissionLocale: { packageName: string; previous: string } | null = null
   /** Packages started through launchApp / resetApp / launchActivity. */
   private readonly appPackages = new Set<string>()
   /** When each package was last force-stopped (epoch ms). */
@@ -226,7 +232,9 @@ export class Device {
       const permDialog = detectPermissionDialog(event, this.grpc, this.treeCache)
       if (permDialog && !this._permissionDialogOpen) {
         this._permissionDialogOpen = true
-        this.publicEmitter.emit('permission', permDialog)
+        void this.permissionDialogReady().then(() => {
+          if (this._permissionDialogOpen) this.publicEmitter.emit('permission', permDialog)
+        })
       }
       const anrDialog = detectAnrDialog(event, this.grpc, this.treeCache)
       if (anrDialog && !this._anrDialogOpen) {
@@ -313,6 +321,7 @@ export class Device {
       )
     }
     const device = new Device(grpc, events, tunnel, info, new RestoreRegistry(resolvedSerial))
+    await device.permissionDialogsInEnglish()
     events.start()
 
     if (Diagnostics.enabled) {
@@ -649,7 +658,10 @@ export class Device {
     const stack = callerStack()
     const startedAt = Date.now()
     const label = `openDeepLink(${url})`
-    if (packageId) this.relaunching(packageId)
+    if (packageId) {
+      this.relaunching(packageId)
+      await this.settleAfterForceStop(packageId)
+    }
     const out = await this.tunnel.shell(
       'am',
       'start',
@@ -1591,6 +1603,48 @@ export class Device {
     return focus ? `\n\n  In front instead: ${focus}` : ''
   }
 
+  /**
+   * Shows the system permission dialogs in English for this session (Android 13+,
+   * per-app language of the permission controller), so `PermissionDialog` finds
+   * its buttons by their English labels and dialogs read the same on every
+   * device. Put back on disconnect.
+   */
+  private async permissionDialogsInEnglish(): Promise<void> {
+    if (this.info.sdkInt < 33) return
+    const pkg = parseResolvedActivity(
+      await this.tunnel
+        .shell('cmd', 'package', 'resolve-activity', '--brief', '-a', 'android.content.pm.action.REQUEST_PERMISSIONS')
+        .catch(() => '')
+    )?.split('/')[0]
+    if (!pkg) return
+    const previous = parseAppLocales(await this.tunnel.shell('cmd', 'locale', 'get-app-locales', pkg).catch(() => ''))
+    if (previous === null || previous.startsWith('en')) return
+    await this.tunnel.shell('cmd', 'locale', 'set-app-locales', pkg, '--locales', 'en-US')
+    this.permissionLocale = { packageName: pkg, previous }
+  }
+
+  /**
+   * Resolves once the permission dialog's buttons are in the tree and stopped
+   * moving. The dialog is detected on its first nodes, while it still animates
+   * in (on Samsung it slides up from the bottom edge); a tap aimed at a button
+   * then lands where it was a moment ago. So the 'permission' event - and with
+   * it waitForPermission() - hands out the dialog only once it can be used.
+   */
+  private async permissionDialogReady(): Promise<void> {
+    const until = Date.now() + PERMISSION_DIALOG_READY_MS
+    let previous = ''
+    while (Date.now() < until) {
+      this.treeCache.invalidate()
+      const buttons = await this.treeCache
+        .get()
+        .then(() => permissionButtonBounds(this.treeCache.query({})))
+        .catch(() => '')
+      if (buttons && buttons === previous) return
+      previous = buttons
+      await new Promise((r) => setTimeout(r, SHELL_POLL_MS))
+    }
+  }
+
   private async forceStop(packageId: string): Promise<void> {
     await this.tunnel.shell('am', 'force-stop', packageId)
     this.forceStoppedAt.set(packageId, Date.now())
@@ -1778,6 +1832,10 @@ export class Device {
   }
 
   async disconnect(): Promise<void> {
+    if (this.permissionLocale) {
+      const { packageName, previous } = this.permissionLocale
+      await this.tunnel.shell('cmd', 'locale', 'set-app-locales', packageName, '--locales', previous).catch(() => {})
+    }
     this.diagnosticsStream?.stop()
     this.events.stop()
     this.grpc.close()
@@ -1932,4 +1990,12 @@ function hasSystemUi(nodes: AccessibilityNode[]): boolean {
 /** The APK file name(s), for messages and the trace. */
 function apkLabel(apk: string | string[]): string {
   return (Array.isArray(apk) ? apk : [apk]).map((f) => path.basename(f)).join(' + ')
+}
+
+/** Where the permission dialog's buttons are, as one comparable string; '' when none is in the tree. */
+function permissionButtonBounds(nodes: AccessibilityNode[]): string {
+  return nodes
+    .filter((n) => /:id\/permission_\w*button$/.test(n.resource_id))
+    .map((n) => `${n.resource_id}@${n.bounds.left},${n.bounds.top},${n.bounds.right},${n.bounds.bottom}`)
+    .join(';')
 }

@@ -93,3 +93,13 @@ export function settingValue(output: string): string | null {
   const v = output.trim()
   return v === '' || v === 'null' ? null : v
 }
+
+/**
+ * An app's own languages from `cmd locale get-app-locales` (`… are [en-US,pl-PL]`),
+ * as the comma-separated list `set-app-locales --locales` takes; '' when it
+ * follows the system language; null when the output is not understood.
+ */
+export function parseAppLocales(output: string): string | null {
+  const m = /are \[([^\]]*)\]/.exec(output)
+  return m ? m[1]!.replace(/\s+/g, '') : null
+}

@@ -173,12 +173,42 @@ export class PermissionDialog {
     return false
   }
 
+  /**
+   * Taps `node`, and again if the same button is still there a moment later: a
+   * dialog drops taps while its window animates in (Samsung slides it up from
+   * the bottom), and the tree cannot show that animation. A changed dialog - a
+   * follow-up question - is never tapped again.
+   */
   private async tap(node: AccessibilityNode): Promise<boolean> {
     const x = (node.bounds.left + node.bounds.right) / 2
     const y = (node.bounds.top + node.bounds.bottom) / 2
-    return (await this.grpc.tap({ x, y })).success
+    for (let attempt = 1; ; attempt++) {
+      if (!(await this.grpc.tap({ x, y })).success) return false
+      if (attempt === TAP_ATTEMPTS || !(await this.stillShows(node))) return true
+    }
+  }
+
+  /** True when `node` - same button, text and place - is still on screen after TAP_CHECK_MS. */
+  private async stillShows(node: AccessibilityNode): Promise<boolean> {
+    const until = Date.now() + TAP_CHECK_MS
+    while (Date.now() < until) {
+      await new Promise((r) => setTimeout(r, TAP_CHECK_POLL_MS))
+      this.treeCache.invalidate()
+      await this.treeCache.get()
+      const same = this.treeCache
+        .query({ resourceId: node.resource_id, text: node.text })
+        .some((n) => JSON.stringify(n.bounds) === JSON.stringify(node.bounds))
+      if (!same) return false
+    }
+    return true
   }
 }
+
+/** A dialog button is tapped at most this often when its taps are dropped. */
+const TAP_ATTEMPTS = 3
+/** How long, and how often, a tapped button is checked for having taken effect. */
+const TAP_CHECK_MS = 1_000
+const TAP_CHECK_POLL_MS = 100
 
 const PERMISSION_CONTROLLER_PATTERNS = [
   'permission_allow_button',

@@ -6,6 +6,7 @@ import { extraArgs, parseResolvedActivity, permissionExists } from '../platform/
 import { parseAppInfo } from '../platform/appInfo.js'
 import { consolePortOf, takeReply } from '../transport/EmulatorConsole.js'
 import {
+  parseAppLocales,
   parseCallState,
   parseDisplayRotation,
   parseNightMode,
@@ -188,6 +189,13 @@ describe('emulator console replies', () => {
 })
 
 describe('device state parsers', () => {
+  it("reads an app's own languages from cmd locale", () => {
+    expect(parseAppLocales('Locales for com.google.android.permissioncontroller for user 0 are []')).toBe('')
+    expect(parseAppLocales('Locales for x for user 0 are [en-US]')).toBe('en-US')
+    expect(parseAppLocales('Locales for x for user 0 are [pl-PL, en-US]')).toBe('pl-PL,en-US')
+    expect(parseAppLocales('Unknown command: locale')).toBeNull()
+  })
+
   it('reads the display rotation', () => {
     expect(parseDisplayRotation('  mDisplayId=0 ... mRotation=1 mAltRotation=false')).toBe(1)
     expect(parseDisplayRotation('nothing here')).toBeNull()

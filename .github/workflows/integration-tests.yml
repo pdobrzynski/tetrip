@@ -156,6 +156,8 @@ jobs:
           script: echo "AVD snapshot created."
 
       - name: Run integration tests
+        # A run normally takes 10-15 min; a hang (e.g. at emulator shutdown) then fails instead of blocking the job.
+        timeout-minutes: 40
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api-level }}
@@ -190,7 +192,7 @@ jobs:
             # notifications, app update) - not yet verified on API 28/30.
             # Exits 1 on any test failure. One line: the emulator runner executes each line separately.
             # On failure, dump what is on screen and why the app is not in front, then fail.
-            pnpm mob:run examples/individual/forms.individual.test.ts examples/individual/async.individual.test.ts examples/batch/e2e-flow.batch.test.ts $([ "${{ matrix.api-level }}" = "34" ] && echo examples/individual/lifecycle.individual.test.ts examples/individual/interruptions.individual.test.ts examples/individual/api.individual.test.ts examples/individual/network.individual.test.ts examples/individual/notifications.individual.test.ts examples/individual/update.individual.test.ts) || { echo '--- focus ---'; adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'; echo '--- testapp pid ---'; adb shell pidof com.nova.testapp; echo '--- logcat ---'; adb logcat -d -s moblight:V AndroidRuntime:V ActivityManager:V ActivityTaskManager:V | tail -n 300; mkdir -p results; adb exec-out screencap -p > results/failure-screen.png; exit 1; }
+            timeout 30m pnpm mob:run examples/individual/forms.individual.test.ts examples/individual/async.individual.test.ts examples/batch/e2e-flow.batch.test.ts $([ "${{ matrix.api-level }}" = "34" ] && echo examples/individual/lifecycle.individual.test.ts examples/individual/interruptions.individual.test.ts examples/individual/api.individual.test.ts examples/individual/network.individual.test.ts examples/individual/notifications.individual.test.ts examples/individual/update.individual.test.ts) || { echo '--- focus ---'; adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'; echo '--- testapp pid ---'; adb shell pidof com.nova.testapp; echo '--- logcat ---'; adb logcat -d -s moblight:V AndroidRuntime:V ActivityManager:V ActivityTaskManager:V | tail -n 300; mkdir -p results; adb exec-out screencap -p > results/failure-screen.png; exit 1; }
 
       - name: Upload test results
         if: always()
@@ -330,6 +332,7 @@ jobs:
       # Push delivery takes from under a second to tens of seconds; the tests wait up to 30 s.
       - name: Run push tests
         if: steps.fcm.outputs.enabled == 'true'
+        timeout-minutes: 25
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -348,7 +351,7 @@ jobs:
             adb install -r apps/testapp/app/build/outputs/apk/debug/app-debug.apk
             pnpm mob:install
             pnpm mob:connect --timeout 30000 || { adb logcat -d -s moblight:V AndroidRuntime:V ActivityManager:V | tail -n 300; exit 1; }
-            pnpm mob:run examples/individual/push.individual.test.ts || { echo '--- focus ---'; adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'; adb shell dumpsys power | grep -E 'mWakefulness=|mHoldingDisplaySuspendBlocker'; echo '--- push log ---'; adb logcat -d -s NovaPush:V FirebaseMessaging:V AndroidRuntime:V ActivityTaskManager:I | tail -n 200; mkdir -p results; adb exec-out screencap -p > results/failure-screen.png; exit 1; }
+            timeout 15m pnpm mob:run examples/individual/push.individual.test.ts || { echo '--- focus ---'; adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'; adb shell dumpsys power | grep -E 'mWakefulness=|mHoldingDisplaySuspendBlocker'; echo '--- push log ---'; adb logcat -d -s NovaPush:V FirebaseMessaging:V AndroidRuntime:V ActivityTaskManager:I | tail -n 200; mkdir -p results; adb exec-out screencap -p > results/failure-screen.png; exit 1; }
 
       - name: Remove Firebase files
         if: always() && steps.fcm.outputs.enabled == 'true'

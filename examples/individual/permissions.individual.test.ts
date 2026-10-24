@@ -9,16 +9,13 @@
  */
 
 import { makeTest, expect } from '../../packages/client/src/fixtures'
-import { APP, dismissLeftoverDialog, login, openScreen } from '../support/app'
+import { APP, openAt } from '../support/app'
 
 // Each test starts on the Perms screen of a freshly reset app (data and grants cleared).
 const test = makeTest({
   reset: async (device) => {
-    await dismissLeftoverDialog(device)
-    await device.resetApp(APP)
-    await device.getById('input_email').waitFor({ timeout: 15_000 })
-    await login(device)
-    await openScreen(device, 'Navigate to Perms', 'screen_permissions')
+    await device.resetApp(APP, { launch: false })
+    await openAt(device, 'permissions', 'screen_permissions')
   },
 })
 

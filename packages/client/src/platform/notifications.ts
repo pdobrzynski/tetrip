@@ -21,8 +21,13 @@ export interface NotificationInfo {
 
 const FLAG_ONGOING_EVENT = 0x2
 
-/** Tag of the summary the system adds when it groups an app's notifications itself. */
-const AUTOGROUP_TAG = 'ranker_group'
+/**
+ * The summary the system adds when it groups an app's notifications itself:
+ * tagged `ranker_group` up to Android 15, `<user>|<package>|g:<section>` from Android 16.
+ */
+function isAutogroupSummary(tag: string | null): boolean {
+  return tag === 'ranker_group' || (tag !== null && /^\d+\|[^|]+\|g:/.test(tag))
+}
 
 /**
  * Parses `dumpsys notification --noredact`: the records under "Notification
@@ -49,7 +54,7 @@ export function parseNotifications(output: string): NotificationInfo[] {
   const result: NotificationInfo[] = []
   for (const block of blocks) {
     const info = parseRecord(block)
-    if (info && info.tag !== AUTOGROUP_TAG) result.push(info)
+    if (info && !isAutogroupSummary(info.tag)) result.push(info)
   }
   return result
 }
@@ -62,7 +67,7 @@ function parseRecord(block: string[]): NotificationInfo | null {
   if (!pkg || id === undefined) return null
   const tag = field('tag')
   const importance = parseInt(field('importance') ?? '', 10)
-  const flags = /^\s*flags=0x([0-9a-f]+)/im.exec(block.join('\n'))?.[1]
+  const flags = /^\s*flags=(\S+)/m.exec(block.join('\n'))?.[1]
   const key = /key=(\S+?):? Notification\(/.exec(header)?.[1] ?? field('key') ?? ''
   return {
     key,
@@ -73,8 +78,14 @@ function parseRecord(block: string[]): NotificationInfo | null {
     importance: IMPORTANCE[importance] ?? 'unspecified',
     title: extra(block, 'android.title'),
     text: extra(block, 'android.text'),
-    ongoing: flags !== undefined && (parseInt(flags, 16) & FLAG_ONGOING_EVENT) !== 0,
+    ongoing: flags !== undefined && isOngoing(flags),
   }
+}
+
+/** `flags=0x62` up to Android 15, `flags=AUTO_CANCEL|ONGOING_EVENT` from Android 16. */
+function isOngoing(flags: string): boolean {
+  if (/^0x[0-9a-f]+$/i.test(flags)) return (parseInt(flags, 16) & FLAG_ONGOING_EVENT) !== 0
+  return flags.split('|').includes('ONGOING_EVENT')
 }
 
 /**

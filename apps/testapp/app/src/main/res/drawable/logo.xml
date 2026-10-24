@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- moblight logo (moblight-docs/site/public/logo.svg): the SVG's points shifted by (156, 136) into a 312x272 viewport. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="78dp"
+    android:height="68dp"
+    android:viewportWidth="312"
+    android:viewportHeight="272">
+    <path
+        android:fillColor="#2596BE"
+        android:pathData="M8.4,184 L123.6,88 L195.6,88 L80.4,184 L176.4,264 L104.4,264 Z" />
+    <path
+        android:fillColor="#E0774F"
+        android:pathData="M303.6,88 L188.4,184 L116.4,184 L231.6,88 L135.6,8 L207.6,8 Z" />
+</vector>

@@ -7,10 +7,14 @@
 
 import { makeTest, expect } from '../../packages/client/src/fixtures'
 import type { Device } from '../../packages/client/src/Device'
-import { openDashboard, openScreen } from '../support/app'
+import { openAt, openScreen } from '../support/app'
 
 // Each test starts on the dashboard of a freshly started, logged-in app.
-const test = makeTest({ scope: 'file', verbose: true, reset: openDashboard })
+const test = makeTest({
+  scope: 'file',
+  verbose: true,
+  reset: (device) => openAt(device, 'dashboard', 'screen_dashboard'),
+})
 
 const goToGestures = (device: Device) => openScreen(device, 'Go to Gestures screen', 'screen_gestures')
 

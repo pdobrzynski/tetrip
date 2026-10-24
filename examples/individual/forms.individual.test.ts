@@ -6,16 +6,13 @@
  */
 
 import { makeTest, expect } from '../../packages/client/src/fixtures'
-import { openDashboard, openScreen } from '../support/app'
+import { openAt } from '../support/app'
 
 // Each test starts on the Forms screen of a freshly started, logged-in app.
 const test = makeTest({
   scope: 'session',
   verbose: true,
-  reset: async (device) => {
-    await openDashboard(device)
-    await openScreen(device, 'Go to Forms screen', 'screen_forms')
-  },
+  reset: (device) => openAt(device, 'forms', 'screen_forms'),
   beforeSession: async ({ device }) => {
     device.on('anr', (dialog) => dialog.close())
   },

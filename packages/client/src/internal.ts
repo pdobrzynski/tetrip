@@ -9,6 +9,7 @@ export { detectDeviceInfo, describeDevice } from './platform/DeviceInfo.js'
 export type { DeviceInfo } from './platform/DeviceInfo.js'
 export { FEATURES, unavailableReason } from './platform/Capabilities.js'
 export { parseAppInfo } from './platform/appInfo.js'
+export { disableAnimations } from './platform/animations.js'
 export const RECORD_ACTION: unique symbol = Symbol('moblight.recordAction')
 export const WAIT_FOR_NODE: unique symbol = Symbol('moblight.waitForNode')
 export const CAPTURE_SCREEN: unique symbol = Symbol('moblight.captureScreen')

@@ -445,7 +445,11 @@ export interface InteractRequest {
     | GestureAction
     | undefined;
   /** no action: succeed once the node is visible (with scroll_into_view, scroll to it) */
-  reveal?: boolean | undefined;
+  reveal?:
+    | boolean
+    | undefined;
+  /** ACTION_CLICK on the resolved node: lands wherever its window is drawn (e.g. mid-animation) */
+  click?: boolean | undefined;
   scroll_into_view: boolean;
   wait: InteractWaitOptions | undefined;
 }
@@ -3415,6 +3419,7 @@ function createBaseInteractRequest(): InteractRequest {
     scroll_content: undefined,
     swipe_finger: undefined,
     reveal: undefined,
+    click: undefined,
     scroll_into_view: false,
     wait: undefined,
   };
@@ -3448,6 +3453,9 @@ export const InteractRequest = {
     }
     if (message.reveal !== undefined) {
       writer.uint32(128).bool(message.reveal);
+    }
+    if (message.click !== undefined) {
+      writer.uint32(136).bool(message.click);
     }
     if (message.scroll_into_view !== false) {
       writer.uint32(168).bool(message.scroll_into_view);
@@ -3528,6 +3536,13 @@ export const InteractRequest = {
 
           message.reveal = reader.bool();
           continue;
+        case 17:
+          if (tag !== 136) {
+            break;
+          }
+
+          message.click = reader.bool();
+          continue;
         case 21:
           if (tag !== 168) {
             break;
@@ -3562,6 +3577,7 @@ export const InteractRequest = {
       scroll_content: isSet(object.scroll_content) ? GestureAction.fromJSON(object.scroll_content) : undefined,
       swipe_finger: isSet(object.swipe_finger) ? GestureAction.fromJSON(object.swipe_finger) : undefined,
       reveal: isSet(object.reveal) ? globalThis.Boolean(object.reveal) : undefined,
+      click: isSet(object.click) ? globalThis.Boolean(object.click) : undefined,
       scroll_into_view: isSet(object.scroll_into_view) ? globalThis.Boolean(object.scroll_into_view) : false,
       wait: isSet(object.wait) ? InteractWaitOptions.fromJSON(object.wait) : undefined,
     };
@@ -3596,6 +3612,9 @@ export const InteractRequest = {
     if (message.reveal !== undefined) {
       obj.reveal = message.reveal;
     }
+    if (message.click !== undefined) {
+      obj.click = message.click;
+    }
     if (message.scroll_into_view !== false) {
       obj.scroll_into_view = message.scroll_into_view;
     }
@@ -3625,6 +3644,7 @@ export const InteractRequest = {
       ? GestureAction.fromPartial(object.swipe_finger)
       : undefined;
     message.reveal = object.reveal ?? undefined;
+    message.click = object.click ?? undefined;
     message.scroll_into_view = object.scroll_into_view ?? false;
     message.wait = (object.wait !== undefined && object.wait !== null)
       ? InteractWaitOptions.fromPartial(object.wait)

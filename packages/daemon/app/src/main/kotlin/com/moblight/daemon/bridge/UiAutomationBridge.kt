@@ -59,6 +59,30 @@ class UiAutomationBridge(private val uiAuto: UiAutomation) {
         return roots
     }
 
+    /**
+     * Whether the window holding [nodeKey] takes input: it has focus, or the
+     * focused window is its own app's (a non-focusable popup). Another app's
+     * window - a permission dialog animating in over the app, an app launching
+     * over the launcher - shows its nodes before it gets focus and drops input
+     * until then. True when the key names no known window.
+     */
+    fun acceptsInput(nodeKey: String): Boolean {
+        val id = WINDOW_KEY.find(nodeKey)?.groupValues?.get(1)?.toIntOrNull() ?: return true
+        val windows = uiAuto.windows
+        val window = windows.firstOrNull { it.id == id } ?: return true
+        if (window.isFocused) return true
+        val focused = windows.firstOrNull { it.isFocused } ?: return false
+        return focused.root?.packageName == window.root?.packageName
+    }
+
+    /** The live node behind [nodeKey], followed down its tree path (see flattenNode). */
+    fun nodeAt(nodeKey: String): AccessibilityNodeInfo? {
+        val path = nodeKey.substringAfterLast(':').split('/')
+        var node = windowRoots().firstOrNull { it.path == path[0] }?.root ?: return null
+        for (index in path.drop(1)) node = node.getChild(index.toIntOrNull() ?: return null) ?: return null
+        return node
+    }
+
     private fun typeName(type: Int): String = when (type) {
         AccessibilityWindowInfo.TYPE_APPLICATION           -> "application"
         AccessibilityWindowInfo.TYPE_SYSTEM                -> "system"
@@ -199,3 +223,6 @@ class UiAutomationBridge(private val uiAuto: UiAutomation) {
         return h
     }
 }
+
+/** The window id in a node key: `…:w128/0/1` or `w128/0/1`. */
+private val WINDOW_KEY = Regex("""(?:^|:)w(\d+)(?:/|$)""")

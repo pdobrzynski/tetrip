@@ -389,6 +389,9 @@ class DeviceServiceImpl(
             InteractRequest.ActionCase.TAP ->
                 gestures.tap(cx, cy)
 
+            InteractRequest.ActionCase.CLICK ->
+                gestures.click(node)
+
             InteractRequest.ActionCase.LONG_PRESS ->
                 gestures.longPress(cx, cy)
 
@@ -516,7 +519,8 @@ class DeviceServiceImpl(
             if (node != null &&
                 node.visible &&
                 (node.enabled || request.actionCase == InteractRequest.ActionCase.REVEAL) &&
-                (!needsEditable || node.editable)
+                (!needsEditable || node.editable) &&
+                (!request.isPress() || bridge.acceptsInput(node.nodeKey))
             ) {
                 if (request.scrollIntoView && !edgeScrolled) {
                     edgeScrolled = true
@@ -748,3 +752,9 @@ class DeviceServiceImpl(
         }
     }
 }
+
+/** Taps, long-presses and clicks: actions that need the target's window to take input. */
+private fun InteractRequest.isPress(): Boolean =
+    actionCase == InteractRequest.ActionCase.TAP ||
+    actionCase == InteractRequest.ActionCase.LONG_PRESS ||
+    actionCase == InteractRequest.ActionCase.CLICK

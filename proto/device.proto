@@ -203,6 +203,7 @@ message InteractRequest {
     GestureAction scroll_content = 14;  // swipe in content direction ('down' = finger swipes up)
     GestureAction swipe_finger   = 15;  // swipe in finger direction ('left' = finger moves left)
     bool          reveal         = 16;  // no action: succeed once the node is visible (with scroll_into_view, scroll to it)
+    bool          click          = 17;  // ACTION_CLICK on the resolved node: lands wherever its window is drawn (e.g. mid-animation)
   }
 
   bool scroll_into_view = 21;

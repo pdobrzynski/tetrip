@@ -192,7 +192,12 @@ jobs:
             # notifications, app update) - not yet verified on API 28/30.
             # Exits 1 on any test failure. One line: the emulator runner executes each line separately.
             # On failure, dump what is on screen and why the app is not in front, then fail.
-            timeout 30m pnpm mob:run examples/individual/forms.individual.test.ts examples/individual/async.individual.test.ts examples/batch/e2e-flow.batch.test.ts $([ "${{ matrix.api-level }}" = "34" ] && echo examples/individual/lifecycle.individual.test.ts examples/individual/interruptions.individual.test.ts examples/individual/api.individual.test.ts examples/individual/network.individual.test.ts examples/individual/notifications.individual.test.ts examples/individual/update.individual.test.ts) || { echo '--- focus ---'; adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'; echo '--- testapp pid ---'; adb shell pidof com.nova.testapp; echo '--- logcat ---'; adb logcat -d -s moblight:V AndroidRuntime:V ActivityManager:V ActivityTaskManager:V | tail -n 300; mkdir -p results; adb exec-out screencap -p > results/failure-screen.png; exit 1; }
+            timeout 30m pnpm mob:run examples/individual/forms.individual.test.ts examples/individual/async.individual.test.ts examples/batch/e2e-flow.batch.test.ts $([ "${{ matrix.api-level }}" = "34" ] && echo examples/individual/lifecycle.individual.test.ts examples/individual/interruptions.individual.test.ts examples/individual/api.individual.test.ts examples/individual/network.individual.test.ts examples/individual/notifications.individual.test.ts examples/individual/update.individual.test.ts) || { echo '--- focus ---'; adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'; echo '--- testapp pid ---'; adb shell pidof com.nova.testapp; echo '--- logcat ---'; adb logcat -d -s moblight:V AndroidRuntime:V ActivityManager:V ActivityTaskManager:V | tail -n 300; mkdir -p results; adb exec-out screencap -p > results/failure-screen.png; touch results/.failed; }
+
+            # The emulator can hang in its own shutdown after the runner's `emu kill` (seen on API 28),
+            # keeping the step open long after the tests passed; stop it here, then report the result.
+            pkill -9 -f "${ANDROID_HOME}/[e]mulator/" || true
+            test ! -f results/.failed
 
       - name: Upload test results
         if: always()
@@ -351,7 +356,12 @@ jobs:
             adb install -r apps/testapp/app/build/outputs/apk/debug/app-debug.apk
             pnpm mob:install
             pnpm mob:connect --timeout 30000 || { adb logcat -d -s moblight:V AndroidRuntime:V ActivityManager:V | tail -n 300; exit 1; }
-            timeout 15m pnpm mob:run examples/individual/push.individual.test.ts || { echo '--- focus ---'; adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'; adb shell dumpsys power | grep -E 'mWakefulness=|mHoldingDisplaySuspendBlocker'; echo '--- push log ---'; adb logcat -d -s NovaPush:V FirebaseMessaging:V AndroidRuntime:V ActivityTaskManager:I | tail -n 200; mkdir -p results; adb exec-out screencap -p > results/failure-screen.png; exit 1; }
+            timeout 15m pnpm mob:run examples/individual/push.individual.test.ts || { echo '--- focus ---'; adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'; adb shell dumpsys power | grep -E 'mWakefulness=|mHoldingDisplaySuspendBlocker'; echo '--- push log ---'; adb logcat -d -s NovaPush:V FirebaseMessaging:V AndroidRuntime:V ActivityTaskManager:I | tail -n 200; mkdir -p results; adb exec-out screencap -p > results/failure-screen.png; touch results/.failed; }
+
+            # The emulator can hang in its own shutdown after the runner's `emu kill` (seen on API 28),
+            # keeping the step open long after the tests passed; stop it here, then report the result.
+            pkill -9 -f "${ANDROID_HOME}/[e]mulator/" || true
+            test ! -f results/.failed
 
       - name: Remove Firebase files
         if: always() && steps.fcm.outputs.enabled == 'true'

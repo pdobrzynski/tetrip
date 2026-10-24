@@ -139,9 +139,6 @@ const CALL_IDLE = 0
 const CALL_RINGING = 1
 const CALL_OFFHOOK = 2
 
-/** Longest wait for a permission dialog to settle before the 'permission' event goes out anyway. */
-const PERMISSION_DIALOG_READY_MS = 3_000
-
 /** How often a wait on device state (rotation, screen on/off) re-checks it. */
 const SHELL_POLL_MS = 100
 
@@ -232,9 +229,7 @@ export class Device {
       const permDialog = detectPermissionDialog(event, this.grpc, this.treeCache)
       if (permDialog && !this._permissionDialogOpen) {
         this._permissionDialogOpen = true
-        void this.permissionDialogReady().then(() => {
-          if (this._permissionDialogOpen) this.publicEmitter.emit('permission', permDialog)
-        })
+        this.publicEmitter.emit('permission', permDialog)
       }
       const anrDialog = detectAnrDialog(event, this.grpc, this.treeCache)
       if (anrDialog && !this._anrDialogOpen) {
@@ -1623,28 +1618,6 @@ export class Device {
     this.permissionLocale = { packageName: pkg, previous }
   }
 
-  /**
-   * Resolves once the permission dialog's buttons are in the tree and stopped
-   * moving. The dialog is detected on its first nodes, while it still animates
-   * in (on Samsung it slides up from the bottom edge); a tap aimed at a button
-   * then lands where it was a moment ago. So the 'permission' event - and with
-   * it waitForPermission() - hands out the dialog only once it can be used.
-   */
-  private async permissionDialogReady(): Promise<void> {
-    const until = Date.now() + PERMISSION_DIALOG_READY_MS
-    let previous = ''
-    while (Date.now() < until) {
-      this.treeCache.invalidate()
-      const buttons = await this.treeCache
-        .get()
-        .then(() => permissionButtonBounds(this.treeCache.query({})))
-        .catch(() => '')
-      if (buttons && buttons === previous) return
-      previous = buttons
-      await new Promise((r) => setTimeout(r, SHELL_POLL_MS))
-    }
-  }
-
   private async forceStop(packageId: string): Promise<void> {
     await this.tunnel.shell('am', 'force-stop', packageId)
     this.forceStoppedAt.set(packageId, Date.now())
@@ -1990,12 +1963,4 @@ function hasSystemUi(nodes: AccessibilityNode[]): boolean {
 /** The APK file name(s), for messages and the trace. */
 function apkLabel(apk: string | string[]): string {
   return (Array.isArray(apk) ? apk : [apk]).map((f) => path.basename(f)).join(' + ')
-}
-
-/** Where the permission dialog's buttons are, as one comparable string; '' when none is in the tree. */
-function permissionButtonBounds(nodes: AccessibilityNode[]): string {
-  return nodes
-    .filter((n) => /:id\/permission_\w*button$/.test(n.resource_id))
-    .map((n) => `${n.resource_id}@${n.bounds.left},${n.bounds.top},${n.bounds.right},${n.bounds.bottom}`)
-    .join(';')
 }

@@ -191,6 +191,17 @@ class GestureExecutor(private val uiAuto: UiAutomation, private val bridge: UiAu
         return result
     }
 
+    /**
+     * ACTION_CLICK on [target] itself - not on whatever is at its position, so a
+     * window that is still animating in or re-laying out cannot move another node
+     * under it.
+     */
+    fun click(target: AccessibilityNode): Boolean {
+        val node = bridge.nodeAt(target.nodeKey) ?: return false
+        if ((node.viewIdResourceName ?: "") != target.resourceId) return false
+        return node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+    }
+
     private fun clickNodeAt(x: Int, y: Int): Boolean {
         val root = uiAuto.rootInActiveWindow ?: return false
         return findDeepestClickableAt(root, x, y)

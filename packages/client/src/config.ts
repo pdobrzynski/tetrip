@@ -18,6 +18,15 @@ export interface MoblightConfig {
     timeout?: number
   }
 
+  /**
+   * Device animations during `moblight run`. `false` sets the window, transition
+   * and animator scales to 0 on every device for the run and restores them after:
+   * faster, steadier tests of the app's own features. Keep `true` to test the app
+   * as users see it - taps then wait for screens to settle.
+   * @default true
+   */
+  animations?: boolean
+
   /** Number of retry attempts on transient errors. Applied to all makeTest() calls. @default 0 */
   retries?: number
 

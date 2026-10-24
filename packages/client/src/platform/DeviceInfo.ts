@@ -60,7 +60,8 @@ export async function detectDeviceInfo(
   serial: string,
   shell: (script: string) => Promise<string>
 ): Promise<DeviceInfo> {
-  const out = await shell(`getprop; echo ${GMS_MARKER}; pm path com.google.android.gms 2>/dev/null`)
+  // `pm path` exits 1 without Play services, and adb passes the exit code on - `true` keeps the script from failing.
+  const out = await shell(`getprop; echo ${GMS_MARKER}; pm path com.google.android.gms 2>/dev/null; true`)
   const [propsPart = '', gmsPart = ''] = out.split(GMS_MARKER)
   const props = parseGetprop(propsPart)
   const port = consolePortOf(serial)

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { classifyDevice, parseGetprop, transportOf, describeDevice } from '../platform/DeviceInfo.js'
+import { classifyDevice, detectDeviceInfo, parseGetprop, transportOf, describeDevice } from '../platform/DeviceInfo.js'
 import type { DeviceInfo } from '../platform/DeviceInfo.js'
 import { unavailableReason, FCM_SERVICE_ACCOUNT_ENV } from '../platform/Capabilities.js'
 import { extraArgs, parseResolvedActivity, permissionExists } from '../platform/launch.js'
@@ -31,6 +31,16 @@ const info = (over: Partial<DeviceInfo> = {}): DeviceInfo => ({
 })
 
 describe('device detection', () => {
+  it('detects a device without Play services (the script must not fail when pm path finds nothing)', async () => {
+    // adb returns the script's exit code, so its last command has to succeed.
+    const shell = async (script: string) => {
+      if (!/;\s*true\s*$/.test(script)) throw new Error('exit code 1')
+      return '[ro.build.version.sdk]: [28]\n__moblight_gms__\n'
+    }
+    const info = await detectDeviceInfo('R58M123ABC', shell)
+    expect(info).toMatchObject({ sdkInt: 28, hasPlayServices: false, kind: 'physical' })
+  })
+
   it('parses getprop output', () => {
     expect(EMULATOR_PROPS['ro.boot.qemu']).toBe('1')
     expect(EMULATOR_PROPS['ro.build.version.sdk']).toBe('34')

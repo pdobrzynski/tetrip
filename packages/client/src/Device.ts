@@ -787,7 +787,8 @@ export class Device {
     stack: string
   ): Promise<void> {
     const until = Date.now() + timeout
-    while (!done(await this.tunnel.shellScript(script))) {
+    // The scripts end in `grep`, which exits 1 when nothing matches yet - that means "not yet", not an error.
+    while (!done(await this.tunnel.shellScript(`${script}; true`))) {
       if (Date.now() >= until) throw userError(message, stack)
       await new Promise((r) => setTimeout(r, SHELL_POLL_MS))
     }
@@ -1546,7 +1547,7 @@ export class Device {
           if (!timedOut) throw err
           if (Date.now() >= deadline) {
             throw userError(
-              `Timed out after ${timeout}ms\n\n  ${label} - waiting for the app to reach the foreground`,
+              `Timed out after ${timeout}ms\n\n  ${label} - waiting for the app to reach the foreground${await this.screenOffHint()}`,
               stack
             )
           }
@@ -1562,6 +1563,17 @@ export class Device {
       // Starts sent to the dead process's task are swallowed until the task is reset.
       await this.forceStop(packageId)
     }
+  }
+
+  /** An explanation to add to a launch timeout when the screen is off - the app starts behind the lock screen, invisible. */
+  private async screenOffHint(): Promise<string> {
+    const out = await this.tunnel.shellScript('dumpsys power | grep mWakefulness=; true').catch(() => '')
+    const state = parseWakefulness(out)
+    if (!state || state === 'Awake') return ''
+    return (
+      `\n\n  The device's screen is off (${state}), so the app started behind the lock screen.` +
+      `\n  Wake it first (device.unlock()), or keep it on while charging: adb shell svc power stayon true`
+    )
   }
 
   private async forceStop(packageId: string): Promise<void> {

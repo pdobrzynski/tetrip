@@ -342,12 +342,13 @@ jobs:
           script: |
             set -e
             adb shell svc power stayon true
+            adb shell locksettings set-disabled true
             adb shell input keyevent KEYCODE_WAKEUP
             adb shell wm dismiss-keyguard
             adb install -r apps/testapp/app/build/outputs/apk/debug/app-debug.apk
             pnpm mob:install
             pnpm mob:connect --timeout 30000 || { adb logcat -d -s moblight:V AndroidRuntime:V ActivityManager:V | tail -n 300; exit 1; }
-            pnpm mob:run examples/individual/push.individual.test.ts || { echo '--- push log ---'; adb logcat -d -s NovaPush:V FirebaseMessaging:V AndroidRuntime:V | tail -n 200; mkdir -p results; adb exec-out screencap -p > results/failure-screen.png; exit 1; }
+            pnpm mob:run examples/individual/push.individual.test.ts || { echo '--- focus ---'; adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'; adb shell dumpsys power | grep -E 'mWakefulness=|mHoldingDisplaySuspendBlocker'; echo '--- push log ---'; adb logcat -d -s NovaPush:V FirebaseMessaging:V AndroidRuntime:V ActivityTaskManager:I | tail -n 200; mkdir -p results; adb exec-out screencap -p > results/failure-screen.png; exit 1; }
 
       - name: Remove Firebase files
         if: always() && steps.fcm.outputs.enabled == 'true'

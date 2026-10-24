@@ -1547,7 +1547,7 @@ export class Device {
           if (!timedOut) throw err
           if (Date.now() >= deadline) {
             throw userError(
-              `Timed out after ${timeout}ms\n\n  ${label} - waiting for the app to reach the foreground${await this.screenOffHint()}`,
+              `Timed out after ${timeout}ms\n\n  ${label} - waiting for the app to reach the foreground${await this.launchTimeoutHint()}`,
               stack
             )
           }
@@ -1565,15 +1565,30 @@ export class Device {
     }
   }
 
-  /** An explanation to add to a launch timeout when the screen is off - the app starts behind the lock screen, invisible. */
-  private async screenOffHint(): Promise<string> {
-    const out = await this.tunnel.shellScript('dumpsys power | grep mWakefulness=; true').catch(() => '')
+  /**
+   * What to add to a launch timeout: a screen that is off (the app starts behind
+   * the lock screen, invisible), an "isn't responding" dialog over it, or else
+   * the window that is in front instead.
+   */
+  private async launchTimeoutHint(): Promise<string> {
+    const out = await this.tunnel
+      .shellScript('dumpsys power | grep mWakefulness=; dumpsys window | grep -m1 mCurrentFocus=; true')
+      .catch(() => '')
     const state = parseWakefulness(out)
-    if (!state || state === 'Awake') return ''
-    return (
-      `\n\n  The device's screen is off (${state}), so the app started behind the lock screen.` +
-      `\n  Wake it first (device.unlock()), or keep it on while charging: adb shell svc power stayon true`
-    )
+    if (state && state !== 'Awake') {
+      return (
+        `\n\n  The device's screen is off (${state}), so the app started behind the lock screen.` +
+        `\n  Wake it first (device.unlock()), or keep it on while charging: adb shell svc power stayon true`
+      )
+    }
+    if (isAnrDialogPresent({ nodes: this.treeCache.query({}) })) {
+      return (
+        `\n\n  An "isn't responding" dialog covers the screen, and Android hides the windows behind it.` +
+        `\n  Dismiss such dialogs as they appear:  device.on('anr', (dialog) => dialog.close())`
+      )
+    }
+    const focus = /mCurrentFocus=(.*)/.exec(out)?.[1]?.trim()
+    return focus ? `\n\n  In front instead: ${focus}` : ''
   }
 
   private async forceStop(packageId: string): Promise<void> {

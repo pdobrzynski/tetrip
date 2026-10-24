@@ -16,6 +16,19 @@ export async function dismissLeftoverDialog(device: Device): Promise<void> {
   if (await deny.isVisible()) await deny.tap()
 }
 
+/**
+ * Closes "isn't responding" dialogs of other apps - on a slow emulator the
+ * launcher often freezes, and its dialog hides the app from the tree. Closes
+ * one that is already open and every one that appears later.
+ */
+export async function closeSystemAnrs(device: Device): Promise<void> {
+  device.on('anr', (dialog) => {
+    if (dialog.appLabel !== 'NovaTestApp') dialog.close().catch(() => {})
+  })
+  const close = device.getById('aerr_close')
+  if (await close.isVisible()) await close.tap()
+}
+
 /** Cold-starts the app (keeping its data and permissions); resolves on the login screen. */
 export async function openLogin(device: Device): Promise<void> {
   await dismissLeftoverDialog(device)

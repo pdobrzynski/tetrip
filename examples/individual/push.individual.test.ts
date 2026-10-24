@@ -12,11 +12,12 @@
 
 import { makeTest, expect } from '../../packages/client/src/fixtures'
 import type { Device } from '../../packages/client/src/Device'
-import { APP, openScreen } from '../support/app'
+import { APP, closeSystemAnrs, openScreen } from '../support/app'
 
 const test = makeTest({
   api: true,
   reset: async (device) => {
+    await closeSystemAnrs(device)
     await device.resetApp(APP, { permissions: ['android.permission.POST_NOTIFICATIONS'] })
     await device.getById('input_email').waitFor({ timeout: 15_000 })
   },

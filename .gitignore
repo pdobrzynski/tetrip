@@ -33,7 +33,7 @@ screenshots/
 results/
 *-visual/
 
-# Firebase service account keys (secrets - never commit)
+# Firebase service account keys
 tetrip-cf4f6-*.json
 *-firebase-adminsdk-*.json
 *service-account*.json

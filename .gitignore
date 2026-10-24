@@ -32,3 +32,11 @@ coverage/
 screenshots/
 results/
 *-visual/
+
+# Firebase service account keys (secrets - never commit)
+tetrip-cf4f6-*.json
+*-firebase-adminsdk-*.json
+*service-account*.json
+
+# Firebase app config for FCM builds of testapp (CI writes it from the GOOGLE_SERVICES_JSON secret)
+apps/testapp/app/google-services.json

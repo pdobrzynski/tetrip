@@ -1,6 +1,7 @@
 import { Command } from 'commander'
 import { loadConfig } from '../config'
 import { detectDevices, execAdb } from '../adb'
+import { undoLeftovers } from './connect'
 
 async function loadPool(): Promise<typeof import('@moblight/client/pool')> {
   return await import('@moblight/client/pool')
@@ -35,6 +36,7 @@ async function disconnectOne(serial: string, localPort: number): Promise<void> {
   const { removeToken } = await import('@moblight/client/internal')
   const serialArgs = ['-s', serial]
   removeToken(serial)
+  await undoLeftovers(serial).catch(() => {})
   try {
     await execAdb([...serialArgs, 'shell', 'am', 'force-stop', 'com.moblight.daemon'])
     console.log(`  ${serial}  daemon stopped`)

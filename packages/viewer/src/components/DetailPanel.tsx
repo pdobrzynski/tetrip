@@ -169,6 +169,31 @@ function StepFields({ step }: { step: Step }) {
       </Section>
     )
   }
+  if (step.type === 'system') {
+    const e = step.entry
+    return (
+      <Section title="Device">
+        <Field k="action" v={e.action} />
+        {e.detail !== undefined && <Field k="detail" v={e.detail} />}
+        {e.durationMs !== undefined && <Field k="duration" v={`${e.durationMs}ms`} />}
+        <Field k="at" v={`${e.ms}ms`} />
+      </Section>
+    )
+  }
+  if (step.type === 'net') {
+    const e = step.entry
+    return (
+      <Section title="Request">
+        <Field k="request" v={`${e.method} ${e.path}`} />
+        <Field k="response" v={e.failure ?? String(e.status ?? '')} />
+        {!e.matched && <Field k="route" v="none matched - the test fails" />}
+        <Field k="duration" v={`${e.durationMs}ms`} />
+        {e.requestBody && <Field k="request body" v={e.requestBody} />}
+        {e.responseBody && <Field k="response body" v={e.responseBody} />}
+        <Field k="at" v={`${e.ms}ms`} />
+      </Section>
+    )
+  }
   return null
 }
 

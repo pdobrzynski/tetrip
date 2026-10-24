@@ -94,6 +94,30 @@ export interface MoblightConfig {
     verbose?: boolean
   }
 
+  /**
+   * Mock server for the app's API calls (`device.route()`). The app reaches it
+   * at `http://localhost:<devicePort>`, passed as the `<extra>` launch extra.
+   */
+  api?: {
+    /** @default 8765 */
+    devicePort?: number
+    /** Name of the launch extra carrying the base URL. @default 'baseUrl' */
+    extra?: string
+  }
+
+  /** Real push messages (`device.sendPush()`). */
+  push?: {
+    fcm?: {
+      /**
+       * Path to the Firebase service account key (JSON), relative to the
+       * project root. A secret: keep it out of the repository. The
+       * `MOBLIGHT_FCM_SERVICE_ACCOUNT` environment variable overrides it.
+       * @example process.env.FCM_KEY_FILE
+       */
+      serviceAccount?: string
+    }
+  }
+
   visualTesting?: {
     /** Directory for reference PNGs. Default: auto-computed as `{testFileDir}/{testFile}-visual` next to each test file. */
     snapshotDir?: string

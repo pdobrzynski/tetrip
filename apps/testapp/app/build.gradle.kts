@@ -3,6 +3,10 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// Real push messages need Firebase: build with -Pfcm=true (and app/google-services.json).
+val fcm = providers.gradleProperty("fcm").orNull == "true"
+if (fcm) apply(plugin = "com.google.gms.google-services")
+
 android {
     namespace = "com.nova.testapp"
     compileSdk = 34
@@ -11,13 +15,26 @@ android {
         applicationId = "com.nova.testapp"
         minSdk = 28
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        // Older and newer builds for update tests: -PversionCode=2 -PversionName=2.0
+        versionCode = providers.gradleProperty("versionCode").orNull?.toInt() ?: 1
+        versionName = providers.gradleProperty("versionName").orNull ?: "1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    // A test-only key, committed so every machine and CI signs testapp alike
+    // (builds signed with different keys cannot update each other).
+    signingConfigs {
+        getByName("debug") {
+            storeFile = rootProject.file("keystore/moblight-test.jks")
+            storePassword = "moblight"
+            keyAlias = "moblight-test"
+            keyPassword = "moblight"
+        }
     }
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     composeOptions {
         kotlinCompilerExtensionVersion = "1.5.8"
@@ -29,6 +46,7 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+    sourceSets["main"].java.srcDir(if (fcm) "src/fcm/kotlin" else "src/nofcm/kotlin")
 }
 
 dependencies {
@@ -42,5 +60,12 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.7.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
+    implementation("com.squareup.retrofit2:retrofit:2.11.0")
+    implementation("com.squareup.retrofit2:converter-gson:2.11.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    if (fcm) {
+        implementation(platform("com.google.firebase:firebase-bom:33.1.2"))
+        implementation("com.google.firebase:firebase-messaging")
+    }
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

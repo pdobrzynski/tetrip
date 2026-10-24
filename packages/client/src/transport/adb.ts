@@ -49,9 +49,12 @@ export function adbPath(): string {
 }
 
 /** Runs adb with `args`. A missing adb binary rejects with {@link ADB_NOT_FOUND_MESSAGE}. */
-export async function execAdb(args: string[]): Promise<{ stdout: string; stderr: string }> {
+export async function execAdb(
+  args: string[],
+  { timeout }: { timeout?: number } = {}
+): Promise<{ stdout: string; stderr: string }> {
   try {
-    return await execFileAsync(adbPath(), args)
+    return await execFileAsync(adbPath(), args, { timeout })
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') throw new Error(ADB_NOT_FOUND_MESSAGE)
     throw err

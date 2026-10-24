@@ -10,6 +10,7 @@
     "test": "node packages/cli/dist/index.js run",
     "proto:gen": "bash scripts/gen-proto.sh",
     "daemon:build": "bash scripts/build-daemon.sh",
+    "testapp:versions": "bash scripts/testapp-versions.sh",
     "pulse": "ts-node packages/cli/src/index.ts",
     "mob:install": "node packages/cli/dist/index.js install",
     "mob:connect": "node packages/cli/dist/index.js connect",

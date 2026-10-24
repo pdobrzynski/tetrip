@@ -104,6 +104,29 @@ export type PermissionTraceEntry = {
   permission: string
 }
 
+/** A device-level operation: lifecycle, settings, network, notifications. */
+export type SystemTraceEntry = {
+  ms: number
+  kind: 'system'
+  action: string
+  detail?: string
+  durationMs?: number
+}
+
+/** A request the app sent to moblight's mock server, with the response (or simulated failure). */
+export type NetworkTraceEntry = {
+  ms: number
+  kind: 'network'
+  method: string
+  path: string
+  status?: number
+  matched: boolean
+  durationMs: number
+  requestBody?: string
+  responseBody?: string
+  failure?: string
+}
+
 export type ScreenshotTraceEntry = {
   ms: number
   kind: 'screenshot'
@@ -118,12 +141,16 @@ export type TraceEntry =
   | ActionTraceEntry
   | NavigationTraceEntry
   | PermissionTraceEntry
+  | SystemTraceEntry
+  | NetworkTraceEntry
   | ScreenshotTraceEntry
 
 export type Step =
   | { type: 'action'; index: number; entry: ActionTraceEntry; events: UITraceEntry[]; ssUrl: string | null }
   | { type: 'nav'; index: number; entry: NavigationTraceEntry; events: UITraceEntry[]; ssUrl: string | null }
   | { type: 'perm'; index: number; entry: PermissionTraceEntry; events: UITraceEntry[]; ssUrl: string | null }
+  | { type: 'system'; index: number; entry: SystemTraceEntry; events: UITraceEntry[]; ssUrl: string | null }
+  | { type: 'net'; index: number; entry: NetworkTraceEntry; events: UITraceEntry[]; ssUrl: string | null }
   | { type: 'failure'; index: number; entry: ScreenshotTraceEntry; events: UITraceEntry[]; ssUrl: string | null }
 
 export type StepType = Step['type']

@@ -90,6 +90,14 @@ export async function connectDevice(serial: string, localPort: number, timeoutMs
   writeToken(serial, token)
 
   await waitForDaemon(serial, localPort, timeoutMs)
+  await undoLeftovers(serial)
+}
+
+/** Undoes device-wide changes (dark mode, network, …) that a crashed test run never restored. */
+export async function undoLeftovers(serial: string): Promise<void> {
+  const { replayRestoreFile } = await import('@moblight/client/internal')
+  const restored = await replayRestoreFile(serial)
+  if (restored.length) console.log(`  ${serial}  undid changes left by an earlier run: ${restored.join(', ')}`)
 }
 
 /**

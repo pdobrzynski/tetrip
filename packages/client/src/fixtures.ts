@@ -3,14 +3,15 @@ import type { TestAPI } from 'vitest'
 import { writeFileSync, mkdirSync } from 'fs'
 import { join } from 'path'
 import { performance } from 'perf_hooks'
-import { Device, NavigationEvent } from './Device.js'
+import { Device, NavigationEvent, SystemEvent } from './Device.js'
 import { UIEvent } from './session/EventStream.js'
 import { PermissionDialog } from './session/PermissionDialog.js'
 import { ActionEvent } from './Locator.js'
 import { MoblightConfig, TraceMode } from './config.js'
 import { PoolClient } from './pool/PoolClient.js'
 import { Diagnostics } from './diag/Diagnostics.js'
-import { CAPTURE_SCREEN, setTestFilepath } from './internal.js'
+import { CAPTURE_SCREEN, CHECK_REQUESTS, ENABLE_API, END_TEST, setTestFilepath } from './internal.js'
+import type { NetworkEvent } from './api/MockServer.js'
 import type { DiagnosticEvent } from './generated/device.js'
 import AdmZip from 'adm-zip'
 
@@ -125,6 +126,10 @@ type ActionTraceEntry = { ms: number; kind: 'action' } & ActionEvent
 
 type NavigationTraceEntry = { ms: number; kind: 'navigation' } & NavigationEvent
 
+type SystemTraceEntry = { ms: number; kind: 'system' } & SystemEvent
+
+type NetworkTraceEntry = { ms: number; kind: 'network' } & NetworkEvent
+
 type ScreenshotTraceEntry = {
   ms: number
   kind: 'screenshot'
@@ -150,6 +155,8 @@ type TraceEntry =
   | PermissionTraceEntry
   | ActionTraceEntry
   | NavigationTraceEntry
+  | SystemTraceEntry
+  | NetworkTraceEntry
   | ScreenshotTraceEntry
 
 function slug(s: string): string {
@@ -179,6 +186,7 @@ function updateTraceIndex(traceDir: string, entry: IndexEntry): void {
 
 type DeviceFixtures = {
   device: Device
+  _endTest: void
   _trace: void
   _reset: void
 }
@@ -205,6 +213,7 @@ type MultiDeviceFixtures<Names extends readonly string[]> = {
   [K in Names[number]]: Device
 } & {
   _devicesMap: Map<string, Device>
+  _endTest: void
   _trace: void
   _reset: void
 }
@@ -273,6 +282,13 @@ export type MakeTestOptions = {
    * the offending test is easy to identify.
    */
   stateCheck?: (device: Device) => Promise<void>
+  /**
+   * Point the app at moblight's mock server: every cold launch in these tests
+   * (`launchApp`, `resetApp`, also inside `reset`) passes the server's URL as
+   * the `baseUrl` launch extra. Use `device.route()` to answer requests.
+   * @default false
+   */
+  api?: boolean
   /** Number of retry attempts on transient errors. @default 0 */
   retries?: number
   /** Override which errors trigger a retry. */
@@ -462,11 +478,20 @@ function installTraceListeners(device: Device, opts: TraceListenerOpts): { state
   const navigationListener = (event: NavigationEvent) => {
     state.entries.push({ ms: Date.now() - state.t0, kind: 'navigation', ...event })
   }
+  const systemListener = (event: SystemEvent) => {
+    state.entries.push({ ms: Date.now() - state.t0, kind: 'system', ...event })
+  }
+  const requestListener = (event: NetworkEvent) => {
+    // Stamped when the request arrived, so it sits before the UI change it caused.
+    state.entries.push({ ms: Date.now() - event.durationMs - state.t0, kind: 'network', ...event })
+  }
 
   device.on('*', uiListener)
   device.on('permission', permissionListener)
   device.on('action', actionListener)
   device.on('navigation', navigationListener)
+  device.on('system', systemListener)
+  device.on('request', requestListener)
 
   return {
     state,
@@ -475,6 +500,8 @@ function installTraceListeners(device: Device, opts: TraceListenerOpts): { state
       device.off('permission', permissionListener)
       device.off('action', actionListener)
       device.off('navigation', navigationListener)
+      device.off('system', systemListener)
+      device.off('request', requestListener)
       state.detachDiagnostics()
     },
   }
@@ -753,6 +780,24 @@ async function runTraceFixture(opts: {
   })
 }
 
+/**
+ * After each test, undoes the device-wide changes it made (dark mode, network,
+ * …) and clears the mock server - with every scope, so nothing leaks into the
+ * next test. `_trace` depends on this fixture, so this runs after the trace
+ * and its failure screenshot are saved. Never throws: a throwing teardown
+ * would skip the other fixtures' cleanup.
+ */
+async function runEndTest(devices: Iterable<Device>, use: () => Promise<void>): Promise<void> {
+  try {
+    await use()
+  } finally {
+    for (const device of devices) {
+      const warnings = await device[END_TEST]().catch((err: Error) => [err.message])
+      for (const w of warnings) process.stderr.write(`[moblight] ${device.info.serial}: ${w}\n`)
+    }
+  }
+}
+
 /** Run stateCheck() and reset() with consistent error wrapping. `arg` is a Device or a Record<name, Device>. */
 async function runGuards<A>(
   arg: A,
@@ -812,14 +857,17 @@ function makeRetryBody<F extends (this: unknown, ...args: any[]) => Promise<void
     reset?: (arg: any) => Promise<void>
   }
 ): F {
-  return async function (this: unknown, ...args: Parameters<F>) {
+  const wrapped = async function (this: unknown, ...args: Parameters<F>) {
     const { devices, resetArg } = opts.getDevices(args)
     for (let attempt = 0; ; attempt++) {
       const failure = streamFailure(devices)
       if (failure) throw new Error(failure)
       opts.retryState.count = attempt
       try {
-        return await fn.apply(this, args)
+        await fn.apply(this, args)
+        // A request the mock server had no route for fails the test.
+        for (const device of devices) device[CHECK_REQUESTS]()
+        return
       } catch (err) {
         const failureAfter = streamFailure(devices)
         if (failureAfter) {
@@ -838,13 +886,16 @@ function makeRetryBody<F extends (this: unknown, ...args: any[]) => Promise<void
         }
       }
     }
-  } as F
+  }
+  // Vitest reads the fixtures a test uses from its source (`({ device }) => …`), so show it the original.
+  Object.defineProperty(wrapped, 'toString', { value: () => fn.toString() })
+  return wrapped as F
 }
 
 /**
- * Wrap the Vitest test object with `helpers` access on property reads and (when retries > 0)
- * a retry wrapper around direct calls and named variants (`.only`, `.skip`, …).
- * `.extend` and `.each` are passed through unchanged.
+ * Wrap the Vitest test object with `helpers` access on property reads and a
+ * wrapper (retries, end-of-test checks) around direct calls and named variants
+ * (`.only`, `.skip`, …). `.extend` and `.each` are passed through unchanged.
  */
 function withRetryProxy<T extends object>(
   t: T,
@@ -853,18 +904,10 @@ function withRetryProxy<T extends object>(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   wrap: (fn: any) => any
 ): T {
-  if (!retries) {
-    return new Proxy(t, {
-      get(target, prop: string) {
-        if (prop in helpers) return helpers[prop]
-        return Reflect.get(target, prop)
-      },
-    }) as T
-  }
   return new Proxy(t, {
     apply(target, thisArg, [name, fn, opts]) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      return Reflect.apply(target as any, thisArg, [name, wrap(fn), opts])
+      return Reflect.apply(target as any, thisArg, [name, typeof fn === 'function' ? wrap(fn) : fn, opts])
     },
     get(target, prop: string) {
       if (prop in helpers) return helpers[prop]
@@ -937,6 +980,7 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
       stateCheck,
       retries = envRetries ?? 0,
       retryOn,
+      api = false,
     } = merged
     const retryState = { count: 0 }
 
@@ -958,8 +1002,17 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
       ]
     }
 
+    fixtureSpec['_endTest'] = [
+      async ({ _devicesMap }: { _devicesMap: Map<string, Device> }, use: () => Promise<void>) =>
+        runEndTest(_devicesMap.values(), use),
+      { auto: true },
+    ]
+
     fixtureSpec['_trace'] = [
-      async ({ _devicesMap, task }: { _devicesMap: Map<string, Device>; task: TaskInfo }, use: () => Promise<void>) =>
+      async (
+        { _devicesMap, task, _endTest }: { _devicesMap: Map<string, Device>; task: TaskInfo; _endTest: void },
+        use: () => Promise<void>
+      ) =>
         runTraceFixture({
           devicesByName: _devicesMap,
           task,
@@ -976,6 +1029,7 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
     fixtureSpec['_reset'] = [
       async ({ _devicesMap }: { _devicesMap: Map<string, Device> }, use: () => Promise<void>) => {
         const devicesRecord = Object.fromEntries(_devicesMap) as Record<string, Device>
+        if (api) for (const d of _devicesMap.values()) await d[ENABLE_API]()
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         await runGuards(devicesRecord, { stateCheck, reset, skipResetIf } as any)
         await use()
@@ -1002,6 +1056,7 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
           stateCheck,
           retries,
           retryOn,
+          api,
           ...overrides,
         } as MultiDeviceMakeTestOptions<typeof deviceNames>),
       // Session scope isn't supported with multi-device; these are no-ops so
@@ -1047,6 +1102,7 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
     retryOn,
     beforeSession,
     afterSession,
+    api = false,
   } = merged
 
   const sessionHooks = { before: beforeSession, after: afterSession }
@@ -1062,8 +1118,11 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
       { scope: scope === 'session' ? 'worker' : scope },
     ],
 
+    _endTest: [async ({ device }, use) => runEndTest([device], use), { auto: true }],
+
+    // Depends on _endTest so the test's device changes are undone only after the trace is saved.
     _trace: [
-      async ({ device, task }, use) =>
+      async ({ device, task, _endTest }, use) =>
         runTraceFixture({
           devicesByName: new Map([['', device]]),
           task: task as TaskInfo,
@@ -1079,6 +1138,7 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
 
     _reset: [
       async ({ device }, use) => {
+        if (api) await device[ENABLE_API]()
         await runGuards(device, { stateCheck, reset, skipResetIf })
         await use()
       },
@@ -1104,6 +1164,7 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
         retryOn,
         beforeSession,
         afterSession,
+        api,
         ...overrides,
       }),
     beforeSession: (fn: (ctx: { device: Device }) => Promise<void>) => {

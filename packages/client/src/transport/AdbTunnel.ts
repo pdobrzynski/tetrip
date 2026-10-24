@@ -1,14 +1,15 @@
 import { execAdb } from './adb.js'
 
 const SAFE_ARG = /^[A-Za-z0-9_./:@%+=-]+$/
-function quoteShellArg(s: string): string {
+/** Quotes `s` as one argument for the device's shell. */
+export function quoteShellArg(s: string): string {
   if (SAFE_ARG.test(s)) return s
   return "'" + s.replace(/'/g, `'\\''`) + "'"
 }
 
 export class AdbTunnel {
   private constructor(
-    private readonly serial: string | undefined,
+    readonly serial: string | undefined,
     readonly localPort: number,
     readonly remotePort: number
   ) {}
@@ -36,6 +37,22 @@ export class AdbTunnel {
     const command = argv.map(quoteShellArg).join(' ')
     const args = [...(this.serial ? ['-s', this.serial] : []), 'shell', command]
     const { stdout } = await execAdb(args)
+    return stdout
+  }
+
+  /**
+   * Runs `script` as-is in the device's shell, for internal commands that need
+   * redirection or `;`. Never pass user input here unquoted - use {@link quoteShellArg}.
+   */
+  async shellScript(script: string): Promise<string> {
+    const args = [...(this.serial ? ['-s', this.serial] : []), 'shell', script]
+    const { stdout } = await execAdb(args)
+    return stdout
+  }
+
+  /** Runs an adb command (not a shell command) against this device, e.g. `install` or `reverse`. */
+  async adb(...args: string[]): Promise<string> {
+    const { stdout } = await execAdb([...(this.serial ? ['-s', this.serial] : []), ...args])
     return stdout
   }
 

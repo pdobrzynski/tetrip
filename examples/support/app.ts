@@ -16,6 +16,31 @@ export async function dismissLeftoverDialog(device: Device): Promise<void> {
   if (await deny.isVisible()) await deny.tap()
 }
 
+/**
+ * Closes "isn't responding" dialogs of other apps - on a slow emulator the
+ * launcher often freezes, and its dialog hides the app from the tree. Closes
+ * one that is already open and every one that appears later.
+ */
+export async function closeSystemAnrs(device: Device): Promise<void> {
+  device.on('anr', (dialog) => {
+    if (dialog.appLabel !== 'NovaTestApp') dialog.close().catch(() => {})
+  })
+  const close = device.getById('aerr_close')
+  if (await close.isVisible()) await close.tap()
+}
+
+/**
+ * Cold-starts the app straight on `screen` through its `nova://open/<screen>`
+ * link, with the dashboard behind it as after a login - much faster than logging
+ * in. Resolves once `screenId` is on screen.
+ */
+export async function openAt(device: Device, screen: string, screenId: string): Promise<void> {
+  await dismissLeftoverDialog(device)
+  await device.stopApp(APP)
+  await device.openDeepLink(`nova://open/${screen}`, APP)
+  await device.getById(screenId).waitFor({ timeout: 15_000 })
+}
+
 /** Cold-starts the app (keeping its data and permissions); resolves on the login screen. */
 export async function openLogin(device: Device): Promise<void> {
   await dismissLeftoverDialog(device)
@@ -29,12 +54,6 @@ export async function login(device: Device): Promise<void> {
   await device.getById('input_password').type('password123')
   await device.getById('btn_login').tap()
   await device.getByContentDesc('Dashboard screen').waitFor({ timeout: 10_000 })
-}
-
-/** Cold-starts the app and logs in; resolves on the dashboard. */
-export async function openDashboard(device: Device): Promise<void> {
-  await openLogin(device)
-  await login(device)
 }
 
 /** From the dashboard, opens a screen via its navigation button and waits for its root node. */

@@ -2,12 +2,14 @@ package com.nova.testapp
 
 import android.Manifest
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -44,28 +47,81 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navDeepLink
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import androidx.compose.foundation.text.KeyboardOptions
+import java.util.Locale
 
 // ─── Entry point ─────────────────────────────────────────────────────────────
 
 class MainActivity : ComponentActivity() {
+    /** A deep link delivered to the running activity (launchMode singleTask). */
+    private var newIntent by mutableStateOf<Intent?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { NovaTestApp() }
+        LifecycleLog.creates++
+        LifecycleLog.restored = savedInstanceState != null
+        // Test builds only: the backend URL comes from the launch intent (moblight's mock server).
+        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+            intent.getStringExtra("baseUrl")?.let { Backend.baseUrl = it }
+        }
+        Notifications.createChannels(this)
+        Favorites.load(this)
+        openPushDeepLink(intent)
+        // A fresh start only: a recreated activity (rotation, process death) keeps its screen.
+        val launchLink = if (savedInstanceState == null) intent.data else null
+        setContent { NovaTestApp(newIntent, launchLink) }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openPushDeepLink(intent)
+        setIntent(intent)
+        newIntent = intent
+    }
+
+    /**
+     * A tapped push notification shown by the system opens the launcher activity
+     * with the message's data as extras; its `deeplink` becomes the intent's link.
+     */
+    private fun openPushDeepLink(intent: Intent) {
+        val link = intent.getStringExtra("deeplink") ?: return
+        if (intent.data != null) return
+        intent.action = Intent.ACTION_VIEW
+        intent.data = Uri.parse(link)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        LifecycleLog.resumes++
+    }
+
+    override fun onPause() {
+        super.onPause()
+        LifecycleLog.pauses++
     }
 }
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun NovaTestApp() {
+fun NovaTestApp(newIntent: Intent? = null, launchLink: Uri? = null) {
     val navController = rememberNavController()
-    MaterialTheme {
+    LaunchedEffect(Unit) { navController.openFromLink(launchLink) }
+    LaunchedEffect(newIntent) {
+        newIntent?.let { if (!navController.openFromLink(it.data)) navController.handleDeepLink(it) }
+    }
+    NovaTheme {
         // testTagsAsResourceId makes every testTag() value appear as
         // viewIdResourceName in the accessibility tree (what the daemon reads).
-        Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
+        Column(Modifier.fillMaxSize()
+                   .background(MaterialTheme.colorScheme.background)
+                   .semantics { testTagsAsResourceId = true }) {
+            OfflineBanner()
+            PushBanner()
+            WhatsNewDialog()
             NavHost(navController, startDestination = "login") {
                 composable("login")              { LoginScreen(navController) }
                 composable("dashboard")          { DashboardScreen(navController) }
@@ -74,15 +130,38 @@ fun NovaTestApp() {
                     FormResultScreen(back.arguments?.getString("data") ?: "")
                 }
                 composable("list")               { ListScreen(navController) }
-                composable("detail/{id}")        { back ->
+                composable("detail/{id}",
+                           deepLinks = listOf(navDeepLink { uriPattern = "nova://detail/{id}" })) { back ->
                     DetailScreen(back.arguments?.getString("id") ?: "")
                 }
                 composable("async")              { AsyncScreen(navController) }
                 composable("gestures")           { GesturesScreen(navController) }
                 composable("permissions")        { PermissionsScreen() }
+                composable("lifecycle",
+                           deepLinks = listOf(navDeepLink { uriPattern = "nova://lifecycle" })) {
+                    LifecycleScreen()
+                }
+                composable("notifications",
+                           deepLinks = listOf(navDeepLink { uriPattern = "nova://notifications" })) {
+                    NotificationsScreen()
+                }
             }
         }
     }
+}
+
+/**
+ * `nova://open/<route>` opens a screen with the dashboard behind it - the back
+ * stack a logged-in user has - so tests can start on any screen without logging
+ * in. Returns false for other links.
+ */
+fun NavHostController.openFromLink(uri: Uri?): Boolean {
+    if (uri?.scheme != "nova" || uri.host != "open") return false
+    val route = uri.pathSegments.firstOrNull() ?: return false
+    if (graph.findNode(route) == null) return false
+    navigate("dashboard") { popUpTo("login") { inclusive = true } }
+    if (route != "dashboard") navigate(route)
+    return true
 }
 
 // ─── Screen 1: Login ─────────────────────────────────────────────────────────
@@ -99,6 +178,11 @@ fun LoginScreen(nav: NavHostController) {
         Modifier.fillMaxSize().padding(32.dp),
         verticalArrangement = Arrangement.Center
     ) {
+        Image(painterResource(R.drawable.logo), contentDescription = "moblight logo",
+              modifier = Modifier.height(56.dp).testTag("app_logo"))
+
+        Spacer(Modifier.height(24.dp))
+
         Text("Nova Test App", fontSize = 22.sp, fontWeight = FontWeight.Medium,
              modifier = Modifier.testTag("screen_title")
                  .semantics { contentDescription = "App title: Nova Test App" })
@@ -145,6 +229,24 @@ fun LoginScreen(nav: NavHostController) {
                 when {
                     email.isEmpty()    -> error = "Email required"
                     password.isEmpty() -> error = "Password required"
+                    Backend.enabled -> {
+                        loading = true
+                        scope.launch {
+                            try {
+                                val token = Backend.api.login(LoginRequest(email, password)).token
+                                if (token == null) {
+                                    error = "Unexpected response"
+                                } else {
+                                    Backend.token = token
+                                    nav.navigate("dashboard") { popUpTo("login") { inclusive = true } }
+                                }
+                            } catch (e: Exception) {
+                                error = describeFailure(e)
+                            } finally {
+                                loading = false
+                            }
+                        }
+                    }
                     else -> {
                         loading = true
                         scope.launch {
@@ -225,11 +327,17 @@ fun DashboardScreen(nav: NavHostController) {
             Spacer(Modifier.height(8.dp))
             Text("Updates every second. Tests event streaming.",
                  color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text("Favourites: ${Favorites.ids.size}", modifier = Modifier.testTag("favorites_count"))
+                Text("Version ${BuildConfig.VERSION_NAME}", modifier = Modifier.testTag("label_version"))
+            }
 
             Spacer(Modifier.height(32.dp))
 
             listOf("forms" to "Forms screen", "list" to "List screen",
-                   "async" to "Async screen", "gestures" to "Gestures screen")
+                   "async" to "Async screen", "gestures" to "Gestures screen",
+                   "lifecycle" to "Lifecycle screen", "notifications" to "Notifications screen")
                 .forEach { (route, label) ->
                     OutlinedButton(
                         onClick = { nav.navigate(route) },
@@ -362,6 +470,10 @@ data class RowItem(val id: String, val title: String, val subtitle: String)
 
 @Composable
 fun ListScreen(nav: NavHostController) {
+    if (Backend.enabled) {
+        RemoteListScreen(nav)
+        return
+    }
     val items = remember {
         mutableStateListOf(*Array(20) { i ->
             RowItem("item_$i", "Item ${i + 1}", "Subtitle for item ${i + 1}")
@@ -431,6 +543,8 @@ fun DetailScreen(id: String) {
         Spacer(Modifier.height(16.dp))
         Text("Content for $id", modifier = Modifier.testTag("label_detail_content")
             .semantics { contentDescription = "Detail content: Content for $id" })
+        Spacer(Modifier.height(16.dp))
+        FavoriteButton(id)
     }
 }
 
@@ -632,9 +746,9 @@ fun GesturesScreen(nav: NavHostController) {
 
         Spacer(Modifier.height(24.dp))
 
-        Text("Scale: ${"%.2f".format(scale)}x",
+        Text("Scale: ${"%.2f".format(Locale.ROOT, scale)}x",
              modifier = Modifier.testTag("label_scale_value")
-                 .semantics { contentDescription = "Current scale: ${"%.2f".format(scale)}x" })
+                 .semantics { contentDescription = "Current scale: ${"%.2f".format(Locale.ROOT, scale)}x" })
         Box(
             Modifier.size(120.dp).scale(scale)
                 .background(MaterialTheme.colorScheme.secondary)

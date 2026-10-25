@@ -9,4 +9,16 @@
         android:targetPackage="com.moblight.daemon"
         android:label="Moblight Daemon"/>
 
+    <application>
+        <!-- Notification changes for device.waitForNotification(); access is granted by the daemon on start. -->
+        <service
+            android:name=".bridge.NotificationWatcher"
+            android:exported="true"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService"/>
+            </intent-filter>
+        </service>
+    </application>
+
 </manifest>

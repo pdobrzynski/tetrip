@@ -265,6 +265,7 @@ function TraceItem({ entry, active, onClick }: { entry: IndexEntry; active: bool
         }}
       >
         {entry.name}
+        {entry.device && <span style={{ fontWeight: 400, color: 'var(--color-muted)' }}> · {entry.device}</span>}
       </span>
     </button>
   )

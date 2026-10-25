@@ -7,6 +7,7 @@ import { runCommand } from './commands/run'
 import { installCommand } from './commands/install'
 import { showTraceCommand } from './commands/show-trace'
 import { serveCommand } from './commands/serve'
+import { doctorCommand } from './commands/doctor'
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { version } = require('../package.json') as { version: string }
@@ -22,5 +23,6 @@ program.addCommand(disconnectCommand)
 program.addCommand(runCommand)
 program.addCommand(showTraceCommand)
 program.addCommand(serveCommand)
+program.addCommand(doctorCommand)
 
 program.parse(process.argv)

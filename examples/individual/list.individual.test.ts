@@ -6,16 +6,13 @@
  */
 
 import { makeTest, expect } from '../../packages/client/src/fixtures'
-import { openDashboard, openScreen } from '../support/app'
+import { openAt } from '../support/app'
 
 // Each test starts on the List screen of a freshly started, logged-in app.
 const test = makeTest({
   scope: 'session',
   verbose: true,
-  reset: async (device) => {
-    await openDashboard(device)
-    await openScreen(device, 'Go to List screen', 'list_items')
-  },
+  reset: (device) => openAt(device, 'list', 'list_items'),
   beforeSession: async ({ device }) => {
     device.on('anr', (dialog) => {
       if (dialog.appLabel !== 'Nova Test App') {
@@ -27,10 +24,13 @@ const test = makeTest({
 
 // ── Scroll ────────────────────────────────────────────────────────────────────
 
-test('scroll down reveals items below the fold', async ({ device }) => {
-  await device.getById('list_items').scroll({ direction: 'down' })
+test('scrolling reveals items below the fold', async ({ device }) => {
+  await expect(device.getById('list_item_item_14')).toBeHidden()
+
+  // The direction is the finger's: moving it up brings later items into view.
+  await device.getById('list_items').scroll({ direction: 'up', distance: 1200 })
   await device.waitForScrollIdle()
-  await expect(device.getById('list_item_item_10')).toBeVisible({ timeout: 5_000 })
+  await expect(device.getById('list_item_item_14')).toBeVisible({ timeout: 5_000 })
 }, 25_000)
 
 test('scroll down then up returns to the top items', async ({ device }) => {

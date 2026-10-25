@@ -39,6 +39,14 @@ export function buildSteps(entries: TraceEntry[], traceName: string): Step[] {
         cur = null
         steps.push({ type: 'perm', index: idx++, entry: e, events: [], ssUrl: null })
         break
+      case 'system':
+        cur = { type: 'system', index: idx++, entry: e, events: [], ssUrl: null }
+        steps.push(cur)
+        break
+      case 'network':
+        // UI events keep attaching to the action that triggered the request.
+        steps.push({ type: 'net', index: idx++, entry: e, events: [], ssUrl: null })
+        break
       case 'screenshot': {
         const url = screenshotUrl(traceName, e.file)
         if (e.step === -1) {

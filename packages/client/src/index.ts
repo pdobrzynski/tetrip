@@ -9,7 +9,17 @@ export { defineConfig } from './config.js'
 export type { MoblightConfig } from './config.js'
 
 export { Device } from './Device.js'
-export type { KeyCode, DeviceEventType } from './Device.js'
+export type { KeyCode, DeviceEventType, SystemEvent } from './Device.js'
+export { UnsupportedError } from './platform/UnsupportedError.js'
+export type { DeviceInfo, DeviceKind } from './platform/DeviceInfo.js'
+export type { Feature } from './platform/Capabilities.js'
+export type { ExtraValue } from './platform/launch.js'
+export type { Orientation, NetworkProfile } from './platform/system.js'
+export type { MockResponse, RecordedRequest, RouteHandler, RouteOptions } from './api/Router.js'
+export type { NotificationInfo, NotificationImportance } from './platform/notifications.js'
+export type { PushMessage } from './push/Fcm.js'
+export type { AppInfo } from './platform/appInfo.js'
+export type { NetworkEvent } from './api/MockServer.js'
 
 export type {
   Locator,

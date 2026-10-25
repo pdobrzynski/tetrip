@@ -147,6 +147,10 @@ export const runCommand = new Command('run')
       process.env.MOBLIGHT_TRACE_DIR = config.trace?.outputDir ?? path.join(outDir, 'traces')
       if (config.trace?.verbose != null) process.env.MOBLIGHT_VERBOSE = String(config.trace.verbose)
       if (config.retries != null) process.env.MOBLIGHT_RETRIES = String(config.retries)
+      if (config.api?.devicePort != null) process.env.MOBLIGHT_API_PORT = String(config.api.devicePort)
+      if (config.api?.extra) process.env.MOBLIGHT_API_EXTRA = config.api.extra
+      if (config.push?.fcm?.serviceAccount && !process.env.MOBLIGHT_FCM_SERVICE_ACCOUNT)
+        process.env.MOBLIGHT_FCM_SERVICE_ACCOUNT = path.resolve(config.push.fcm.serviceAccount)
       if (config.defaultTimeout?.actionTimeout != null)
         process.env.MOBLIGHT_ACTION_TIMEOUT = String(config.defaultTimeout.actionTimeout)
       if (config.defaultTimeout?.expectTimeout != null)
@@ -160,6 +164,14 @@ export const runCommand = new Command('run')
       // testMatch decides which files are tests (globs, as Vitest's `include`); paths
       // given on the command line then narrow that set (Vitest filters).
       const testInclude = config.testMatch?.length ? config.testMatch : undefined
+
+      const restoreAnimations = config.animations === false ? await disableAnimations(pool.map((d) => d.serial)) : null
+      const finish = async (code: number): Promise<never> => {
+        await server.stop()
+        await restoreAnimations?.()
+        process.exit(code)
+      }
+      process.once('SIGINT', () => void finish(130))
 
       console.log(`\nStarting moblight - ${workerCount} worker(s)\n`)
 
@@ -185,15 +197,23 @@ export const runCommand = new Command('run')
 
         const failed = vitest.state.getFailedFilepaths().length > 0
         await vitest.close()
-        await server.stop()
-        process.exit(failed ? 1 : 0)
+        await finish(failed ? 1 : 0)
       } catch (err) {
-        await server.stop()
         console.error('Test runner error:', (err as Error).message)
-        process.exit(1)
+        await finish(1)
       }
     }
   )
+
+/** Turns animations off on every device; the returned function turns them back on. */
+async function disableAnimations(serials: string[]): Promise<() => Promise<void>> {
+  const { disableAnimations } = await import('@moblight/client/internal')
+  const restores = await Promise.all(serials.map((serial) => disableAnimations(serial)))
+  console.log('Animations off for this run.')
+  return async () => {
+    await Promise.allSettled(restores.map((restore) => restore()))
+  }
+}
 
 function buildReporters(config: MoblightConfig): string[] {
   const extras = Array.isArray(config.reporter) ? config.reporter : config.reporter ? [config.reporter] : []

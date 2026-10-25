@@ -106,6 +106,11 @@ jobs:
       - name: Build testapp APK
         run: cd apps/testapp && gradle assembleDebug --no-daemon
 
+      # testapp 1.0 and 2.0 for the app-update example (API 34 only).
+      - name: Build testapp versions
+        if: matrix.api-level == 34
+        run: pnpm testapp:versions
+
       # Test the daemon built from this commit, not the APK checked into the repo.
       - name: Download daemon APK
         uses: actions/download-artifact@v4
@@ -151,6 +156,8 @@ jobs:
           script: echo "AVD snapshot created."
 
       - name: Run integration tests
+        # A run normally takes 10-15 min; a hang (e.g. at emulator shutdown) then fails instead of blocking the job.
+        timeout-minutes: 40
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api-level }}
@@ -162,6 +169,12 @@ jobs:
           disable-animations: true
           script: |
             set -e
+
+            # Keep the screen on and unlocked: a fresh emulator turns it off after a minute, and an app
+            # launched behind the lock screen never shows up. stayon applies while charging (always, here).
+            adb shell svc power stayon true
+            adb shell input keyevent KEYCODE_WAKEUP
+            adb shell wm dismiss-keyguard
 
             # Install the app under test
             adb install -r apps/testapp/app/build/outputs/apk/debug/app-debug.apk
@@ -175,9 +188,16 @@ jobs:
 
             # Examples verified stable on an emulator: individual actions + assertions,
             # read-after-action state, and daemon-resolved batches with a permission dialog.
+            # On API 34 also the device-level examples (lifecycle, calls/SMS, API mocking, network,
+            # notifications, app update) - not yet verified on API 28/30.
             # Exits 1 on any test failure. One line: the emulator runner executes each line separately.
             # On failure, dump what is on screen and why the app is not in front, then fail.
-            pnpm mob:run examples/individual/forms.individual.test.ts examples/individual/async.individual.test.ts examples/batch/e2e-flow.batch.test.ts || { echo '--- focus ---'; adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'; echo '--- testapp pid ---'; adb shell pidof com.nova.testapp; echo '--- logcat ---'; adb logcat -d -s moblight:V AndroidRuntime:V ActivityManager:V ActivityTaskManager:V | tail -n 300; mkdir -p results; adb exec-out screencap -p > results/failure-screen.png; exit 1; }
+            timeout 30m pnpm mob:run examples/individual/forms.individual.test.ts examples/individual/async.individual.test.ts examples/batch/e2e-flow.batch.test.ts $([ "${{ matrix.api-level }}" = "34" ] && echo examples/individual/lifecycle.individual.test.ts examples/individual/interruptions.individual.test.ts examples/individual/api.individual.test.ts examples/individual/network.individual.test.ts examples/individual/notifications.individual.test.ts examples/individual/update.individual.test.ts) || { echo '--- focus ---'; adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'; echo '--- testapp pid ---'; adb shell pidof com.nova.testapp; echo '--- logcat ---'; adb logcat -d -s moblight:V AndroidRuntime:V ActivityManager:V ActivityTaskManager:V | tail -n 300; mkdir -p results; adb exec-out screencap -p > results/failure-screen.png; touch results/.failed; }
+
+            # The emulator can hang in its own shutdown after the runner's `emu kill` (seen on API 28),
+            # keeping the step open long after the tests passed; stop it here, then report the result.
+            pkill -9 -f "${ANDROID_HOME}/[e]mulator/" || true
+            test ! -f results/.failed
 
       - name: Upload test results
         if: always()
@@ -192,6 +212,174 @@ jobs:
         uses: dorny/test-reporter@v1
         with:
           name: Moblight Tests (API ${{ matrix.api-level }})
+          path: results/results.xml
+          reporter: java-junit
+          fail-on-error: false
+
+  # Real FCM push messages: an emulator image with Google Play services, testapp
+  # built with -Pfcm=true, and two repository secrets:
+  #   FCM_SERVICE_ACCOUNT  - the Firebase service account key (JSON) that may send messages
+  #   GOOGLE_SERVICES_JSON - apps/testapp/app/google-services.json
+  # Without them (e.g. pull requests from forks) the job ends after the check step.
+  push:
+    needs: daemon
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: write
+      pull-requests: write
+    env:
+      FCM_SERVICE_ACCOUNT: ${{ secrets.FCM_SERVICE_ACCOUNT }}
+      GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+
+    steps:
+      - name: Check FCM secrets
+        id: fcm
+        run: |
+          if [ -n "$FCM_SERVICE_ACCOUNT" ] && [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::FCM_SERVICE_ACCOUNT or GOOGLE_SERVICES_JSON is not set - skipping the push tests."
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.fcm.outputs.enabled == 'true'
+
+      - uses: actions/setup-java@v4
+        if: steps.fcm.outputs.enabled == 'true'
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: pnpm/action-setup@v4
+        if: steps.fcm.outputs.enabled == 'true'
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v4
+        if: steps.fcm.outputs.enabled == 'true'
+        with:
+          node-version: '20'
+          cache: pnpm
+
+      - uses: gradle/actions/setup-gradle@v5
+        if: steps.fcm.outputs.enabled == 'true'
+        with:
+          gradle-version: '8.6'
+          build-root-directory: apps/testapp
+
+      - name: Write Firebase files
+        if: steps.fcm.outputs.enabled == 'true'
+        run: |
+          printf '%s' "$GOOGLE_SERVICES_JSON" > apps/testapp/app/google-services.json
+          printf '%s' "$FCM_SERVICE_ACCOUNT" > "$RUNNER_TEMP/fcm-service-account.json"
+          echo "MOBLIGHT_FCM_SERVICE_ACCOUNT=$RUNNER_TEMP/fcm-service-account.json" >> "$GITHUB_ENV"
+
+      - name: Install dependencies
+        if: steps.fcm.outputs.enabled == 'true'
+        run: pnpm install --frozen-lockfile
+
+      - name: Build TypeScript packages
+        if: steps.fcm.outputs.enabled == 'true'
+        run: pnpm build
+
+      - name: Build testapp APK with FCM
+        if: steps.fcm.outputs.enabled == 'true'
+        run: cd apps/testapp && gradle assembleDebug -Pfcm=true --no-daemon
+
+      - name: Download daemon APK
+        if: steps.fcm.outputs.enabled == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: moblight-daemon-apk
+          path: daemon-apk
+
+      - name: Use the freshly built daemon APK
+        if: steps.fcm.outputs.enabled == 'true'
+        run: cp daemon-apk/app-debug.apk packages/cli/apks/moblight-daemon.apk
+
+      - name: Free disk space
+        if: steps.fcm.outputs.enabled == 'true'
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/share/swift
+          df -h /
+
+      - name: Enable KVM
+        if: steps.fcm.outputs.enabled == 'true'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: AVD cache
+        if: steps.fcm.outputs.enabled == 'true'
+        uses: actions/cache@v4
+        id: avd-cache
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: avd-34-google_apis-x86_64
+
+      - name: Create AVD snapshot
+        if: steps.fcm.outputs.enabled == 'true' && steps.avd-cache.outputs.cache-hit != 'true'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -memory 3072
+          disable-animations: false
+          script: echo "AVD snapshot created."
+
+      # Push delivery takes from under a second to tens of seconds; the tests wait up to 30 s.
+      - name: Run push tests
+        if: steps.fcm.outputs.enabled == 'true'
+        timeout-minutes: 25
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          force-avd-creation: false
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -memory 3072
+          disable-animations: true
+          script: |
+            set -e
+            adb shell svc power stayon true
+            adb shell locksettings set-disabled true
+            adb shell input keyevent KEYCODE_WAKEUP
+            adb shell wm dismiss-keyguard
+            adb install -r apps/testapp/app/build/outputs/apk/debug/app-debug.apk
+            pnpm mob:install
+            pnpm mob:connect --timeout 30000 || { adb logcat -d -s moblight:V AndroidRuntime:V ActivityManager:V | tail -n 300; exit 1; }
+            timeout 15m pnpm mob:run examples/individual/push.individual.test.ts || { echo '--- focus ---'; adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'; adb shell dumpsys power | grep -E 'mWakefulness=|mHoldingDisplaySuspendBlocker'; echo '--- push log ---'; adb logcat -d -s NovaPush:V FirebaseMessaging:V AndroidRuntime:V ActivityTaskManager:I | tail -n 200; mkdir -p results; adb exec-out screencap -p > results/failure-screen.png; touch results/.failed; }
+
+            # The emulator can hang in its own shutdown after the runner's `emu kill` (seen on API 28),
+            # keeping the step open long after the tests passed; stop it here, then report the result.
+            pkill -9 -f "${ANDROID_HOME}/[e]mulator/" || true
+            test ! -f results/.failed
+
+      - name: Remove Firebase files
+        if: always() && steps.fcm.outputs.enabled == 'true'
+        run: rm -f "$RUNNER_TEMP/fcm-service-account.json" apps/testapp/app/google-services.json
+
+      - name: Upload test results
+        if: always() && steps.fcm.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: moblight-results-push
+          path: results/
+          if-no-files-found: ignore
+
+      - name: Publish test report
+        if: always() && steps.fcm.outputs.enabled == 'true'
+        uses: dorny/test-reporter@v1
+        with:
+          name: Moblight Push Tests (API 34, FCM)
           path: results/results.xml
           reporter: java-junit
           fail-on-error: false

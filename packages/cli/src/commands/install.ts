@@ -86,5 +86,15 @@ export const installCommand = new Command('install')
 
 async function installOnDevice(serial: string, apkPath: string): Promise<void> {
   const serialArgs = ['-s', serial]
-  await execAdb([...serialArgs, 'install', '-r', '-t', apkPath])
+  try {
+    await execAdb([...serialArgs, 'install', '-r', '-t', apkPath])
+  } catch (err) {
+    // A daemon from another build (e.g. a different debug key) blocks the update; it keeps no data worth saving.
+    if (!(err as Error).message.includes('INSTALL_FAILED_UPDATE_INCOMPATIBLE')) throw err
+    console.log(` ${serial} - installed daemon is signed with another key, reinstalling`)
+    await execAdb([...serialArgs, 'uninstall', DAEMON_PACKAGE])
+    await execAdb([...serialArgs, 'install', '-t', apkPath])
+  }
 }
+
+const DAEMON_PACKAGE = 'com.moblight.daemon'

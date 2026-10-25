@@ -160,6 +160,8 @@ export interface ScreenshotResult {
   jpeg: Buffer;
   width: number;
   height: number;
+  /** status and navigation bars: not the app's, and they change (clock, gesture handle) */
+  system_bars: Rect[];
 }
 
 export interface KeyboardState {
@@ -445,7 +447,11 @@ export interface InteractRequest {
     | GestureAction
     | undefined;
   /** no action: succeed once the node is visible (with scroll_into_view, scroll to it) */
-  reveal?: boolean | undefined;
+  reveal?:
+    | boolean
+    | undefined;
+  /** ACTION_CLICK on the resolved node: lands wherever its window is drawn (e.g. mid-animation) */
+  click?: boolean | undefined;
   scroll_into_view: boolean;
   wait: InteractWaitOptions | undefined;
 }
@@ -679,6 +685,31 @@ export function uIEvent_TypeToJSON(object: UIEvent_Type): string {
     default:
       return "UNRECOGNIZED";
   }
+}
+
+export interface ConfigurationQuery {
+  font_scale?:
+    | number
+    | undefined;
+  /** UI_MODE_NIGHT_YES */
+  night?:
+    | boolean
+    | undefined;
+  /** Surface.ROTATION_* of the default display */
+  rotation?: number | undefined;
+  timeout_ms: number;
+}
+
+export interface NotificationChangeQuery {
+  /** change count already seen; -1 returns the current count at once */
+  after: number;
+  timeout_ms: number;
+}
+
+export interface NotificationChangeResult {
+  /** false: the system did not connect the listener (or timeout_ms passed) */
+  available: boolean;
+  changes: number;
 }
 
 function createBaseHelloRequest(): HelloRequest {
@@ -1551,7 +1582,7 @@ export const Empty = {
 };
 
 function createBaseScreenshotResult(): ScreenshotResult {
-  return { jpeg: Buffer.alloc(0), width: 0, height: 0 };
+  return { jpeg: Buffer.alloc(0), width: 0, height: 0, system_bars: [] };
 }
 
 export const ScreenshotResult = {
@@ -1564,6 +1595,9 @@ export const ScreenshotResult = {
     }
     if (message.height !== 0) {
       writer.uint32(24).int32(message.height);
+    }
+    for (const v of message.system_bars) {
+      Rect.encode(v!, writer.uint32(34).fork()).ldelim();
     }
     return writer;
   },
@@ -1596,6 +1630,13 @@ export const ScreenshotResult = {
 
           message.height = reader.int32();
           continue;
+        case 4:
+          if (tag !== 34) {
+            break;
+          }
+
+          message.system_bars.push(Rect.decode(reader, reader.uint32()));
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -1610,6 +1651,9 @@ export const ScreenshotResult = {
       jpeg: isSet(object.jpeg) ? Buffer.from(bytesFromBase64(object.jpeg)) : Buffer.alloc(0),
       width: isSet(object.width) ? globalThis.Number(object.width) : 0,
       height: isSet(object.height) ? globalThis.Number(object.height) : 0,
+      system_bars: globalThis.Array.isArray(object?.system_bars)
+        ? object.system_bars.map((e: any) => Rect.fromJSON(e))
+        : [],
     };
   },
 
@@ -1624,6 +1668,9 @@ export const ScreenshotResult = {
     if (message.height !== 0) {
       obj.height = Math.round(message.height);
     }
+    if (message.system_bars?.length) {
+      obj.system_bars = message.system_bars.map((e) => Rect.toJSON(e));
+    }
     return obj;
   },
 
@@ -1635,6 +1682,7 @@ export const ScreenshotResult = {
     message.jpeg = object.jpeg ?? Buffer.alloc(0);
     message.width = object.width ?? 0;
     message.height = object.height ?? 0;
+    message.system_bars = object.system_bars?.map((e) => Rect.fromPartial(e)) || [];
     return message;
   },
 };
@@ -3415,6 +3463,7 @@ function createBaseInteractRequest(): InteractRequest {
     scroll_content: undefined,
     swipe_finger: undefined,
     reveal: undefined,
+    click: undefined,
     scroll_into_view: false,
     wait: undefined,
   };
@@ -3448,6 +3497,9 @@ export const InteractRequest = {
     }
     if (message.reveal !== undefined) {
       writer.uint32(128).bool(message.reveal);
+    }
+    if (message.click !== undefined) {
+      writer.uint32(136).bool(message.click);
     }
     if (message.scroll_into_view !== false) {
       writer.uint32(168).bool(message.scroll_into_view);
@@ -3528,6 +3580,13 @@ export const InteractRequest = {
 
           message.reveal = reader.bool();
           continue;
+        case 17:
+          if (tag !== 136) {
+            break;
+          }
+
+          message.click = reader.bool();
+          continue;
         case 21:
           if (tag !== 168) {
             break;
@@ -3562,6 +3621,7 @@ export const InteractRequest = {
       scroll_content: isSet(object.scroll_content) ? GestureAction.fromJSON(object.scroll_content) : undefined,
       swipe_finger: isSet(object.swipe_finger) ? GestureAction.fromJSON(object.swipe_finger) : undefined,
       reveal: isSet(object.reveal) ? globalThis.Boolean(object.reveal) : undefined,
+      click: isSet(object.click) ? globalThis.Boolean(object.click) : undefined,
       scroll_into_view: isSet(object.scroll_into_view) ? globalThis.Boolean(object.scroll_into_view) : false,
       wait: isSet(object.wait) ? InteractWaitOptions.fromJSON(object.wait) : undefined,
     };
@@ -3596,6 +3656,9 @@ export const InteractRequest = {
     if (message.reveal !== undefined) {
       obj.reveal = message.reveal;
     }
+    if (message.click !== undefined) {
+      obj.click = message.click;
+    }
     if (message.scroll_into_view !== false) {
       obj.scroll_into_view = message.scroll_into_view;
     }
@@ -3625,6 +3688,7 @@ export const InteractRequest = {
       ? GestureAction.fromPartial(object.swipe_finger)
       : undefined;
     message.reveal = object.reveal ?? undefined;
+    message.click = object.click ?? undefined;
     message.scroll_into_view = object.scroll_into_view ?? false;
     message.wait = (object.wait !== undefined && object.wait !== null)
       ? InteractWaitOptions.fromPartial(object.wait)
@@ -5267,6 +5331,258 @@ export const UIEvent = {
   },
 };
 
+function createBaseConfigurationQuery(): ConfigurationQuery {
+  return { font_scale: undefined, night: undefined, rotation: undefined, timeout_ms: 0 };
+}
+
+export const ConfigurationQuery = {
+  encode(message: ConfigurationQuery, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
+    if (message.font_scale !== undefined) {
+      writer.uint32(13).float(message.font_scale);
+    }
+    if (message.night !== undefined) {
+      writer.uint32(16).bool(message.night);
+    }
+    if (message.rotation !== undefined) {
+      writer.uint32(24).int32(message.rotation);
+    }
+    if (message.timeout_ms !== 0) {
+      writer.uint32(32).int32(message.timeout_ms);
+    }
+    return writer;
+  },
+
+  decode(input: _m0.Reader | Uint8Array, length?: number): ConfigurationQuery {
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseConfigurationQuery();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1:
+          if (tag !== 13) {
+            break;
+          }
+
+          message.font_scale = reader.float();
+          continue;
+        case 2:
+          if (tag !== 16) {
+            break;
+          }
+
+          message.night = reader.bool();
+          continue;
+        case 3:
+          if (tag !== 24) {
+            break;
+          }
+
+          message.rotation = reader.int32();
+          continue;
+        case 4:
+          if (tag !== 32) {
+            break;
+          }
+
+          message.timeout_ms = reader.int32();
+          continue;
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skipType(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): ConfigurationQuery {
+    return {
+      font_scale: isSet(object.font_scale) ? globalThis.Number(object.font_scale) : undefined,
+      night: isSet(object.night) ? globalThis.Boolean(object.night) : undefined,
+      rotation: isSet(object.rotation) ? globalThis.Number(object.rotation) : undefined,
+      timeout_ms: isSet(object.timeout_ms) ? globalThis.Number(object.timeout_ms) : 0,
+    };
+  },
+
+  toJSON(message: ConfigurationQuery): unknown {
+    const obj: any = {};
+    if (message.font_scale !== undefined) {
+      obj.font_scale = message.font_scale;
+    }
+    if (message.night !== undefined) {
+      obj.night = message.night;
+    }
+    if (message.rotation !== undefined) {
+      obj.rotation = Math.round(message.rotation);
+    }
+    if (message.timeout_ms !== 0) {
+      obj.timeout_ms = Math.round(message.timeout_ms);
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<ConfigurationQuery>, I>>(base?: I): ConfigurationQuery {
+    return ConfigurationQuery.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<ConfigurationQuery>, I>>(object: I): ConfigurationQuery {
+    const message = createBaseConfigurationQuery();
+    message.font_scale = object.font_scale ?? undefined;
+    message.night = object.night ?? undefined;
+    message.rotation = object.rotation ?? undefined;
+    message.timeout_ms = object.timeout_ms ?? 0;
+    return message;
+  },
+};
+
+function createBaseNotificationChangeQuery(): NotificationChangeQuery {
+  return { after: 0, timeout_ms: 0 };
+}
+
+export const NotificationChangeQuery = {
+  encode(message: NotificationChangeQuery, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
+    if (message.after !== 0) {
+      writer.uint32(8).int32(message.after);
+    }
+    if (message.timeout_ms !== 0) {
+      writer.uint32(16).int32(message.timeout_ms);
+    }
+    return writer;
+  },
+
+  decode(input: _m0.Reader | Uint8Array, length?: number): NotificationChangeQuery {
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseNotificationChangeQuery();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1:
+          if (tag !== 8) {
+            break;
+          }
+
+          message.after = reader.int32();
+          continue;
+        case 2:
+          if (tag !== 16) {
+            break;
+          }
+
+          message.timeout_ms = reader.int32();
+          continue;
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skipType(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): NotificationChangeQuery {
+    return {
+      after: isSet(object.after) ? globalThis.Number(object.after) : 0,
+      timeout_ms: isSet(object.timeout_ms) ? globalThis.Number(object.timeout_ms) : 0,
+    };
+  },
+
+  toJSON(message: NotificationChangeQuery): unknown {
+    const obj: any = {};
+    if (message.after !== 0) {
+      obj.after = Math.round(message.after);
+    }
+    if (message.timeout_ms !== 0) {
+      obj.timeout_ms = Math.round(message.timeout_ms);
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<NotificationChangeQuery>, I>>(base?: I): NotificationChangeQuery {
+    return NotificationChangeQuery.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<NotificationChangeQuery>, I>>(object: I): NotificationChangeQuery {
+    const message = createBaseNotificationChangeQuery();
+    message.after = object.after ?? 0;
+    message.timeout_ms = object.timeout_ms ?? 0;
+    return message;
+  },
+};
+
+function createBaseNotificationChangeResult(): NotificationChangeResult {
+  return { available: false, changes: 0 };
+}
+
+export const NotificationChangeResult = {
+  encode(message: NotificationChangeResult, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
+    if (message.available !== false) {
+      writer.uint32(8).bool(message.available);
+    }
+    if (message.changes !== 0) {
+      writer.uint32(16).int32(message.changes);
+    }
+    return writer;
+  },
+
+  decode(input: _m0.Reader | Uint8Array, length?: number): NotificationChangeResult {
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseNotificationChangeResult();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1:
+          if (tag !== 8) {
+            break;
+          }
+
+          message.available = reader.bool();
+          continue;
+        case 2:
+          if (tag !== 16) {
+            break;
+          }
+
+          message.changes = reader.int32();
+          continue;
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skipType(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): NotificationChangeResult {
+    return {
+      available: isSet(object.available) ? globalThis.Boolean(object.available) : false,
+      changes: isSet(object.changes) ? globalThis.Number(object.changes) : 0,
+    };
+  },
+
+  toJSON(message: NotificationChangeResult): unknown {
+    const obj: any = {};
+    if (message.available !== false) {
+      obj.available = message.available;
+    }
+    if (message.changes !== 0) {
+      obj.changes = Math.round(message.changes);
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<NotificationChangeResult>, I>>(base?: I): NotificationChangeResult {
+    return NotificationChangeResult.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<NotificationChangeResult>, I>>(object: I): NotificationChangeResult {
+    const message = createBaseNotificationChangeResult();
+    message.available = object.available ?? false;
+    message.changes = object.changes ?? 0;
+    return message;
+  },
+};
+
 export type DeviceServiceService = typeof DeviceServiceService;
 export const DeviceServiceService = {
   tap: {
@@ -5433,6 +5749,27 @@ export const DeviceServiceService = {
     responseSerialize: (value: KeyboardState) => Buffer.from(KeyboardState.encode(value).finish()),
     responseDeserialize: (value: Buffer) => KeyboardState.decode(value),
   },
+  /** Resolves once the device configuration matches the query - as delivered to every process, no polling. */
+  awaitConfiguration: {
+    path: "/nova.DeviceService/AwaitConfiguration",
+    requestStream: false,
+    responseStream: false,
+    requestSerialize: (value: ConfigurationQuery) => Buffer.from(ConfigurationQuery.encode(value).finish()),
+    requestDeserialize: (value: Buffer) => ConfigurationQuery.decode(value),
+    responseSerialize: (value: ActionResult) => Buffer.from(ActionResult.encode(value).finish()),
+    responseDeserialize: (value: Buffer) => ActionResult.decode(value),
+  },
+  /** Resolves once notifications changed (posted, updated, removed) more often than `after` - pushed by a notification listener. */
+  awaitNotificationChange: {
+    path: "/nova.DeviceService/AwaitNotificationChange",
+    requestStream: false,
+    responseStream: false,
+    requestSerialize: (value: NotificationChangeQuery) => Buffer.from(NotificationChangeQuery.encode(value).finish()),
+    requestDeserialize: (value: Buffer) => NotificationChangeQuery.decode(value),
+    responseSerialize: (value: NotificationChangeResult) =>
+      Buffer.from(NotificationChangeResult.encode(value).finish()),
+    responseDeserialize: (value: Buffer) => NotificationChangeResult.decode(value),
+  },
 } as const;
 
 export interface DeviceServiceServer extends UntypedServiceImplementation {
@@ -5456,6 +5793,10 @@ export interface DeviceServiceServer extends UntypedServiceImplementation {
   hello: handleUnaryCall<HelloRequest, HelloResponse>;
   /** Whether the soft keyboard (an input-method window) is on screen. */
   getKeyboard: handleUnaryCall<Empty, KeyboardState>;
+  /** Resolves once the device configuration matches the query - as delivered to every process, no polling. */
+  awaitConfiguration: handleUnaryCall<ConfigurationQuery, ActionResult>;
+  /** Resolves once notifications changed (posted, updated, removed) more often than `after` - pushed by a notification listener. */
+  awaitNotificationChange: handleUnaryCall<NotificationChangeQuery, NotificationChangeResult>;
 }
 
 export interface DeviceServiceClient extends Client {
@@ -5687,6 +6028,38 @@ export interface DeviceServiceClient extends Client {
     metadata: Metadata,
     options: Partial<CallOptions>,
     callback: (error: ServiceError | null, response: KeyboardState) => void,
+  ): ClientUnaryCall;
+  /** Resolves once the device configuration matches the query - as delivered to every process, no polling. */
+  awaitConfiguration(
+    request: ConfigurationQuery,
+    callback: (error: ServiceError | null, response: ActionResult) => void,
+  ): ClientUnaryCall;
+  awaitConfiguration(
+    request: ConfigurationQuery,
+    metadata: Metadata,
+    callback: (error: ServiceError | null, response: ActionResult) => void,
+  ): ClientUnaryCall;
+  awaitConfiguration(
+    request: ConfigurationQuery,
+    metadata: Metadata,
+    options: Partial<CallOptions>,
+    callback: (error: ServiceError | null, response: ActionResult) => void,
+  ): ClientUnaryCall;
+  /** Resolves once notifications changed (posted, updated, removed) more often than `after` - pushed by a notification listener. */
+  awaitNotificationChange(
+    request: NotificationChangeQuery,
+    callback: (error: ServiceError | null, response: NotificationChangeResult) => void,
+  ): ClientUnaryCall;
+  awaitNotificationChange(
+    request: NotificationChangeQuery,
+    metadata: Metadata,
+    callback: (error: ServiceError | null, response: NotificationChangeResult) => void,
+  ): ClientUnaryCall;
+  awaitNotificationChange(
+    request: NotificationChangeQuery,
+    metadata: Metadata,
+    options: Partial<CallOptions>,
+    callback: (error: ServiceError | null, response: NotificationChangeResult) => void,
   ): ClientUnaryCall;
 }
 

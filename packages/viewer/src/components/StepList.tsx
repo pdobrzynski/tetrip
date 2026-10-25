@@ -6,12 +6,16 @@ const ICON: Record<StepType, string> = {
   action: '▶',
   nav: '→',
   perm: '!',
+  system: '⚙',
+  net: '⇅',
   failure: '✕',
 }
 const ICON_COLOR: Record<StepType, string> = {
   action: '#3794ff',
   nav: '#4ec9b0',
   perm: '#dcdcaa',
+  system: '#c586c0',
+  net: '#9cdcfe',
   failure: '#f48771',
 }
 
@@ -159,6 +163,8 @@ function stepTitle(step: Step): string {
     return `${from} → ${to}`
   }
   if (step.type === 'perm') return String(step.entry.permission)
+  if (step.type === 'system') return step.entry.detail ? `${step.entry.action} ${step.entry.detail}` : step.entry.action
+  if (step.type === 'net') return `${step.entry.method} ${step.entry.path}`
   return 'Failure screenshot'
 }
 
@@ -169,5 +175,12 @@ function stepMeta(step: Step): string {
     return `${step.events.length} event${step.events.length > 1 ? 's' : ''}`
   if (step.type === 'nav') return 'navigation'
   if (step.type === 'perm') return 'permission'
+  if (step.type === 'system') return 'device'
+  if (step.type === 'net') return networkOutcome(step.entry)
   return ''
+}
+
+function networkOutcome(e: { status?: number; matched: boolean; failure?: string }): string {
+  if (e.failure) return e.failure
+  return e.matched ? String(e.status ?? '') : `${e.status ?? ''} no route`
 }

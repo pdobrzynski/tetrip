@@ -5,6 +5,8 @@ const TYPE_COLOR: Record<StepType, string> = {
   action: '#60a5fa',
   nav: '#34d399',
   perm: '#fbbf24',
+  system: '#c084fc',
+  net: '#7dd3fc',
   failure: '#f87171',
 }
 
@@ -115,5 +117,8 @@ function stepTitle(step: Step): string {
   if (step.type === 'action') return actionLabel(step.entry)
   if (step.type === 'nav') return `nav: ${step.entry.from} → ${step.entry.to}`
   if (step.type === 'perm') return `permission: ${step.entry.permission}`
+  if (step.type === 'system') return `device: ${step.entry.action}${step.entry.detail ? ` ${step.entry.detail}` : ''}`
+  if (step.type === 'net')
+    return `${step.entry.method} ${step.entry.path} ${step.entry.failure ?? step.entry.status ?? ''}`
   return 'failure screenshot'
 }

@@ -173,10 +173,19 @@ export class PermissionDialog {
     return false
   }
 
+  /**
+   * Clicks `node` through accessibility rather than with a touch: the dialog's
+   * window animates in (scales, or slides up on Samsung) while the tree already
+   * reports its final bounds, so a touch there lands on another button.
+   */
   private async tap(node: AccessibilityNode): Promise<boolean> {
-    const x = (node.bounds.left + node.bounds.right) / 2
-    const y = (node.bounds.top + node.bounds.bottom) / 2
-    return (await this.grpc.tap({ x, y })).success
+    const res = await this.grpc.interact({
+      node_key: node.node_key,
+      click: true,
+      scroll_into_view: false,
+      wait: undefined,
+    })
+    return res.success
   }
 }
 

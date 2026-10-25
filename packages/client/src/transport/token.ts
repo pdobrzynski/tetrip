@@ -56,7 +56,7 @@ export async function tokenFor(port: number, serial?: string): Promise<string | 
 }
 
 /** Parses `adb forward --list` lines: `<serial> tcp:<local> tcp:<remote>`. */
-async function serialForwardedTo(port: number): Promise<string | undefined> {
+export async function serialForwardedTo(port: number): Promise<string | undefined> {
   try {
     const { stdout } = await execAdb(['forward', '--list'])
     return stdout

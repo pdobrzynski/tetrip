@@ -6,16 +6,13 @@
  */
 
 import { makeTest, expect } from '../../packages/client/src/fixtures'
-import { openDashboard, openScreen } from '../support/app'
+import { openAt } from '../support/app'
 
 // Each test starts on the Async screen of a freshly started, logged-in app.
 const test = makeTest({
   scope: 'file',
   verbose: true,
-  reset: async (device) => {
-    await openDashboard(device)
-    await openScreen(device, 'Go to Async screen', 'screen_async')
-  },
+  reset: (device) => openAt(device, 'async', 'screen_async'),
 })
 
 // ── Loading → success path ────────────────────────────────────────────────────

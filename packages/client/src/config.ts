@@ -18,6 +18,15 @@ export interface MoblightConfig {
     timeout?: number
   }
 
+  /**
+   * Device animations during `moblight run`. `false` sets the window, transition
+   * and animator scales to 0 on every device for the run and restores them after:
+   * faster, steadier tests of the app's own features. Keep `true` to test the app
+   * as users see it - taps then wait for screens to settle.
+   * @default true
+   */
+  animations?: boolean
+
   /** Number of retry attempts on transient errors. Applied to all makeTest() calls. @default 0 */
   retries?: number
 
@@ -92,6 +101,30 @@ export interface MoblightConfig {
      * @default false
      */
     verbose?: boolean
+  }
+
+  /**
+   * Mock server for the app's API calls (`device.route()`). The app reaches it
+   * at `http://localhost:<devicePort>`, passed as the `<extra>` launch extra.
+   */
+  api?: {
+    /** @default 8765 */
+    devicePort?: number
+    /** Name of the launch extra carrying the base URL. @default 'baseUrl' */
+    extra?: string
+  }
+
+  /** Real push messages (`device.sendPush()`). */
+  push?: {
+    fcm?: {
+      /**
+       * Path to the Firebase service account key (JSON), relative to the
+       * project root. A secret: keep it out of the repository. The
+       * `MOBLIGHT_FCM_SERVICE_ACCOUNT` environment variable overrides it.
+       * @example process.env.FCM_KEY_FILE
+       */
+      serviceAccount?: string
+    }
   }
 
   visualTesting?: {

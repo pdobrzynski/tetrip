@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Debug builds only (src/debug). Release builds keep Android's defaults.
+  - Cleartext HTTP to localhost: moblight's mock server, reached through `adb reverse`.
+    Android 9+ blocks cleartext traffic unless it is allowed here.
+  - User-installed CAs: lets a proxy (mitmproxy, Charles) inspect HTTPS in debug builds.
+-->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">127.0.0.1</domain>
+    </domain-config>
+    <debug-overrides>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </debug-overrides>
+</network-security-config>

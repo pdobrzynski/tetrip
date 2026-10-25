@@ -27,7 +27,7 @@ import { userError } from './utils/userError.js'
 import { BatchBuilder } from './BatchBuilder.js'
 import { Diagnostics } from './diag/Diagnostics.js'
 import { DiagnosticsStreamConsumer } from './diag/DiagnosticsStream.js'
-import { CAPTURE_SCREEN, CHECK_REQUESTS, ENABLE_API, END_TEST, RECORD_ACTION } from './internal.js'
+import { CAPTURE_SCREEN, CAPTURE_VIEW, CHECK_REQUESTS, ENABLE_API, END_TEST, RECORD_ACTION } from './internal.js'
 import { MockServer, NetworkEvent } from './api/MockServer.js'
 import type { RecordedRequest, RouteHandler, RouteOptions } from './api/Router.js'
 import { apiConfigFromEnv, describeRequests, queryString } from './api/config.js'
@@ -39,7 +39,6 @@ import { ExtraValue, extraArgs, parseResolvedActivity, permissionExists, permiss
 import {
   Orientation,
   ROTATION,
-  parseDisplayRotation,
   NetworkProfile,
   consoleNetworkCommands,
   networkShape,
@@ -52,6 +51,7 @@ import {
   settingValue,
 } from './platform/system.js'
 import { EmulatorConsole, consolePortOf } from './transport/EmulatorConsole.js'
+import type { ConfigurationQuery, Rect } from './generated/device.js'
 import {
   FLAG_INCLUDE_STOPPED_PACKAGES,
   NotificationInfo,
@@ -109,25 +109,6 @@ const KEYBOARD_POLL_MS = 100
 /** Default wait for a launched app to reach the foreground - a cold start on a slow emulator takes ~10 s. */
 const LAUNCH_TIMEOUT_MS = 20_000
 
-/** Longest wait for a force-stopped app's task to be removed before launching it again. */
-const TASK_REMOVAL_WAIT_MS = 2_000
-
-/**
- * After a force-stop, Android 14 still kills the app's process once the old
- * task's destroy timeout fires (~1.2 s later, "Destroy timeout of remove-task"),
- * even when the task already looks gone. A launch waits this long after the stop.
- */
-const FORCE_STOP_SETTLE_MS = 1_500
-
-/** How often a launch checks that the app's process is still alive while waiting for it. */
-const LAUNCH_CHECK_MS = 500
-
-/** Time a launched app gets to start its process before a missing one counts as dead. */
-const PROCESS_START_GRACE_MS = 2_000
-
-/** Relaunches after the app's process died before it reached the foreground. */
-const MAX_RELAUNCHES = 2
-
 /** How long simulateProcessDeath() waits for `am kill` to end the process. */
 const PROCESS_KILL_WAIT_MS = 10_000
 
@@ -136,17 +117,25 @@ const NETWORK_TIMEOUT_MS = 15_000
 
 /** `TelephonyManager.CALL_STATE_*`. */
 const CALL_IDLE = 0
-const CALL_RINGING = 1
 const CALL_OFFHOOK = 2
 
-/** How often a wait on device state (rotation, screen on/off) re-checks it. */
+/** Upper bound (s) for the remove-task destroy timeout after a `pm clear` - the system fires it after ~1 s. */
+const REMOVE_TASK_WAIT_S = 3
+
+/** How long a device setting (dark mode, font size) may take to reach every app - several seconds on a slow emulator. */
+const CONFIG_TIMEOUT_MS = 15_000
+
+/** How often a wait on device state (screen on/off, network, calls) re-checks it. */
 const SHELL_POLL_MS = 100
 
 /** Default wait for push delivery and FCM token registration - from under a second to tens of seconds. */
 const PUSH_TIMEOUT_MS = 30_000
 
-/** How often waitForNotification() and the logcat token lookup re-check. */
+/** How often the logcat token lookup re-checks - and the notification waits, on a device without a notification listener. */
 const NOTIFICATION_POLL_MS = 250
+
+/** How long the daemon's notification listener may take to connect before the notification waits fall back to polling. */
+const NOTIFICATION_LISTENER_MS = 2_000
 
 /** Default wait for an APK install - large apps on a slow emulator take a minute or more. */
 const INSTALL_TIMEOUT_MS = 120_000
@@ -171,8 +160,12 @@ export class Device {
   private permissionLocale: { packageName: string; previous: string } | null = null
   /** Packages started through launchApp / resetApp / launchActivity. */
   private readonly appPackages = new Set<string>()
+  /**
+   * Windows an app had when it was force-stopped. The tree can still show them
+   * for a moment after the stop; the app is back only in a new window.
+   */
+  private readonly stoppedWindows = new Map<string, Set<number>>()
   /** When each package was last force-stopped (epoch ms). */
-  private readonly forceStoppedAt = new Map<string, number>()
 
   /** FCM sender for sendPush(); created on first use. */
   private fcm: FcmSender | null = null
@@ -584,15 +577,13 @@ export class Device {
     })
     await this.tunnel.shell('settings', 'put', 'system', 'accelerometer_rotation', '0')
     await this.tunnel.shell('settings', 'put', 'system', 'user_rotation', String(rotation))
-    await this.pollShell(
-      'dumpsys window displays',
-      (out) => parseDisplayRotation(out) === rotation,
+    await this.awaitConfiguration(
+      { rotation },
       timeout,
       `rotate('${orientation}'): the display did not rotate within ${timeout}ms - does the app lock its orientation?`,
       stack
     )
     this.treeCache.invalidate()
-    await this.idle(300, timeout).catch(() => {})
     this.emitSystem('rotate', orientation, startedAt)
   }
 
@@ -634,7 +625,6 @@ export class Device {
     )
     await this.restore.forget('screen lock')
     this.treeCache.invalidate()
-    await this.idle(300, timeout).catch(() => {})
     this.emitSystem('unlock', undefined, startedAt)
   }
 
@@ -653,10 +643,7 @@ export class Device {
     const stack = callerStack()
     const startedAt = Date.now()
     const label = `openDeepLink(${url})`
-    if (packageId) {
-      this.relaunching(packageId)
-      await this.settleAfterForceStop(packageId)
-    }
+    if (packageId) this.relaunching(packageId)
     const out = await this.tunnel.shell(
       'am',
       'start',
@@ -675,7 +662,8 @@ export class Device {
   // ── Device settings (restored after each test) ─────────────────────────────
 
   /** Switches the system to dark (or light) mode. Restored after the test. */
-  async setDarkMode(dark: boolean): Promise<void> {
+  async setDarkMode(dark: boolean, { timeout = CONFIG_TIMEOUT_MS }: { timeout?: number } = {}): Promise<void> {
+    const stack = callerStack()
     const startedAt = Date.now()
     const current = parseNightMode(await this.tunnel.shell('cmd', 'uimode', 'night'))
     await this.restore.register({
@@ -683,19 +671,30 @@ export class Device {
       undo: [{ shell: ['cmd', 'uimode', 'night', current === 'yes' || current === 'auto' ? current : 'no'] }],
     })
     await this.tunnel.shell('cmd', 'uimode', 'night', dark ? 'yes' : 'no')
+    await this.awaitConfiguration(
+      { night: dark },
+      timeout,
+      `setDarkMode(${dark}): the device did not switch within ${timeout}ms`,
+      stack
+    )
     this.treeCache.invalidate()
-    await this.idle(300).catch(() => {})
     this.emitSystem('setDarkMode', String(dark), startedAt)
   }
 
   /** Sets the system font size (1.0 is the default; Android offers up to 2.0). Restored after the test. */
-  async setFontScale(scale: number): Promise<void> {
+  async setFontScale(scale: number, { timeout = CONFIG_TIMEOUT_MS }: { timeout?: number } = {}): Promise<void> {
+    const stack = callerStack()
     const startedAt = Date.now()
     const current = settingValue(await this.tunnel.shell('settings', 'get', 'system', 'font_scale'))
     await this.restore.register({ key: 'font scale', undo: [this.restoreSetting('system', 'font_scale', current)] })
     await this.tunnel.shell('settings', 'put', 'system', 'font_scale', String(scale))
+    await this.awaitConfiguration(
+      { font_scale: scale },
+      timeout,
+      `setFontScale(${scale}): the device did not apply it within ${timeout}ms`,
+      stack
+    )
     this.treeCache.invalidate()
-    await this.idle(300).catch(() => {})
     this.emitSystem('setFontScale', String(scale), startedAt)
   }
 
@@ -729,7 +728,14 @@ export class Device {
     const startedAt = Date.now()
     await this.restore.register({ key: `call ${number}`, undo: [{ console: `gsm cancel ${number}` }] })
     await this.emulatorConsole().run(`gsm call ${number}`)
-    await this.waitForCallState(CALL_RINGING, `simulateIncomingCall(${number}): the call did not ring`, stack)
+    // The radio reports the call ringing before Telecom has taken it - only then does the call button answer it.
+    await this.pollShell(
+      'dumpsys telecom | grep -m1 -E "Call id=[^,]*, state=RINGING"',
+      (out) => out.includes('state=RINGING'),
+      DEFAULT_TIMEOUT,
+      `simulateIncomingCall(${number}): the call did not ring`,
+      stack
+    )
     this.emitSystem('simulateIncomingCall', number, startedAt)
   }
 
@@ -737,17 +743,8 @@ export class Device {
   async answerCall(): Promise<void> {
     const stack = callerStack()
     const startedAt = Date.now()
-    // The phone app ignores the call key for a moment after the call starts ringing - press it again until it connects.
-    const until = Date.now() + DEFAULT_TIMEOUT
-    for (;;) {
-      await this.tunnel.shell('input', 'keyevent', 'KEYCODE_CALL')
-      const answered = await this.waitForCallState(CALL_OFFHOOK, '', stack, 1_000).then(
-        () => true,
-        () => false
-      )
-      if (answered) break
-      if (Date.now() >= until) throw userError('answerCall(): the call was not answered - is one ringing?', stack)
-    }
+    await this.tunnel.shell('input', 'keyevent', 'KEYCODE_CALL')
+    await this.waitForCallState(CALL_OFFHOOK, 'answerCall(): the call was not answered - is one ringing?', stack)
     this.emitSystem('answerCall', undefined, startedAt)
   }
 
@@ -783,6 +780,16 @@ export class Device {
 
   private emulatorConsole(): EmulatorConsole {
     return new EmulatorConsole(consolePortOf(this.info.serial)!)
+  }
+
+  /** Resolves once the device configuration matches `query`: the daemon receives it as every app does. */
+  private async awaitConfiguration(
+    query: Omit<ConfigurationQuery, 'timeout_ms'>,
+    timeout: number,
+    message: string,
+    stack: string
+  ): Promise<void> {
+    if (!(await this.grpc.awaitConfiguration({ ...query, timeout_ms: timeout })).success) throw userError(message, stack)
   }
 
   /** Re-runs a fixed shell script until `done(output)`, at most `timeout` ms. */
@@ -1051,7 +1058,6 @@ export class Device {
       'openNotifications() - waiting for the notification shade to open',
       stack
     )
-    await this.idle(300).catch(() => {})
     this.emitSystem('openNotifications', undefined, startedAt)
   }
 
@@ -1105,6 +1111,7 @@ export class Device {
         ? match
         : (n: NotificationInfo) => (typeof match === 'string' ? n.title === match : match.test(n.title ?? ''))
     const until = Date.now() + timeout
+    let seen = await this.notificationChanges(-1, NOTIFICATION_LISTENER_MS)
     for (;;) {
       const posted = await this.listNotifications(packageId)
       const found = posted.find(test)
@@ -1119,7 +1126,7 @@ export class Device {
           stack
         )
       }
-      await new Promise((r) => setTimeout(r, NOTIFICATION_POLL_MS))
+      seen = await this.nextNotificationChange(seen, until)
     }
   }
 
@@ -1132,13 +1139,14 @@ export class Device {
     const stack = callerStack()
     const startedAt = Date.now()
     this.relaunching(packageId)
-    await this.forceStop(packageId)
     const until = Date.now() + timeout
+    let seen = await this.notificationChanges(-1, NOTIFICATION_LISTENER_MS)
+    await this.forceStop(packageId)
     while ((await this.listNotifications(packageId)).length > 0) {
       if (Date.now() >= until) {
         throw userError(`clearNotifications(${packageId}): notifications were still posted after ${timeout}ms`, stack)
       }
-      await new Promise((r) => setTimeout(r, NOTIFICATION_POLL_MS))
+      seen = await this.nextNotificationChange(seen, until)
     }
     this.emitSystem('clearNotifications', packageId, startedAt)
   }
@@ -1230,6 +1238,29 @@ export class Device {
       }
       await new Promise((r) => setTimeout(r, NOTIFICATION_POLL_MS))
     }
+  }
+
+  /**
+   * How often notifications changed so far, once the count exceeds `after` (-1:
+   * at once), as the daemon's notification listener reports them; null when the
+   * listener is unavailable or `timeout` passed.
+   */
+  private async notificationChanges(after: number, timeout: number): Promise<number | null> {
+    const res = await this.grpc.awaitNotificationChange({ after, timeout_ms: Math.max(0, timeout) })
+    return res.available ? res.changes : null
+  }
+
+  /**
+   * Waits for the next notification change after `seen` (at most until `until`)
+   * and returns the new count. Without a listener (`seen` null) - some vendor
+   * builds refuse it - it re-checks after NOTIFICATION_POLL_MS instead.
+   */
+  private async nextNotificationChange(seen: number | null, until: number): Promise<number | null> {
+    if (seen === null) {
+      await new Promise((r) => setTimeout(r, NOTIFICATION_POLL_MS))
+      return null
+    }
+    return (await this.notificationChanges(seen, until - Date.now())) ?? seen
   }
 
   // ── Installing and updating the app ────────────────────────────────────────
@@ -1389,9 +1420,7 @@ export class Device {
     const stack = callerStack()
     this.relaunching(packageId)
     await this.forceStop(packageId)
-    if (clearData) {
-      await this.tunnel.shell('pm', 'clear', packageId)
-    }
+    if (clearData) await this.clearData(packageId)
     for (const permission of permissions) {
       if (!permissionExists(permission, this.info.sdkInt)) continue
       const out = await this.tunnel.shell('pm', 'grant', packageId, permission)
@@ -1521,14 +1550,7 @@ export class Device {
     if (/^Error|Exception/m.test(out)) throw userError(`${label} failed: ${out.trim()}`, stack)
   }
 
-  /**
-   * Launches the app right after a force-stop and waits for it on screen.
-   *
-   * The force-stop removes the app's task asynchronously. A launch that lands
-   * in that task while it is still being removed gets its process killed a few
-   * hundred ms later, and the app never shows up. So: wait (briefly) for the
-   * old task to go, and relaunch if the process dies before the app appears.
-   */
+  /** Starts the app's launcher activity - with `extras`, through `am start` - and waits for it on screen. */
   private async launchAfterStop(
     packageId: string,
     timeout: number,
@@ -1536,40 +1558,9 @@ export class Device {
     stack: string,
     extras: Record<string, ExtraValue> = {}
   ): Promise<void> {
-    const deadline = Date.now() + timeout
-    await this.waitForTaskRemoved(packageId, Math.min(TASK_REMOVAL_WAIT_MS, timeout))
-    for (let launch = 1; ; launch++) {
-      await this.settleAfterForceStop(packageId)
-      if (Object.keys(extras).length) await this.startWithExtras(packageId, extras, label, stack)
-      else await this.startLauncherActivity(packageId, label, stack)
-      const launchedAt = Date.now()
-      let sawProcess = false
-      for (;;) {
-        const remaining = deadline - Date.now()
-        try {
-          await this.waitForForeground(packageId, Math.max(1, Math.min(LAUNCH_CHECK_MS, remaining)), label, stack)
-          return
-        } catch (err) {
-          const timedOut = err instanceof Error && err.message.startsWith('Timed out after')
-          if (!timedOut) throw err
-          if (Date.now() >= deadline) {
-            throw userError(
-              `Timed out after ${timeout}ms\n\n  ${label} - waiting for the app to reach the foreground${await this.launchTimeoutHint()}`,
-              stack
-            )
-          }
-        }
-        const alive = await this.isProcessAlive(packageId)
-        sawProcess ||= alive
-        // A process that never started is only "dead" once it had time to start.
-        if (!alive && (sawProcess || Date.now() - launchedAt > PROCESS_START_GRACE_MS)) break
-      }
-      if (launch > MAX_RELAUNCHES) {
-        throw userError(`${label} - the app's process died before it reached the foreground, ${launch} times`, stack)
-      }
-      // Starts sent to the dead process's task are swallowed until the task is reset.
-      await this.forceStop(packageId)
-    }
+    if (Object.keys(extras).length) await this.startWithExtras(packageId, extras, label, stack)
+    else await this.startLauncherActivity(packageId, label, stack)
+    await this.waitForForeground(packageId, timeout, label, stack)
   }
 
   /**
@@ -1618,15 +1609,32 @@ export class Device {
     this.permissionLocale = { packageName: pkg, previous }
   }
 
-  private async forceStop(packageId: string): Promise<void> {
-    await this.tunnel.shell('am', 'force-stop', packageId)
-    this.forceStoppedAt.set(packageId, Date.now())
+  /**
+   * `pm clear`. On Android 14+ clearing an app that still has a task removes the
+   * task at once but kills its process only when the removal's destroy timeout
+   * fires, ~1 s later - and that kill takes a process launched in between with
+   * it. So the clear returns once the system logs that timeout.
+   */
+  private async clearData(packageId: string): Promise<void> {
+    const hasTask = this.info.sdkInt >= 34 && (await this.tunnel.shell('am', 'stack', 'list')).includes(`${packageId}/`)
+    if (!hasTask) {
+      await this.tunnel.shell('pm', 'clear', packageId)
+      return
+    }
+    const removed = `Destroy timeout of remove-task.*A=[0-9]+:${packageId.replace(/\./g, '\\.')}}`
+    await this.tunnel.shellScript(
+      `t="$(date '+%m-%d %H:%M:%S.%3N')"; pm clear ${packageId} >/dev/null; ` +
+        `timeout ${REMOVE_TASK_WAIT_S} logcat -T "$t" -m 1 -s ActivityTaskManager:I -e '${removed}' >/dev/null; true`
+    )
   }
 
-  /** Waits until a recent force-stop of `packageId` can no longer kill a new process. */
-  private async settleAfterForceStop(packageId: string): Promise<void> {
-    const wait = (this.forceStoppedAt.get(packageId) ?? 0) + FORCE_STOP_SETTLE_MS - Date.now()
-    if (wait > 0) await new Promise((r) => setTimeout(r, wait))
+  private async forceStop(packageId: string): Promise<void> {
+    const windows = this.treeCache
+      .query({})
+      .filter((n) => n.package_name === packageId && n.window_id != null)
+      .map((n) => n.window_id!)
+    this.stoppedWindows.set(packageId, new Set(windows))
+    await this.tunnel.shell('am', 'force-stop', packageId)
   }
 
   /** True while `packageId` has a running process. `pidof` exits 1 when it has none - the usual case after a stop. */
@@ -1639,24 +1647,26 @@ export class Device {
     }
   }
 
-  /** Waits until no activity of `packageId` is left in the activity manager, at most `maxMs`. */
-  private async waitForTaskRemoved(packageId: string, maxMs: number): Promise<void> {
-    const until = Date.now() + maxMs
-    while (Date.now() < until) {
-      const activities = await this.tunnel.shell('dumpsys', 'activity', 'activities')
-      if (!activities.includes(`${packageId}/`)) return
-      await new Promise((r) => setTimeout(r, 100))
-    }
-  }
-
-  private waitForForeground(packageId: string, timeout: number, label: string, stack: string): Promise<void> {
+  private async waitForForeground(packageId: string, timeout: number, label: string, stack: string): Promise<void> {
     this.treeCache.invalidate()
-    return this.waiter.waitUntil(
-      (tree) => tree.nodes.some((n) => n.package_name === packageId) || isPermissionDialogPresent(tree),
-      timeout,
-      `${label} - waiting for the app to reach the foreground`,
-      stack
-    )
+    const stale = this.stoppedWindows.get(packageId)
+    try {
+      await this.waiter.waitUntil(
+        (tree) =>
+          tree.nodes.some((n) => n.package_name === packageId && !stale?.has(n.window_id ?? -1)) ||
+          isPermissionDialogPresent(tree),
+        timeout,
+        `${label} - waiting for the app to reach the foreground`,
+        stack
+      )
+      this.stoppedWindows.delete(packageId)
+    } catch (err) {
+      if (!(err instanceof Error) || !err.message.startsWith('Timed out after')) throw err
+      throw userError(
+        `Timed out after ${timeout}ms\n\n  ${label} - waiting for the app to reach the foreground${await this.launchTimeoutHint()}`,
+        stack
+      )
+    }
   }
 
   /**
@@ -1741,11 +1751,17 @@ export class Device {
 
   /** Takes a JPEG screenshot, hiding the soft keyboard first if visible. */
   async screenshot(deadlineMs?: number): Promise<Buffer> {
+    return (await this[CAPTURE_VIEW](deadlineMs)).jpeg
+  }
+
+  /** @internal - screenshot() plus where the system bars are, for toHaveView. */
+  async [CAPTURE_VIEW](deadlineMs?: number): Promise<{ jpeg: Buffer; systemBars: Rect[] }> {
     if (await this.isKeyboardVisible()) {
       await this.grpc.hideKeyboard()
       await this.idle(100, 1000)
     }
-    return this[CAPTURE_SCREEN](deadlineMs)
+    const result = await this.grpc.screenshot(deadlineMs)
+    return { jpeg: Buffer.from(result.jpeg), systemBars: result.system_bars }
   }
 
   /** @internal - screenshot exactly as the screen is, with no side effects. Used for trace captures. */

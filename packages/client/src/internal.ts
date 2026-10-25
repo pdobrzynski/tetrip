@@ -13,6 +13,7 @@ export { disableAnimations } from './platform/animations.js'
 export const RECORD_ACTION: unique symbol = Symbol('moblight.recordAction')
 export const WAIT_FOR_NODE: unique symbol = Symbol('moblight.waitForNode')
 export const CAPTURE_SCREEN: unique symbol = Symbol('moblight.captureScreen')
+export const CAPTURE_VIEW: unique symbol = Symbol('moblight.captureView')
 export const END_TEST: unique symbol = Symbol('moblight.endTest')
 export const ENABLE_API: unique symbol = Symbol('moblight.enableApi')
 export const CHECK_REQUESTS: unique symbol = Symbol('moblight.checkRequests')

@@ -70,7 +70,11 @@ test('waitForEvent with predicate resolves only when condition matches', async (
 }, 25_000)
 
 test('waitForEvent times out when event never fires', async ({ device }) => {
-  await expect(device.waitForEvent('NODE_APPEARED' as any, { timeout: 500 })).rejects.toThrow(/timed out/)
+  // A just-started app keeps adding nodes for a while - wait for one that never comes.
+  const neverAppears = (e: any) => e.diffs?.some((d: any) => d.key.startsWith('no_such_node'))
+  await expect(device.waitForEvent('NODE_APPEARED' as any, { predicate: neverAppears, timeout: 500 })).rejects.toThrow(
+    /timed out/
+  )
 }, 10_000)
 
 // ── idle ──────────────────────────────────────────────────────────────────────

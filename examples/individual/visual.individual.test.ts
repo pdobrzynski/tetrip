@@ -56,7 +56,9 @@ test('login screen passes with strict threshold 0.02', async ({ device }) => {
 
 // ── Mismatch detection ────────────────────────────────────────────────────────
 
-test('mutated screen produces pixel diff error', async ({ device }) => {
+test('mutated screen produces pixel diff error', async ({ device, skip }) => {
+  // Recording would overwrite the clean login-screen reference with the mutated screen.
+  if (process.env.MOBLIGHT_UPDATE_SNAPSHOTS) skip('compares against the recorded login-screen reference')
   // Typed text visually alters the screen, so the clean reference must not match.
   await device.getById('input_email').type('mutation@test.com')
   await expect(expect(device).toHaveView('login-screen')).rejects.toThrow(/pixels differ/)

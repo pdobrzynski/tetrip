@@ -32,11 +32,17 @@ export const disconnectCommand = new Command('disconnect')
     await Promise.all(devices.map((d, i) => disconnectOne(d.serial, localPortBase + i)))
   })
 
+const NOTIFICATION_LISTENER = 'com.moblight.daemon/com.moblight.daemon.bridge.NotificationWatcher'
+
 async function disconnectOne(serial: string, localPort: number): Promise<void> {
   const { removeToken } = await import('@moblight/client/internal')
   const serialArgs = ['-s', serial]
   removeToken(serial)
   await undoLeftovers(serial).catch(() => {})
+  // The daemon allows its notification listener on start; without the revoke the system keeps it bound.
+  await execAdb([...serialArgs, 'shell', 'cmd', 'notification', 'disallow_listener', NOTIFICATION_LISTENER]).catch(
+    () => {}
+  )
   try {
     await execAdb([...serialArgs, 'shell', 'am', 'force-stop', 'com.moblight.daemon'])
     console.log(`  ${serial}  daemon stopped`)

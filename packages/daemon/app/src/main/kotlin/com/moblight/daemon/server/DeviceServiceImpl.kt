@@ -1,9 +1,13 @@
 package com.moblight.daemon.server
 
 import android.app.UiAutomation
+import android.content.Context
+import android.os.SystemClock
 import com.moblight.daemon.bridge.AccessibilityStream
 import com.moblight.daemon.bridge.AppFailureWatcher
+import com.moblight.daemon.bridge.ConfigurationWatcher
 import com.moblight.daemon.bridge.GestureExecutor
+import com.moblight.daemon.bridge.NotificationWatcher
 import com.moblight.daemon.bridge.TreeCache
 import com.moblight.daemon.bridge.UiAutomationBridge
 import com.moblight.daemon.capture.ScreenCapture
@@ -25,22 +29,41 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** Upper bound for awaitTextApplied - a field whose text does not change (same value typed) waits this long. */
 private const val TEXT_APPLY_WAIT_MS = 1_000L
 
-/** How far apart two equal reads of a target's bounds must be, after a scroll, before acting on it. */
+/**
+ * A target is stable - safe to act on - once the UI sent no accessibility event
+ * for this long, or its bounds read the same for this long. Compose reports
+ * positions in ~100ms batches; a tap on a target still sliding in (a screen
+ * transition, a scroll) lands where it is no longer.
+ */
+private const val STABLE_MS = 150L
+
+/**
+ * After a scroll of its own the daemon ignores quiet: a device may report a
+ * smooth scroll in sparse batches (Samsung), and a tap during the scroll only
+ * stops it. The target's bounds must read the same for this long instead.
+ */
 private const val SCROLL_STABLE_MS = 250L
 
 class DeviceServiceImpl(
     private val uiAuto: UiAutomation,
+    context: Context,
     private val daemonVersion: String,
 ) : DeviceServiceGrpcKt.DeviceServiceCoroutineImplBase() {
 
     private val bridge       = UiAutomationBridge(uiAuto)
     private val gestures     = GestureExecutor(uiAuto, bridge)
     private val cache        = TreeCache(bridge)
-    private val capture      = ScreenCapture(uiAuto)
+    private val capture      = ScreenCapture(uiAuto, context)
+    private val configuration = ConfigurationWatcher(context)
     // Signals executeWait to re-check immediately instead of sleeping through its poll interval.
     private val eventSignal  = MutableSharedFlow<Unit>(extraBufferCapacity = 64)
+    // When the last accessibility event arrived (uptime ms) - see STABLE_MS.
+    @Volatile private var lastUiEventAt = 0L
     init {
-        AccessibilityStream.install(uiAuto) { eventSignal.tryEmit(Unit) }
+        AccessibilityStream.install(uiAuto) {
+            lastUiEventAt = SystemClock.uptimeMillis()
+            eventSignal.tryEmit(Unit)
+        }
     }
 
     // One input-injecting action at a time, across every caller (parallel taps
@@ -161,6 +184,20 @@ class DeviceServiceImpl(
 
     override suspend fun getKeyboard(request: Empty): KeyboardState =
         KeyboardState.newBuilder().setVisible(gestures.isKeyboardShown()).build()
+
+    override suspend fun awaitConfiguration(request: ConfigurationQuery): ActionResult {
+        val timeoutMs = if (request.timeoutMs > 0) request.timeoutMs.toLong() else 5_000L
+        val matched = configuration.await(request, timeoutMs)
+        return ActionResult.newBuilder()
+            .setSuccess(matched)
+            .setError(if (matched) "" else "the configuration did not change within ${timeoutMs}ms")
+            .build()
+    }
+
+    override suspend fun awaitNotificationChange(request: NotificationChangeQuery): NotificationChangeResult {
+        val changes = NotificationWatcher.await(request.after, request.timeoutMs.toLong().coerceAtLeast(0))
+        return NotificationChangeResult.newBuilder().setAvailable(changes != null).setChanges(changes ?: 0).build()
+    }
 
     override suspend fun screenshot(request: Empty): ScreenshotResult =
         capture.takeJpeg()
@@ -497,13 +534,12 @@ class DeviceServiceImpl(
         var forward = true
         var exhausted = false
         var atEnd = false
-        // After a scroll the list may still be moving when the target first shows
-        // up: act only once its bounds read the same twice, 250ms apart - Compose reports
-        // positions to accessibility in ~100ms batches, and a tap during the scroll animation
-        // only stops the scroll instead of clicking.
+        // Where the target was last seen, and since when (see STABLE_MS, SCROLL_STABLE_MS).
+        var stableBounds: Rect? = null
+        var stableSince = 0L
         var scrolled = false
-        var lastBounds: Rect? = null
-        // A target cut off at the edge of its container gets one more scroll toward that edge.
+        // A target cut off at the edge of its container gets one scroll toward that edge
+        // before a touch - its visible sliver may not take the tap - and with scrollIntoView.
         var edgeScrolled = false
 
         while (System.currentTimeMillis() < deadline) {
@@ -520,22 +556,28 @@ class DeviceServiceImpl(
                 node.visible &&
                 (node.enabled || request.actionCase == InteractRequest.ActionCase.REVEAL) &&
                 (!needsEditable || node.editable) &&
-                (!request.isPress() || bridge.acceptsInput(node.nodeKey))
+                (!request.isInput() || bridge.acceptsInput(node.nodeKey))
             ) {
-                if (request.scrollIntoView && !edgeScrolled) {
+                if ((request.scrollIntoView || request.isInput()) && !edgeScrolled) {
                     edgeScrolled = true
                     val container = ScrollTargets.containerFor(tree.nodesList, node)
                     val edge = container?.let { ScrollTargets.clippedEdge(node, it) } ?: 0
                     if (container != null && edge != 0 && gestures.scroll(container, edge > 0)) {
                         scrolled = true
-                        lastBounds = null
                         settle(deadline)
                         continue
                     }
                 }
-                if (!scrolled || node.bounds == lastBounds) return node to tree
-                lastBounds = node.bounds
-                delay(SCROLL_STABLE_MS)
+                val now = SystemClock.uptimeMillis()
+                val stableFor = if (scrolled) SCROLL_STABLE_MS else STABLE_MS
+                if (!scrolled && now - lastUiEventAt >= STABLE_MS) return node to tree
+                if (node.bounds != stableBounds) {
+                    stableBounds = node.bounds
+                    stableSince = now
+                } else if (now - stableSince >= stableFor) {
+                    return node to tree
+                }
+                withTimeoutOrNull(stableFor) { eventSignal.first() }
                 continue
             }
 
@@ -556,10 +598,7 @@ class DeviceServiceImpl(
                         continue
                     }
                     atEnd = !moved
-                    if (moved) {
-                        scrolled = true
-                        lastBounds = null
-                    }
+                    if (moved) scrolled = true
                     settle(deadline)
                     continue  // cache.invalidate() at top of loop handles the fresh fetch
                 }
@@ -753,8 +792,10 @@ class DeviceServiceImpl(
     }
 }
 
-/** Taps, long-presses and clicks: actions that need the target's window to take input. */
-private fun InteractRequest.isPress(): Boolean =
+/** Touches (taps, long-presses, swipes) and clicks: actions that need the target's window to take input. */
+private fun InteractRequest.isInput(): Boolean =
     actionCase == InteractRequest.ActionCase.TAP ||
     actionCase == InteractRequest.ActionCase.LONG_PRESS ||
-    actionCase == InteractRequest.ActionCase.CLICK
+    actionCase == InteractRequest.ActionCase.CLICK ||
+    actionCase == InteractRequest.ActionCase.SCROLL_CONTENT ||
+    actionCase == InteractRequest.ActionCase.SWIPE_FINGER

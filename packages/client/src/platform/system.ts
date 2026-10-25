@@ -8,12 +8,6 @@ export const ROTATION: Record<Orientation, number> = {
   'reverse-landscape': 3,
 }
 
-/** The default display's rotation from `dumpsys window displays`, or null if not found. */
-export function parseDisplayRotation(output: string): number | null {
-  const m = /mRotation=(\d)/.exec(output)
-  return m ? parseInt(m[1]!, 10) : null
-}
-
 /** `cmd uimode night` prints `Night mode: yes|no|auto|custom`. */
 export function parseNightMode(output: string): string | null {
   return /Night mode: (\w+)/.exec(output)?.[1] ?? null

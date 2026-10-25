@@ -1,6 +1,7 @@
 package com.moblight.daemon.server
 
 import android.app.UiAutomation
+import android.content.Context
 import io.grpc.Server
 import io.grpc.okhttp.OkHttpServerBuilder
 import io.grpc.InsecureServerCredentials
@@ -10,6 +11,7 @@ import java.net.InetSocketAddress
 
 class GrpcServer(
     private val uiAuto: UiAutomation,
+    private val context: Context,
     private val daemonVersion: String,
     private val token: String,
 ) {
@@ -24,7 +26,7 @@ class GrpcServer(
         val bindAddress = InetSocketAddress(InetAddress.getByName("127.0.0.1"), port)
         server = OkHttpServerBuilder
             .forPort(bindAddress, InsecureServerCredentials.create())
-            .addService(ServerInterceptors.intercept(DeviceServiceImpl(uiAuto, daemonVersion), AuthInterceptor(token)))
+            .addService(ServerInterceptors.intercept(DeviceServiceImpl(uiAuto, context, daemonVersion), AuthInterceptor(token)))
             .build()
             .start()
 

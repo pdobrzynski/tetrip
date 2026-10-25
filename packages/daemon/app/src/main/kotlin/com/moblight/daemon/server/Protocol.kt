@@ -14,5 +14,5 @@ object Protocol {
      *  - multi_window:   the tree spans all interactive windows; nodes carry window_id/window_type
      *  - reveal:         InteractRequest.reveal, used by Locator.scrollIntoView()
      */
-    val CAPABILITIES = listOf("tree_version", "batch_interact", "query_index", "keyboard_state", "multi_window", "reveal", "click")
+    val CAPABILITIES = listOf("tree_version", "batch_interact", "query_index", "keyboard_state", "multi_window", "reveal", "click", "await_configuration", "notification_changes")
 }

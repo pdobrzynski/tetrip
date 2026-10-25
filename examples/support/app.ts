@@ -39,11 +39,6 @@ export async function openAt(device: Device, screen: string, screenId: string): 
   await device.stopApp(APP)
   await device.openDeepLink(`nova://open/${screen}`, APP)
   await device.getById(screenId).waitFor({ timeout: 15_000 })
-  // The screens passed on the way (login, dashboard) stay on screen, and take taps, until their transitions end.
-  await device.getById('input_email').waitFor({ state: 'detached', timeout: 5_000 })
-  if (screenId !== 'screen_dashboard') {
-    await device.getById('screen_dashboard').waitFor({ state: 'detached', timeout: 5_000 })
-  }
 }
 
 /** Cold-starts the app (keeping its data and permissions); resolves on the login screen. */
@@ -65,6 +60,4 @@ export async function login(device: Device): Promise<void> {
 export async function openScreen(device: Device, navContentDesc: string, screenId: string): Promise<void> {
   await device.getByContentDesc(navContentDesc).tap()
   await device.getById(screenId).waitFor({ timeout: 5_000 })
-  // The dashboard stays on screen, and takes taps, until the navigation transition ends.
-  await device.getById('screen_dashboard').waitFor({ state: 'detached', timeout: 5_000 })
 }

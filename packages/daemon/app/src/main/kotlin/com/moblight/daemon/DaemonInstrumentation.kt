@@ -3,8 +3,10 @@ package com.moblight.daemon
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.Instrumentation
 import android.os.Bundle
+import android.os.ParcelFileDescriptor
 import android.util.Log
 import android.app.UiAutomation
+import com.moblight.daemon.bridge.NotificationWatcher
 import com.moblight.daemon.server.GrpcServer
 
 class DaemonInstrumentation : Instrumentation() {
@@ -30,8 +32,12 @@ class DaemonInstrumentation : Instrumentation() {
         uiAuto.serviceInfo = uiAuto.serviceInfo.apply {
             flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
         }
+        // The system binds the notification listener once it is allowed; `moblight disconnect` revokes it.
+        ParcelFileDescriptor.AutoCloseInputStream(
+            uiAuto.executeShellCommand("cmd notification allow_listener ${context.packageName}/${NotificationWatcher::class.java.name}")
+        ).use { it.readBytes() }
         val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: ""
-        val server = GrpcServer(uiAuto, version, token!!)
+        val server = GrpcServer(uiAuto, targetContext.applicationContext, version, token!!)
         server.start(port = 7777)
         // Block forever - the daemon stays alive for the whole test session
         Thread.currentThread().join()

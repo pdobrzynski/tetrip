@@ -5,7 +5,7 @@ import { Locator, describeQuery, callerStack } from './Locator.js'
 import { envNumber } from './utils/env.js'
 import { AccessibilityNode } from './state/StateDetector.js'
 import { Device } from './Device.js'
-import { RECORD_ACTION, WAIT_FOR_NODE, getTestFilepath } from './internal.js'
+import { CAPTURE_VIEW, RECORD_ACTION, WAIT_FOR_NODE, getTestFilepath } from './internal.js'
 import { PNG } from 'pngjs'
 import pixelmatch from 'pixelmatch'
 import jpeg from 'jpeg-js'
@@ -253,6 +253,8 @@ export interface VisualMatchOptions {
   maxDiffPixelRatio?: number
   /** Elements to leave out of the comparison (clocks, avatars, ads); every match is painted over. */
   mask?: Locator[]
+  /** Compare the status and navigation bars too - left out by default: the clock and icons change. */
+  includeSystemBars?: boolean
   snapshotDir?: string
 }
 
@@ -343,7 +345,9 @@ class DeviceAssert {
 
     try {
       masks = await maskRects(opts.mask ?? [])
-      jpegBuf = await this.device.screenshot(DEFAULT_VISUAL_TIMEOUT)
+      const view = await this.device[CAPTURE_VIEW](DEFAULT_VISUAL_TIMEOUT)
+      jpegBuf = view.jpeg
+      if (!opts.includeSystemBars) masks.push(...view.systemBars)
       ;({ data: actualRgba, width, height } = jpeg.decode(jpegBuf, { useTArray: true }))
     } catch (err) {
       if (err instanceof Error) err.stack = `${err.message}\n${stack}`

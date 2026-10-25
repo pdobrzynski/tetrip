@@ -52,6 +52,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import androidx.compose.foundation.text.KeyboardOptions
+import java.util.Locale
 
 // ─── Entry point ─────────────────────────────────────────────────────────────
 
@@ -745,9 +746,9 @@ fun GesturesScreen(nav: NavHostController) {
 
         Spacer(Modifier.height(24.dp))
 
-        Text("Scale: ${"%.2f".format(scale)}x",
+        Text("Scale: ${"%.2f".format(Locale.ROOT, scale)}x",
              modifier = Modifier.testTag("label_scale_value")
-                 .semantics { contentDescription = "Current scale: ${"%.2f".format(scale)}x" })
+                 .semantics { contentDescription = "Current scale: ${"%.2f".format(Locale.ROOT, scale)}x" })
         Box(
             Modifier.size(120.dp).scale(scale)
                 .background(MaterialTheme.colorScheme.secondary)

@@ -21,20 +21,19 @@ const test = makeTest({
   reset: (device) => openAt(device, 'lifecycle', 'screen_lifecycle'),
 })
 
-test('answering a call interrupts the app, which resumes where it was', async ({ device, skip }) => {
+test('an answered call reaches the app, which keeps its state', async ({ device, skip }) => {
   if (!device.isEmulator) skip('needs the Android Emulator')
   await device.getById('input_saved').type('draft')
 
-  // The in-call screen covers the app once the call is answered.
+  // Whether the in-call screen then covers the app depends on the phone app - the call state does not.
   await device.simulateIncomingCall(CALLER)
   await device.answerCall()
-  await expect(device.getById('screen_lifecycle')).toBeHidden()
+  await expect(device.getById('call_state')).toHaveText('Call: in call')
 
   await device.endCall(CALLER)
   await device.foreground(APP)
-  await expect(device.getById('lifecycle_pauses')).toHaveText('Paused: 1')
-  await expect(device.getById('input_saved')).toContainText('draft')
   await expect(device.getById('call_state')).toHaveText('Call: idle')
+  await expect(device.getById('input_saved')).toContainText('draft')
 }, 40_000)
 
 test('the app keeps running while a call rings', async ({ device, skip }) => {

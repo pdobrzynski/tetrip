@@ -22,6 +22,10 @@ service DeviceService {
   rpc Hello             (HelloRequest)       returns (HelloResponse);
   // Whether the soft keyboard (an input-method window) is on screen.
   rpc GetKeyboard       (Empty)              returns (KeyboardState);
+  // Resolves once the device configuration matches the query - as delivered to every process, no polling.
+  rpc AwaitConfiguration (ConfigurationQuery) returns (ActionResult);
+  // Resolves once notifications changed (posted, updated, removed) more often than `after` - pushed by a notification listener.
+  rpc AwaitNotificationChange (NotificationChangeQuery) returns (NotificationChangeResult);
 }
 
 // ── Handshake ─────────────────────────────────────────────────────────────────
@@ -59,7 +63,12 @@ message ActionResult {
 }
 message Empty        {}
 
-message ScreenshotResult { bytes jpeg = 1; int32 width = 2; int32 height = 3; }
+message ScreenshotResult {
+  bytes jpeg = 1;
+  int32 width = 2;
+  int32 height = 3;
+  repeated Rect system_bars = 4;  // status and navigation bars: not the app's, and they change (clock, gesture handle)
+}
 
 message KeyboardState { bool visible = 1; }
 
@@ -355,4 +364,20 @@ message UIEvent {
   uint32            base_version  = 8;
   uint32            tree_version  = 9;
   AppFailure        app_failure   = 10;  // set on APP_FAILURE events
+}
+
+message ConfigurationQuery {
+  optional float font_scale = 1;
+  optional bool  night      = 2;  // UI_MODE_NIGHT_YES
+  optional int32 rotation   = 3;  // Surface.ROTATION_* of the default display
+  int32          timeout_ms = 4;
+}
+
+message NotificationChangeQuery {
+  int32 after      = 1;  // change count already seen; -1 returns the current count at once
+  int32 timeout_ms = 2;
+}
+message NotificationChangeResult {
+  bool  available = 1;  // false: the system did not connect the listener (or timeout_ms passed)
+  int32 changes   = 2;
 }

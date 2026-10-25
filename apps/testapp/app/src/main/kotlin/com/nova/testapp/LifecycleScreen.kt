@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import java.util.Locale
 
 /**
  * Counts MainActivity's lifecycle callbacks in this process. A new process
@@ -79,7 +80,7 @@ fun LifecycleScreen() {
 
         Text("Orientation: $orientation", modifier = Modifier.testTag("label_orientation"))
         Text("Theme: $theme", modifier = Modifier.testTag("label_theme"))
-        Text("Font scale: ${"%.1f".format(fontScale)}", modifier = Modifier.testTag("label_font_scale"))
+        Text("Font scale: ${"%.1f".format(Locale.ROOT, fontScale)}", modifier = Modifier.testTag("label_font_scale"))
         Text("Call: $callState", modifier = Modifier.testTag("call_state"))
     }
 }

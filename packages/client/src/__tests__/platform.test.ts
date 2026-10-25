@@ -8,7 +8,6 @@ import { consolePortOf, takeReply } from '../transport/EmulatorConsole.js'
 import {
   parseAppLocales,
   parseCallState,
-  parseDisplayRotation,
   parseNightMode,
   parseTopActivityState,
   parseWakefulness,
@@ -194,11 +193,6 @@ describe('device state parsers', () => {
     expect(parseAppLocales('Locales for x for user 0 are [en-US]')).toBe('en-US')
     expect(parseAppLocales('Locales for x for user 0 are [pl-PL, en-US]')).toBe('pl-PL,en-US')
     expect(parseAppLocales('Unknown command: locale')).toBeNull()
-  })
-
-  it('reads the display rotation', () => {
-    expect(parseDisplayRotation('  mDisplayId=0 ... mRotation=1 mAltRotation=false')).toBe(1)
-    expect(parseDisplayRotation('nothing here')).toBeNull()
   })
 
   it('reads night mode, wakefulness and call state', () => {

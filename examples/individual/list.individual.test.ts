@@ -24,10 +24,13 @@ const test = makeTest({
 
 // ── Scroll ────────────────────────────────────────────────────────────────────
 
-test('scroll down reveals items below the fold', async ({ device }) => {
-  await device.getById('list_items').scroll({ direction: 'down' })
+test('scrolling reveals items below the fold', async ({ device }) => {
+  await expect(device.getById('list_item_item_14')).toBeHidden()
+
+  // The direction is the finger's: moving it up brings later items into view.
+  await device.getById('list_items').scroll({ direction: 'up', distance: 1200 })
   await device.waitForScrollIdle()
-  await expect(device.getById('list_item_item_10')).toBeVisible({ timeout: 5_000 })
+  await expect(device.getById('list_item_item_14')).toBeVisible({ timeout: 5_000 })
 }, 25_000)
 
 test('scroll down then up returns to the top items', async ({ device }) => {

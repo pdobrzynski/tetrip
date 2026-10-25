@@ -109,7 +109,10 @@ export class GrpcClient {
 
   /** Resolves once the device configuration matches `req` - the daemon waits up to `req.timeout_ms`. */
   awaitConfiguration(req: ConfigurationQuery): Promise<ActionResult> {
-    return this._unary((m, o, cb) => this._client.awaitConfiguration(req, m, o, cb), req.timeout_ms + DEFAULT_DEADLINE_MS)
+    return this._unary(
+      (m, o, cb) => this._client.awaitConfiguration(req, m, o, cb),
+      req.timeout_ms + DEFAULT_DEADLINE_MS
+    )
   }
 
   /** Resolves once notifications changed more often than `req.after` - the daemon waits up to `req.timeout_ms`. */

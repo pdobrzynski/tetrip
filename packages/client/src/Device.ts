@@ -789,7 +789,8 @@ export class Device {
     message: string,
     stack: string
   ): Promise<void> {
-    if (!(await this.grpc.awaitConfiguration({ ...query, timeout_ms: timeout })).success) throw userError(message, stack)
+    if (!(await this.grpc.awaitConfiguration({ ...query, timeout_ms: timeout })).success)
+      throw userError(message, stack)
   }
 
   /** Re-runs a fixed shell script until `done(output)`, at most `timeout` ms. */

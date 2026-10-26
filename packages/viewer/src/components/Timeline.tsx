@@ -1,5 +1,5 @@
 import type { Step, StepType } from '../types'
-import { actionLabel } from '../api'
+import { actionLabel, networkLabel } from '../api'
 
 const TYPE_COLOR: Record<StepType, string> = {
   action: '#60a5fa',
@@ -119,6 +119,6 @@ function stepTitle(step: Step): string {
   if (step.type === 'perm') return `permission: ${step.entry.permission}`
   if (step.type === 'system') return `device: ${step.entry.action}${step.entry.detail ? ` ${step.entry.detail}` : ''}`
   if (step.type === 'net')
-    return `${step.entry.method} ${step.entry.path} ${step.entry.failure ?? step.entry.status ?? ''}`
+    return `${networkLabel(step.entry)} ${step.entry.failure ?? step.entry.status ?? step.entry.traffic ?? ''}`
   return 'failure screenshot'
 }

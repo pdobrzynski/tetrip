@@ -6,6 +6,7 @@ import android.graphics.Rect
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.InputDevice
+import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -122,6 +123,16 @@ class GestureExecutor(private val uiAuto: UiAutomation, private val bridge: UiAu
         return node.performAction(action)
     }
 
+    /**
+     * Scrolls just far enough to show the node behind [nodeKey] whole
+     * (ACTION_SHOW_ON_SCREEN - the view asks its scrolling parents for its
+     * rectangle). Returns false when the node is gone or nothing handles it.
+     */
+    fun showOnScreen(nodeKey: String): Boolean =
+        bridge.nodeAt(nodeKey)
+            ?.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.id)
+            ?: false
+
     /** The scrollable whose bounds are exactly [target], else the deepest scrollable containing its center. */
     private fun findScrollableAt(root: AccessibilityNodeInfo, target: Rect): AccessibilityNodeInfo? {
         var deepest: AccessibilityNodeInfo? = null
@@ -174,6 +185,53 @@ class GestureExecutor(private val uiAuto: UiAutomation, private val bridge: UiAu
         }
         return node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
     }
+
+    /** Adds [text] after the nth editable field's text, in one ACTION_SET_TEXT. */
+    fun appendIntoNth(index: Int, text: String): Boolean {
+        val node = editables().getOrNull(index) ?: return false
+        return setText(node, currentText(node) + text)
+    }
+
+    /**
+     * Types [text] into the nth editable field with key events, one character
+     * every [keyDelayMs] - as a hardware keyboard would, so the app sees every
+     * change (debounce, search-as-you-type). The field is cleared unless
+     * [append], then gets input focus with the cursor at the end. A character
+     * the virtual key map cannot produce (emoji, most non-Latin scripts) is
+     * added with ACTION_SET_TEXT instead.
+     */
+    suspend fun typeKeysIntoNth(index: Int, text: String, append: Boolean, keyDelayMs: Long): Boolean {
+        val node = editables().getOrNull(index) ?: return false
+        if (!append && !setText(node, "")) return false
+        node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+        val end = currentText(node).length
+        node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, Bundle().apply {
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, end)
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, end)
+        })
+        val keys = KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD)
+        for ((i, char) in text.withIndex()) {
+            if (i > 0) delay(keyDelayMs)
+            val events = keys.getEvents(charArrayOf(char))
+            val typed = if (events != null) {
+                events.all { uiAuto.injectInputEvent(it, true) }
+            } else {
+                node.refresh()
+                setText(node, currentText(node) + char)
+            }
+            if (!typed) return false
+        }
+        return true
+    }
+
+    private fun setText(node: AccessibilityNodeInfo, text: String): Boolean =
+        node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
+        })
+
+    /** The field's text - empty while it shows its hint. */
+    private fun currentText(node: AccessibilityNodeInfo): String =
+        if (node.isShowingHintText) "" else node.text?.toString() ?: ""
 
     // ── Internals ────────────────────────────────────────────────────────────────
 

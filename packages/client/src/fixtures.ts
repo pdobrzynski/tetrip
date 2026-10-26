@@ -10,8 +10,18 @@ import { ActionEvent } from './Locator.js'
 import { MoblightConfig, TraceMode } from './config.js'
 import { PoolClient } from './pool/PoolClient.js'
 import { Diagnostics } from './diag/Diagnostics.js'
-import { CAPTURE_SCREEN, CHECK_REQUESTS, ENABLE_API, END_TEST, setTestFilepath } from './internal.js'
+import {
+  CAPTURE_SCREEN,
+  CHECK_REQUESTS,
+  ENABLE_API,
+  END_TEST,
+  HOLD_REQUESTS,
+  RECORD_REQUEST,
+  setTestFilepath,
+} from './internal.js'
 import type { NetworkEvent } from './api/MockServer.js'
+import { RequestClient } from './api/RequestClient.js'
+import { requestConfigFromEnv } from './api/config.js'
 import type { DiagnosticEvent } from './generated/device.js'
 import AdmZip from 'adm-zip'
 
@@ -188,6 +198,8 @@ function updateTraceIndex(traceDir: string, entry: IndexEntry): void {
 
 type DeviceFixtures = {
   device: Device
+  /** Sends HTTP requests from the test; they appear in the trace next to the app's. */
+  request: RequestClient
   _endTest: void
   _trace: void
   _reset: void
@@ -214,6 +226,7 @@ export type MoblightTest = TestAPI<DeviceFixtures> & MoblightExtras
 type MultiDeviceFixtures<Names extends readonly string[]> = {
   [K in Names[number]]: Device
 } & {
+  request: RequestClient
   _devicesMap: Map<string, Device>
   _endTest: void
   _trace: void
@@ -288,9 +301,18 @@ export type MakeTestOptions = {
    * Point the app at moblight's mock server: every cold launch in these tests
    * (`launchApp`, `resetApp`, also inside `reset`) passes the server's URL as
    * the `baseUrl` launch extra. Use `device.route()` to answer requests.
+   *
+   * `routes` adds routes before every test's `reset()`, for apps that call
+   * their API as they start:
+   *
+   * @example
+   * makeTest({
+   *   api: { routes: (device) => device.route('GET /config', { json: { feed: true } }) },
+   *   reset: (device) => device.resetApp(APP),
+   * })
    * @default false
    */
-  api?: boolean
+  api?: boolean | ApiOptions
   /** Number of retry attempts on transient errors. @default 0 */
   retries?: number
   /** Override which errors trigger a retry. */
@@ -307,6 +329,35 @@ export type MakeTestOptions = {
   devices?: readonly string[]
   /** ADB serials by device name - only needed in non-pool mode (rare). */
   serials?: Record<string, string>
+}
+
+export type ApiOptions = {
+  /** Adds routes before each test's `reset()` - called once per device. */
+  routes?: (device: Device) => void | Promise<void>
+  /**
+   * Proxy mode for these tests, in place of moblight.config's `api.proxy`: the
+   * app keeps its real URLs and reaches the mock server as the device's proxy.
+   *
+   * @example
+   * makeTest({ api: { proxy: { hosts: ['api.example.com'] } } })
+   */
+  proxy?: {
+    /** Hosts the routes answer for: a request no route matches fails the test. */
+    hosts?: string[]
+    /** Hosts decrypted and forwarded to the real server, so traces show their requests in full. */
+    inspect?: string[]
+  }
+}
+
+/**
+ * Sets up the mock server for a test, before stateCheck() and reset(). Holds
+ * the app's requests until an app is launched or the test body starts.
+ */
+async function setUpApi(device: Device, api: boolean | ApiOptions): Promise<void> {
+  device[HOLD_REQUESTS](true)
+  if (!api) return
+  await device[ENABLE_API](typeof api === 'object' ? api.proxy : undefined)
+  if (typeof api === 'object' && api.routes) await api.routes(device)
 }
 
 /**
@@ -388,6 +439,8 @@ type TraceState = {
   daemonMonoOffsetAtStart: number | null
   /** Unsubscribe from the diagnostics bus (no-op when MOBLIGHT_DIAG is off). */
   detachDiagnostics: () => void
+  /** Set by the test's first app launch - see systemListener. */
+  launched: boolean
 }
 
 type TraceListenerOpts = {
@@ -407,6 +460,7 @@ function installTraceListeners(device: Device, opts: TraceListenerOpts): { state
     diagnostics: [],
     daemonMonoOffsetAtStart: Diagnostics.daemonMonoOffsetNs,
     detachDiagnostics: () => {},
+    launched: false,
   }
 
   if (Diagnostics.enabled) {
@@ -481,11 +535,19 @@ function installTraceListeners(device: Device, opts: TraceListenerOpts): { state
     state.entries.push({ ms: Date.now() - state.t0, kind: 'navigation', ...event })
   }
   const systemListener = (event: SystemEvent) => {
-    state.entries.push({ ms: Date.now() - state.t0, kind: 'system', ...event })
+    const ms = Date.now() - state.t0
+    // The UI events before the test's first launch are the previous screen being
+    // torn down - often another test's app - not part of this test.
+    if (event.action === 'launch' && !state.launched) {
+      state.launched = true
+      const startedAt = ms - (event.durationMs ?? 0)
+      state.entries = state.entries.filter((e) => e.kind !== 'ui' || e.ms >= startedAt)
+    }
+    state.entries.push({ ms, kind: 'system', ...event })
   }
   const requestListener = (event: NetworkEvent) => {
     // Stamped when the request arrived, so it sits before the UI change it caused.
-    state.entries.push({ ms: Date.now() - event.durationMs - state.t0, kind: 'network', ...event })
+    state.entries.push({ ms: (event.at ?? Date.now() - event.durationMs) - state.t0, kind: 'network', ...event })
   }
 
   device.on('*', uiListener)
@@ -996,6 +1058,15 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
       { scope: 'test' },
     ]
 
+    // Recorded in the first device's trace.
+    fixtureSpec['request'] = [
+      async ({ _devicesMap }: { _devicesMap: Map<string, Device> }, use: (r: RequestClient) => Promise<void>) => {
+        const first = _devicesMap.values().next().value!
+        await use(new RequestClient(requestConfigFromEnv(), first[RECORD_REQUEST]))
+      },
+      { scope: 'test' },
+    ]
+
     for (const name of deviceNames) {
       fixtureSpec[name] = [
         async ({ _devicesMap }: { _devicesMap: Map<string, Device> }, use: (d: Device) => Promise<void>) => {
@@ -1032,9 +1103,10 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
     fixtureSpec['_reset'] = [
       async ({ _devicesMap }: { _devicesMap: Map<string, Device> }, use: () => Promise<void>) => {
         const devicesRecord = Object.fromEntries(_devicesMap) as Record<string, Device>
-        if (api) for (const d of _devicesMap.values()) await d[ENABLE_API]()
+        for (const d of _devicesMap.values()) await setUpApi(d, api)
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         await runGuards(devicesRecord, { stateCheck, reset, skipResetIf } as any)
+        for (const d of _devicesMap.values()) d[HOLD_REQUESTS](false)
         await use()
       },
       { auto: true },
@@ -1121,6 +1193,8 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
       { scope: scope === 'session' ? 'worker' : scope },
     ],
 
+    request: async ({ device }, use) => use(new RequestClient(requestConfigFromEnv(), device[RECORD_REQUEST])),
+
     _endTest: [async ({ device }, use) => runEndTest([device], use), { auto: true }],
 
     // Depends on _endTest so the test's device changes are undone only after the trace is saved.
@@ -1141,8 +1215,9 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
 
     _reset: [
       async ({ device }, use) => {
-        if (api) await device[ENABLE_API]()
+        await setUpApi(device, api)
         await runGuards(device, { stateCheck, reset, skipResetIf })
+        device[HOLD_REQUESTS](false)
         await use()
       },
       { auto: true },

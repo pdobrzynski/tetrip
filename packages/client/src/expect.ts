@@ -5,6 +5,8 @@ import { Locator, describeQuery, callerStack } from './Locator.js'
 import { envNumber } from './utils/env.js'
 import { AccessibilityNode } from './state/StateDetector.js'
 import { Device } from './Device.js'
+import { ApiResponse, bodyPreview } from './api/RequestClient.js'
+import { userError } from './utils/userError.js'
 import { CAPTURE_VIEW, RECORD_ACTION, WAIT_FOR_NODE, getTestFilepath } from './internal.js'
 import { PNG } from 'pngjs'
 import pixelmatch from 'pixelmatch'
@@ -217,8 +219,80 @@ class LocatorAssert {
   }
 }
 
+/** Assertions on a response to a request the test sent. They check it at once - no retrying. */
+class ResponseAssert {
+  constructor(
+    private readonly response: ApiResponse,
+    private readonly negated = false
+  ) {}
+
+  get not(): ResponseAssert {
+    return new ResponseAssert(this.response, !this.negated)
+  }
+
+  /** The status is 2xx. */
+  toBeOK(): void {
+    this.check('toBeOK()', this.response.ok, callerStack())
+  }
+
+  toHaveStatus(status: number): void {
+    this.check(`toHaveStatus(${status})`, this.response.status === status, callerStack())
+  }
+
+  /** The header is present - with `value`, equal to it or matching it. Names are case-insensitive. */
+  toHaveHeader(name: string, value?: string | RegExp): void {
+    const actual = this.response.headers[name.toLowerCase()]
+    const pass =
+      actual !== undefined &&
+      (value === undefined || (typeof value === 'string' ? actual === value : value.test(actual)))
+    const expected = value === undefined ? '' : `, ${typeof value === 'string' ? `'${value}'` : value}`
+    const got = actual === undefined ? `no ${name.toLowerCase()} header` : `${name.toLowerCase()}: ${actual}`
+    this.check(`toHaveHeader('${name}'${expected})`, pass, callerStack(), got)
+  }
+
+  /**
+   * The body is JSON containing `expected`: objects match on the properties
+   * `expected` names, arrays element by element.
+   *
+   * @example
+   * expect(res).toHaveJSON({ title: 'Dune', author: { name: 'Frank Herbert' } })
+   */
+  toHaveJSON(expected: unknown): void {
+    const stack = callerStack()
+    let actual: unknown
+    try {
+      actual = JSON.parse(this.response.text())
+    } catch {
+      this.check('toHaveJSON(…)', false, stack, 'the body is not JSON')
+      return
+    }
+    let mismatch: string | undefined
+    try {
+      if (typeof expected === 'object' && expected !== null) vitestExpect(actual).toMatchObject(expected)
+      else vitestExpect(actual).toEqual(expected)
+    } catch (err) {
+      mismatch = err instanceof Error ? err.message : String(err)
+    }
+    this.check('toHaveJSON(…)', mismatch === undefined, stack, mismatch)
+  }
+
+  private check(assertion: string, pass: boolean, stack: string, detail?: string): void {
+    if (pass !== this.negated) return
+    const { request, status, statusText } = this.response
+    const lines = [
+      `expect(response)${this.negated ? '.not' : ''}.${assertion}`,
+      '',
+      `${request.method} ${request.url} -> ${status} ${statusText}`.trimEnd(),
+      ...(detail && !this.negated ? [detail] : []),
+      `Body: ${bodyPreview(this.response.text())}`,
+    ]
+    throw userError(lines.join('\n'), stack)
+  }
+}
+
 /**
  * Creates auto-retrying assertions for a Locator, visual assertions for a Device,
+ * assertions on a response the test got (`request` fixture),
  * or standard Vitest assertions for any other value.
  *
  * @example
@@ -228,10 +302,12 @@ class LocatorAssert {
  */
 function expectImpl(target: Locator): LocatorAssert
 function expectImpl(target: Device): DeviceAssert
+function expectImpl(target: ApiResponse): ResponseAssert
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function expectImpl(target: unknown): any
-function expectImpl(target: unknown): LocatorAssert | DeviceAssert | ReturnType<typeof vitestExpect> {
+function expectImpl(target: unknown): LocatorAssert | DeviceAssert | ResponseAssert | ReturnType<typeof vitestExpect> {
   if (target instanceof Device) return new DeviceAssert(target)
+  if (target instanceof ApiResponse) return new ResponseAssert(target)
   if (target instanceof Locator) return new LocatorAssert(target)
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return vitestExpect(target as any)

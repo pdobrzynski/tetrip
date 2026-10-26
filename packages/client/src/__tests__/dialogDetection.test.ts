@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { detectPermissionDialog } from '../session/PermissionDialog.js'
 import { detectAnrDialog } from '../session/AnrDialog.js'
+import { describeFrontWindow, oldSdkWarningButton } from '../session/SystemWarnings.js'
 import type { UIEvent, NodeDiff } from '../session/EventStream.js'
 import type { AccessibilityNode } from '../state/StateDetector.js'
 import type { GrpcClient } from '../transport/GrpcClient.js'
@@ -108,5 +109,48 @@ describe('detectAnrDialog()', () => {
   it('ignores events without added nodes', () => {
     const changed: NodeDiff = { kind: 'CHANGED', key: close.node_key, node: close }
     expect(detectAnrDialog(event('TEXT_CHANGED', [changed]), grpc, cache)).toBeNull()
+  })
+})
+
+// ── system warnings ───────────────────────────────────────────────────────────
+
+describe('oldSdkWarningButton()', () => {
+  const message = node({
+    node_key: 'android:id/message:w9/0/1',
+    resource_id: 'android:id/message',
+    text: 'This app was built for an older version of Android and may not work properly.',
+    package_name: 'android',
+    window_id: 9,
+  })
+  const ok = node({
+    node_key: 'android:id/button1:w9/0/2',
+    resource_id: 'android:id/button1',
+    text: 'OK',
+    window_id: 9,
+  })
+  const appOk = node({
+    node_key: 'android:id/button1:w4/0/2',
+    resource_id: 'android:id/button1',
+    text: 'OK',
+    window_id: 4,
+  })
+
+  it("finds the warning's OK button", () => {
+    expect(oldSdkWarningButton([message, appOk, ok])).toBe(ok)
+  })
+
+  it("ignores the app's own dialogs", () => {
+    expect(oldSdkWarningButton([appOk])).toBeNull()
+  })
+})
+
+describe('describeFrontWindow()', () => {
+  it('names the topmost window by its package and first texts', () => {
+    const nodes = [
+      node({ node_key: 'a:w9/0', package_name: 'android', window_id: 9, text: 'ListCase' }),
+      node({ node_key: 'b:w9/1', package_name: 'android', window_id: 9, text: 'x'.repeat(80) }),
+      node({ node_key: 'c:w4/0', package_name: 'com.app', window_id: 4, text: 'Behind' }),
+    ]
+    expect(describeFrontWindow(nodes)).toBe(`android - "ListCase", "${'x'.repeat(60)}…"`)
   })
 })

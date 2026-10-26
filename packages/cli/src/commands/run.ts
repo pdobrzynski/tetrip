@@ -36,6 +36,7 @@ export const runCommand = new Command('run')
   .argument('[patterns...]', 'Test file glob patterns - forwarded to Vitest (default: vitest config)')
   .option('-s, --serial <serials>', 'Comma-separated device serials (overrides config and auto-detect)')
   .option('-w, --workers <n>', 'Parallel workers (default: one per device)')
+  .option('-t, --test-name-pattern <pattern>', 'Run only tests whose name matches (a regular expression, as Vitest -t)')
   .option('--skip-check', 'Skip daemon reachability check')
   .option('--auto-connect', 'Start daemon on unreachable devices instead of failing')
   .action(
@@ -44,6 +45,7 @@ export const runCommand = new Command('run')
       opts: {
         serial?: string
         workers?: string
+        testNamePattern?: string
         skipCheck?: boolean
         autoConnect?: boolean
       }
@@ -149,6 +151,9 @@ export const runCommand = new Command('run')
       if (config.retries != null) process.env.MOBLIGHT_RETRIES = String(config.retries)
       if (config.api?.devicePort != null) process.env.MOBLIGHT_API_PORT = String(config.api.devicePort)
       if (config.api?.extra) process.env.MOBLIGHT_API_EXTRA = config.api.extra
+      if (config.api?.proxy) process.env.MOBLIGHT_API_PROXY = JSON.stringify(config.api.proxy)
+      if (config.api?.request) process.env.MOBLIGHT_API_REQUEST = JSON.stringify(config.api.request)
+      if (config.app && !process.env.MOBLIGHT_APP) process.env.MOBLIGHT_APP = config.app
       if (config.push?.fcm?.serviceAccount && !process.env.MOBLIGHT_FCM_SERVICE_ACCOUNT)
         process.env.MOBLIGHT_FCM_SERVICE_ACCOUNT = path.resolve(config.push.fcm.serviceAccount)
       if (config.defaultTimeout?.actionTimeout != null)
@@ -186,6 +191,7 @@ export const runCommand = new Command('run')
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             reporters: buildReporters(config) as any,
             outputFile: buildOutputFile(config),
+            ...(opts.testNamePattern && { testNamePattern: opts.testNamePattern }),
             ...(config.timeout != null && { testTimeout: config.timeout }),
             ...(config.hookTimeout != null && { hookTimeout: config.hookTimeout }),
             ...(config.bail != null && { bail: config.bail }),

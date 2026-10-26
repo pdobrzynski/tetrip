@@ -14,6 +14,13 @@ describe('route patterns', () => {
     expect(matchPattern(parsePattern('GET /items'), 'GET', '/items?page=2')).toEqual({})
   })
 
+  it('matches the query parameters a pattern names and ignores the others', () => {
+    const pattern = parsePattern('GET /items?page=2&sort=*')
+    expect(matchPattern(pattern, 'GET', '/items', { page: '2', sort: 'new', lang: 'en' })).toEqual({})
+    expect(matchPattern(pattern, 'GET', '/items', { page: '3', sort: 'new' })).toBeNull()
+    expect(matchPattern(pattern, 'GET', '/items', { page: '2' })).toBeNull()
+  })
+
   it('rejects specs that are not paths', () => {
     expect(() => parsePattern('login')).toThrow("expected 'METHOD /path'")
   })
@@ -83,6 +90,55 @@ describe('MockServer', () => {
     expect(resolved).toBe(false)
     await fetch(url('/ping?n=2'))
     expect((await second.promise).query).toEqual({ n: '2' })
+  })
+
+  it('falls through to the next route when match() rejects a request', async () => {
+    mock.route('POST /sync', { json: 'partial' })
+    mock.route('POST /sync', { json: 'full' }, { match: (req) => (req.json() as { full: boolean }).full })
+    const sync = async (full: boolean) =>
+      (await fetch(url('/sync'), { method: 'POST', body: JSON.stringify({ full }) })).json()
+    expect(await sync(true)).toBe('full')
+    expect(await sync(false)).toBe('partial')
+  })
+
+  it('waits for a request matching a predicate and for its response', async () => {
+    mock.route('GET /search', (req) => ({ json: [req.query.q] }))
+    const wait = mock.waitForRequest('GET /search', (req) => req.query.q === 'dune')
+    await fetch(url('/search?q=alien'))
+    await fetch(url('/search?q=dune'))
+    const req = await wait.promise
+    expect(req.query.q).toBe('dune')
+    const res = await req.response
+    expect(res).toMatchObject({ status: 200, body: '["dune"]', request: req })
+    expect(res?.json()).toEqual(['dune'])
+  })
+
+  it('records the status only once the answer is sent', async () => {
+    mock.route('GET /slow', { delayMs: 100, json: {} })
+    const wait = mock.waitForRequest('GET /slow')
+    const done = fetch(url('/slow'))
+    const req = await wait.promise
+    expect(req.status).toBeUndefined()
+    expect((await req.response)?.status).toBe(200)
+    await done
+  })
+
+  it('resolves the response of a hanging route with null', async () => {
+    mock.route('GET /stuck', { fail: 'hang' })
+    const wait = mock.waitForRequest('GET /stuck')
+    void fetch(url('/stuck'), { signal: AbortSignal.timeout(500) }).catch(() => {})
+    expect(await (await wait.promise).response).toBeNull()
+  })
+
+  it('drops requests without recording them while quarantined', async () => {
+    mock.route('GET /a', {})
+    mock.quarantined = true
+    await expect(fetch(url('/a'))).rejects.toThrow()
+    expect(mock.requests()).toEqual([])
+    expect(events[0]).toMatchObject({ path: '/a', failure: 'stray' })
+
+    mock.quarantined = false
+    expect((await fetch(url('/a'))).status).toBe(200)
   })
 
   it('simulates a dropped connection', async () => {

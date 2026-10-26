@@ -435,7 +435,12 @@ class DeviceServiceImpl(
             InteractRequest.ActionCase.TYPE_TEXT -> {
                 val idx = editableIndex()
                 if (idx == -1) return fail("Element is not editable - ${describeInteractTarget(request)}")
-                gestures.typeIntoNth(idx, request.typeText)
+                when {
+                    request.hasKeyDelayMs() ->
+                        gestures.typeKeysIntoNth(idx, request.typeText, request.typeAppend, request.keyDelayMs.toLong())
+                    request.typeAppend -> gestures.appendIntoNth(idx, request.typeText)
+                    else -> gestures.typeIntoNth(idx, request.typeText)
+                }
             }
 
             InteractRequest.ActionCase.CLEAR_TEXT -> {
@@ -538,11 +543,16 @@ class DeviceServiceImpl(
         var stableBounds: Rect? = null
         var stableSince = 0L
         var scrolled = false
-        // A target cut off at the edge of its container gets one scroll toward that edge
-        // before a touch - its visible sliver may not take the tap - and with scrollIntoView.
+        // A target cut off at the edge of its container is shown whole once before a
+        // touch - its visible sliver may not take the tap - and with scrollIntoView.
         var edgeScrolled = false
+        // A walk is many IPCs, not one snapshot: when the UI changes during it (a list
+        // relaid out as a page arrives) it can miss nodes, so a target missing from a
+        // walk an event interrupted is read once more before scrolling past it.
+        var reread = false
 
         while (System.currentTimeMillis() < deadline) {
+            val walkStartedAt = SystemClock.uptimeMillis()
             cache.invalidate()
             val tree = cache.get()
 
@@ -562,7 +572,7 @@ class DeviceServiceImpl(
                     edgeScrolled = true
                     val container = ScrollTargets.containerFor(tree.nodesList, node)
                     val edge = container?.let { ScrollTargets.clippedEdge(node, it) } ?: 0
-                    if (container != null && edge != 0 && gestures.scroll(container, edge > 0)) {
+                    if (container != null && edge != 0 && gestures.showOnScreen(node.nodeKey)) {
                         scrolled = true
                         settle(deadline)
                         continue
@@ -590,7 +600,13 @@ class DeviceServiceImpl(
                 System.currentTimeMillis() - startedAt > 200
             ) {
                 val container = ScrollTargets.containerFor(tree.nodesList, node)
+                if (container != null && lastUiEventAt >= walkStartedAt && !reread) {
+                    reread = true
+                    settle(deadline)
+                    continue
+                }
                 if (container != null) {
+                    reread = false
                     val moved = gestures.scroll(container, forward)
                     if (!moved && atEnd) {
                         atEnd = false

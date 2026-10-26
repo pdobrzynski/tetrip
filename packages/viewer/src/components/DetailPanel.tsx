@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { Step } from '../types'
+import { formatBytes, networkLabel, routeSnippet } from '../api'
 import type { UINode } from '../core/adapter'
 import ScreenshotView from './ScreenshotView'
 import OverlayLayer from './OverlayLayer'
@@ -184,17 +185,43 @@ function StepFields({ step }: { step: Step }) {
     const e = step.entry
     return (
       <Section title="Request">
-        <Field k="request" v={`${e.method} ${e.path}`} />
-        <Field k="response" v={e.failure ?? String(e.status ?? '')} />
+        <Field k="request" v={networkLabel(e)} />
+        {e.traffic && <Field k="traffic" v={TRAFFIC[e.traffic]} />}
+        {e.app && <Field k="app" v={e.otherApp ? `${e.app} (not the app under test)` : e.app} />}
+        <Field
+          k="response"
+          v={
+            e.failure === 'untrusted'
+              ? "the app rejected moblight's certificate"
+              : (e.failure ?? String(e.status ?? ''))
+          }
+        />
         {!e.matched && <Field k="route" v="none matched - the test fails" />}
         <Field k="duration" v={`${e.durationMs}ms`} />
+        {e.bytes !== undefined && <Field k="size" v={formatBytes(e.bytes)} />}
+        {e.requestHeaders && <Field k="request headers" v={headerLines(e.requestHeaders)} />}
         {e.requestBody && <Field k="request body" v={e.requestBody} />}
+        {e.responseHeaders && <Field k="response headers" v={headerLines(e.responseHeaders)} />}
         {e.responseBody && <Field k="response body" v={e.responseBody} />}
+        {e.traffic !== 'test' && routeSnippet(e) && <Field k="as a route" v={routeSnippet(e)!} />}
         <Field k="at" v={`${e.ms}ms`} />
       </Section>
     )
   }
   return null
+}
+
+const TRAFFIC = {
+  mocked: 'answered by a route',
+  inspected: 'forwarded to the real server',
+  passthrough: 'tunnelled to the real server, unread',
+  test: 'sent by the test, not the app',
+} as const
+
+function headerLines(headers: Record<string, string>): string {
+  return Object.entries(headers)
+    .map(([k, v]) => `${k}: ${v}`)
+    .join('\n')
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -242,7 +269,9 @@ function Field({ k, v, highlight, pass }: { k: string; v: string; highlight?: bo
   return (
     <div style={{ display: 'flex', gap: 10, padding: '2px 0', alignItems: 'baseline' }}>
       <span style={{ color: 'var(--color-muted)', minWidth: 72, flexShrink: 0, fontSize: 11 }}>{k}</span>
-      <span style={{ fontFamily: 'monospace', fontSize: 11, wordBreak: 'break-all', color }}>{v}</span>
+      <span style={{ fontFamily: 'monospace', fontSize: 11, wordBreak: 'break-all', whiteSpace: 'pre-wrap', color }}>
+        {v}
+      </span>
     </div>
   )
 }

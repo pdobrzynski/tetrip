@@ -1,4 +1,4 @@
-import type { ActionTraceEntry, IndexEntry, Step, TraceEntry } from './types'
+import type { ActionTraceEntry, IndexEntry, NetworkTraceEntry, Step, TraceEntry } from './types'
 import type { DiagnosticEvent, DiagnosticEventWithMs, DiagnosticsBundle, DiagnosticsHeader } from './diag-types'
 
 export async function fetchTraces(): Promise<IndexEntry[]> {
@@ -103,6 +103,20 @@ export async function fetchDiagnostics(name: string): Promise<DiagnosticsBundle 
   return { header, events }
 }
 
+/** `GET api.example.com/items` - the mock server's own host (the launch extra) is left out. */
+export function networkLabel(e: Pick<NetworkTraceEntry, 'method' | 'host' | 'path'>): string {
+  const local = !e.host || /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(e.host)
+  const target = local ? e.path : `${e.host}${e.path}`
+  return e.method === 'CONNECT' ? target : `${e.method} ${target}`
+}
+
+/** `1.2 KB` */
+export function formatBytes(n: number): string {
+  if (n < 1024) return `${n} B`
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`
+  return `${(n / 1024 / 1024).toFixed(1)} MB`
+}
+
 export function actionLabel(entry: ActionTraceEntry): string {
   switch (entry.action) {
     case 'tap':
@@ -128,4 +142,29 @@ export function actionLabel(entry: ActionTraceEntry): string {
     case 'batch':
       return `batch (${entry.steps.length} steps)`
   }
+}
+
+/**
+ * `await device.route('GET api.example.com/items?page=1', { json: … })` - a
+ * route answering like the recorded exchange did. Null when the exchange has
+ * no response to copy (a passthrough tunnel, a failure).
+ */
+export function routeSnippet(
+  e: Pick<NetworkTraceEntry, 'method' | 'host' | 'path' | 'query' | 'status' | 'responseBody'>
+): string | null {
+  if (e.method === 'CONNECT' || e.status === undefined) return null
+  const local = !e.host || /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(e.host)
+  const spec = `${e.method} ${local ? '' : e.host}${e.path}${e.query ?? ''}`
+  const fields: string[] = []
+  if (e.status !== 200) fields.push(`status: ${e.status}`)
+  const body = e.responseBody ?? ''
+  if (body) {
+    try {
+      fields.push(`json: ${JSON.stringify(JSON.parse(body), null, 2).replace(/\n/g, '\n  ')}`)
+    } catch {
+      fields.push(`body: ${JSON.stringify(body)}`)
+    }
+  }
+  const quoted = `'${spec.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`
+  return `await device.route(${quoted}, ${fields.length ? `{ ${fields.join(', ')} }` : '{}'})`
 }

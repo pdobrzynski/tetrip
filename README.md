@@ -97,6 +97,28 @@ const [dialog] = await Promise.all([
 await dialog.allow()
 ```
 
+## API testing
+
+Call your backend from the same test that drives the app: set up data, check what the app saved, or test the API on its own. Every request shows up in the trace next to the app's.
+
+```ts
+test('a new item shows in the list', async ({ request, device }) => {
+  const res = await request.post('/items', { json: { title: 'Dune' } })
+  expect(res).toBeOK()
+
+  await device.launchApp('com.example.app')
+  await expect(device.getByText('Dune')).toBeVisible()
+})
+```
+
+Set the base URL and shared headers once in `moblight.config.ts`:
+
+```ts
+api: {
+  request: { baseUrl: process.env.API_URL ?? 'https://staging.example.com' },
+}
+```
+
 ## Multi-device
 
 ```ts
@@ -123,8 +145,9 @@ npx moblight run            # runs the suite in parallel across both devices
 | `moblight connect` | Start the daemon and open the ADB tunnel |
 | `moblight disconnect` | Stop the daemon and remove the port forward |
 | `moblight init [--examples]` | Scaffold `moblight.config.ts` and a starter test |
-| `moblight run [path]` | Run tests via Vitest |
-| `moblight serve` | Start a live device inspector in your browser |
+| `moblight run [path] [-t <name>]` | Run tests via Vitest (`-t` runs only tests whose name matches) |
+| `moblight ca [--out <dir>]` | Print (or copy) the CA an app's debug build trusts for proxy-mode API mocking (`api.proxy`) |
+| `moblight serve [--app <package>] [--inspect <hosts>] [--no-network]` | Start a live device inspector in your browser, with a live network panel (`--app` or `MOBLIGHT_APP` shows that app's requests first; `--inspect` decrypts those hosts; `--no-network` leaves the device proxy alone) |
 | `moblight show-trace <file>` | Open a recorded trace in the viewer |
 
 ## Troubleshooting

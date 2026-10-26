@@ -325,6 +325,41 @@ describe('Locator.type() action events', () => {
   })
 })
 
+describe('Locator.type() options', () => {
+  async function sentRequest(options: Parameters<Locator['type']>[1]) {
+    const field = node({ node_key: 'q', resource_id: 'input_search', editable: true })
+    const cache = stubCache([field])
+    await cache.get()
+    const interact = vi.fn().mockResolvedValue({ success: true, error: '', started_at: 0, finished_at: 0 })
+    const locator = new Locator(
+      { resourceId: 'input_search' },
+      stubWaiter(),
+      cache,
+      stubGrpc({ interact } as Partial<GrpcClient>)
+    )
+    await locator.type('dune', options)
+    return interact.mock.calls[0]![0]
+  }
+
+  it('asks the daemon to append and to type key by key', async () => {
+    expect(await sentRequest({ append: true, keyDelayMs: 120 })).toMatchObject({
+      type_text: 'dune',
+      type_append: true,
+      key_delay_ms: 120,
+    })
+  })
+
+  it('sets the text in one step by default', async () => {
+    const req = await sentRequest({})
+    expect(req.type_append).toBeUndefined()
+    expect(req.key_delay_ms).toBeUndefined()
+  })
+
+  it('rejects a negative key delay', async () => {
+    await expect(sentRequest({ keyDelayMs: -1 })).rejects.toThrow(/keyDelayMs must be 0 or more/)
+  })
+})
+
 // ── failed gestures surface as errors ─────────────────────────────────────────
 
 describe('gestures the daemon could not deliver', () => {

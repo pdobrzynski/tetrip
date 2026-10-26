@@ -241,6 +241,10 @@ message InteractRequest {
   // screen when the target is not in the tree) during resolution until the
   // target is visible: forward, then backward. Off by default.
   bool scroll_into_view = 21;
+  // With type_text: add to the field's text instead of replacing it.
+  optional bool type_append = 22;
+  // With type_text: type with key events, one character at a time, this long apart.
+  optional int32 key_delay_ms = 23;
 
   InteractWaitOptions wait = 20;
 }

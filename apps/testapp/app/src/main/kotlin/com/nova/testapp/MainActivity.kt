@@ -64,16 +64,20 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         LifecycleLog.creates++
         LifecycleLog.restored = savedInstanceState != null
-        // Test builds only: the backend URL comes from the launch intent (moblight's mock server).
-        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+        // Test builds only: the backend URL comes from the launch intent (moblight's mock server),
+        // and so can a session token from a login the test made through the API.
+        val debuggable = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+        if (debuggable) {
             intent.getStringExtra("baseUrl")?.let { Backend.baseUrl = it }
+            intent.getStringExtra("authToken")?.let { Backend.token = it }
         }
         Notifications.createChannels(this)
         Favorites.load(this)
         openPushDeepLink(intent)
         // A fresh start only: a recreated activity (rotation, process death) keeps its screen.
         val launchLink = if (savedInstanceState == null) intent.data else null
-        setContent { NovaTestApp(newIntent, launchLink) }
+        val loggedIn = debuggable && savedInstanceState == null && intent.hasExtra("authToken")
+        setContent { NovaTestApp(newIntent, launchLink, loggedIn) }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -107,9 +111,14 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun NovaTestApp(newIntent: Intent? = null, launchLink: Uri? = null) {
+fun NovaTestApp(newIntent: Intent? = null, launchLink: Uri? = null, loggedIn: Boolean = false) {
     val navController = rememberNavController()
-    LaunchedEffect(Unit) { navController.openFromLink(launchLink) }
+    LaunchedEffect(Unit) {
+        // Started with a session: skip the login screen, as after a login.
+        if (!navController.openFromLink(launchLink) && loggedIn) {
+            navController.navigate("dashboard") { popUpTo("login") { inclusive = true } }
+        }
+    }
     LaunchedEffect(newIntent) {
         newIntent?.let { if (!navController.openFromLink(it.data)) navController.handleDeepLink(it) }
     }

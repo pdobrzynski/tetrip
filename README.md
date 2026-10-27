@@ -97,6 +97,64 @@ const [dialog] = await Promise.all([
 await dialog.allow()
 ```
 
+## API testing
+
+Call your backend from the same test that drives the app: set up data, check what the app saved, or test the API on its own. Every request shows up in the trace next to the app's.
+
+```ts
+test('a new item shows in the list', async ({ request, device }) => {
+  const res = await request.post('/items', { json: { title: 'Dune' } })
+  expect(res).toBeOK()
+
+  await device.launchApp('com.example.app')
+  await expect(device.getByText('Dune')).toBeVisible()
+})
+```
+
+A test that doesn't ask for `device` never connects one, so API tests run in milliseconds and need no device at all - in CI too:
+
+```ts
+test('the items endpoint pages', async ({ request }) => {
+  const res = await request.get('/items', { query: { page: '2' } })
+  expect(res).toHaveStatus(200)
+})
+```
+
+With no device connected, a test that uses one fails. To run only the tests that need none - API or contract tests in CI, say - use `moblight run --no-device`: it ignores connected devices and their daemons, and skips the tests that use one. The run ends with the list of skipped tests; in the JSON report each has `meta.skipReason`.
+
+Set the base URL and shared headers once in `moblight.config.ts`:
+
+```ts
+api: {
+  request: { baseUrl: process.env.API_URL ?? 'https://staging.example.com' },
+}
+```
+
+### Start the app logged in
+
+Logging in through the UI before every test is slow. Log in with a request instead and start the app with the session:
+
+```ts
+test('saved items show for a logged-in user', async ({ request, device }) => {
+  const res = await request.post('/login', { json: { email: 'qa@example.com', password: 'secret' } })
+  const { token } = res.json() as { token: string }
+
+  await device.launchApp('com.example.app', { restart: true, extras: { authToken: token } })
+  await expect(device.getByText('Saved items')).toBeVisible()
+})
+```
+
+The app has to accept it: its debug build reads the extra on start and keeps the token where a login through the UI would, then skips the login screen.
+
+```kotlin
+// MainActivity.onCreate - debug builds only, so no other app can log in this way
+if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+    intent.getStringExtra("authToken")?.let { sessionRepository.onLoggedIn(it) }
+}
+```
+
+Call what your login screen calls after a successful login, so the app does everything it normally does next (load the profile, register for push). Two other ways in, if they fit the app better: a deep link carrying a one-time login code (`device.openDeepLink(...)`), which also works in release builds when the backend has magic links, or a receiver in the app's `src/debug` source set (`device.broadcast(...)`), which keeps the hook out of release code entirely.
+
 ## Multi-device
 
 ```ts
@@ -123,8 +181,9 @@ npx moblight run            # runs the suite in parallel across both devices
 | `moblight connect` | Start the daemon and open the ADB tunnel |
 | `moblight disconnect` | Stop the daemon and remove the port forward |
 | `moblight init [--examples]` | Scaffold `moblight.config.ts` and a starter test |
-| `moblight run [path]` | Run tests via Vitest |
-| `moblight serve` | Start a live device inspector in your browser |
+| `moblight run [path] [-t <name>] [--reporter <names>] [--no-device]` | Run tests via Vitest (`-t` runs only tests whose name matches; `--reporter verbose` lists every test, in place of the config's reporters; `--no-device` runs without devices even if one is connected, skipping the tests that use one) |
+| `moblight ca [--out <dir>]` | Print (or copy) the CA an app's debug build trusts for proxy-mode API mocking (`api.proxy`) |
+| `moblight serve [--app <package>] [--inspect <hosts>] [--no-network]` | Start a live device inspector in your browser, with a live network panel (`--app` or `MOBLIGHT_APP` shows that app's requests first; `--inspect` decrypts those hosts; `--no-network` leaves the device proxy alone) |
 | `moblight show-trace <file>` | Open a recorded trace in the viewer |
 
 ## Troubleshooting

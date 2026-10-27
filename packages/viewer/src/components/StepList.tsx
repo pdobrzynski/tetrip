@@ -1,6 +1,6 @@
-import { useEffect, useRef } from 'react'
-import type { Step, StepType } from '../types'
-import { actionLabel } from '../api'
+import { useEffect, useRef, useState } from 'react'
+import type { NetworkTraceEntry, Step, StepType } from '../types'
+import { actionLabel, formatBytes, networkLabel } from '../api'
 
 const ICON: Record<StepType, string> = {
   action: '▶',
@@ -25,9 +25,22 @@ type Props = {
   onSelect: (i: number) => void
 }
 
+/** Which steps the list shows. Hidden steps keep their index, so selection is unaffected. */
+type Filter = 'all' | 'no-other-apps' | 'no-passthrough' | 'network' | 'test-requests'
+
+function shown(step: Step, filter: Filter): boolean {
+  if (filter === 'network') return step.type === 'net'
+  if (filter === 'test-requests') return step.type === 'net' && step.entry.traffic === 'test'
+  if (filter === 'no-passthrough') return !(step.type === 'net' && step.entry.traffic === 'passthrough')
+  if (filter === 'no-other-apps') return !(step.type === 'net' && step.entry.otherApp)
+  return true
+}
+
 export default function StepList({ steps, selected, onSelect }: Props) {
   const listRef = useRef<HTMLDivElement>(null)
   const activeRef = useRef<HTMLButtonElement>(null)
+  const [filter, setFilter] = useState<Filter>('all')
+  const hasNetwork = steps.some((s) => s.type === 'net')
 
   useEffect(() => {
     activeRef.current?.scrollIntoView({ block: 'nearest' })
@@ -67,9 +80,31 @@ export default function StepList({ steps, selected, onSelect }: Props) {
           Steps
         </span>
         <span style={{ fontSize: 10, color: 'var(--color-muted)' }}>{steps.length}</span>
+        {hasNetwork && (
+          <select
+            value={filter}
+            onChange={(e) => setFilter(e.target.value as Filter)}
+            title="Filter steps"
+            style={{
+              marginLeft: 'auto',
+              fontSize: 10,
+              background: 'transparent',
+              color: 'var(--color-muted)',
+              border: '1px solid var(--color-border)',
+              borderRadius: 3,
+            }}
+          >
+            <option value="all">all</option>
+            <option value="no-other-apps">hide other apps</option>
+            <option value="no-passthrough">hide passthrough</option>
+            <option value="network">network only</option>
+            <option value="test-requests">test requests only</option>
+          </select>
+        )}
       </div>
       <div style={{ flex: 1, overflowY: 'auto' }}>
         {steps.map((step, i) => {
+          if (!shown(step, filter)) return null
           const isActive = i === selected
           const color = ICON_COLOR[step.type]
           const title = stepTitle(step)
@@ -164,7 +199,7 @@ function stepTitle(step: Step): string {
   }
   if (step.type === 'perm') return String(step.entry.permission)
   if (step.type === 'system') return step.entry.detail ? `${step.entry.action} ${step.entry.detail}` : step.entry.action
-  if (step.type === 'net') return `${step.entry.method} ${step.entry.path}`
+  if (step.type === 'net') return networkLabel(step.entry)
   return 'Failure screenshot'
 }
 
@@ -180,7 +215,13 @@ function stepMeta(step: Step): string {
   return ''
 }
 
-function networkOutcome(e: { status?: number; matched: boolean; failure?: string }): string {
-  if (e.failure) return e.failure
-  return e.matched ? String(e.status ?? '') : `${e.status ?? ''} no route`
+function networkOutcome(e: NetworkTraceEntry): string {
+  if (e.failure === 'untrusted') return 'certificate rejected'
+  const parts = [
+    e.failure ?? (e.matched ? String(e.status ?? '') : `${e.status ?? ''} no route`),
+    e.traffic && e.traffic !== 'mocked' ? e.traffic : '',
+    e.otherApp ? e.app : '',
+    e.bytes !== undefined ? formatBytes(e.bytes) : '',
+  ]
+  return parts.filter(Boolean).join(' · ')
 }

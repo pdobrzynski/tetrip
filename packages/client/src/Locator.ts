@@ -171,6 +171,14 @@ export interface ActionOptions {
 export interface TypeOptions extends ActionOptions {
   /** Keep the text out of traces. Text typed into password fields is always kept out. */
   secret?: boolean
+  /** Add the text after what the field holds instead of replacing it. */
+  append?: boolean
+  /**
+   * Type key by key, this many ms apart, as on a hardware keyboard - so the app
+   * sees every change (debounce, search-as-you-type). Without it the text is
+   * set in one step.
+   */
+  keyDelayMs?: number
 }
 
 /** Shown in traces in place of text typed into password fields or with `secret: true`. */
@@ -444,18 +452,30 @@ export class Locator {
   }
 
   /**
-   * Types text into editable element.
+   * Types text into editable element, replacing its text - or after it, with
+   * `append`. `keyDelayMs` types key by key.
+   *
+   * @example
+   * await device.getById('input_search').type('dune', { keyDelayMs: 120 })
+   * await device.getById('input_note').type(' (edited)', { append: true })
    */
   async type(text: string, options: TypeOptions = {}): Promise<void> {
     const stack = callerStack()
     const startedAt = Date.now()
     const timeout = options.timeout ?? DEFAULT_TIMEOUT
+    if (options.keyDelayMs !== undefined && !(options.keyDelayMs >= 0))
+      throw actionError(`type(): keyDelayMs must be 0 or more, got ${options.keyDelayMs}`, stack)
+    const typing = {
+      type_text: text,
+      ...(options.append && { type_append: true }),
+      ...(options.keyDelayMs !== undefined && { key_delay_ms: Math.round(options.keyDelayMs) }),
+    }
     const ql = this.daemonQuery()
     await this.assertUnique('type', stack)
     if (ql) {
       const res = await this.grpc.interact({
         query: ql,
-        type_text: text,
+        ...typing,
         scroll_into_view: options.scrollIntoView ?? false,
         wait: { timeout_ms: timeout, quiet_window_ms: 0, conditions: [] },
       })
@@ -480,7 +500,7 @@ export class Locator {
       )
     const res = await this.grpc.interact({
       node_key: target.node_key,
-      type_text: text,
+      ...typing,
       scroll_into_view: false,
       wait: undefined,
     })

@@ -15,11 +15,26 @@ export type { DeviceInfo, DeviceKind } from './platform/DeviceInfo.js'
 export type { Feature } from './platform/Capabilities.js'
 export type { ExtraValue } from './platform/launch.js'
 export type { Orientation, NetworkProfile } from './platform/system.js'
-export type { MockResponse, RecordedRequest, RouteHandler, RouteOptions } from './api/Router.js'
+export type {
+  MockResponse,
+  RecordedRequest,
+  RecordedResponse,
+  RouteHandler,
+  RouteOptions,
+  WaitForRequestOptions,
+} from './api/Router.js'
 export type { NotificationInfo, NotificationImportance } from './platform/notifications.js'
 export type { PushMessage } from './push/Fcm.js'
 export type { AppInfo } from './platform/appInfo.js'
 export type { NetworkEvent } from './api/MockServer.js'
+export type {
+  RequestClient,
+  RequestConfig,
+  RequestOptions,
+  ApiResponse,
+  SentRequest,
+  FilePayload,
+} from './api/RequestClient.js'
 
 export type {
   Locator,

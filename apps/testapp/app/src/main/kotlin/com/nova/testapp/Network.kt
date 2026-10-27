@@ -42,7 +42,10 @@ object Backend {
             field = value
         }
 
-    /** Session token from the last successful login, sent by [AuthInterceptor]. */
+    /**
+     * Session token from the last successful login - or, in test builds, from the
+     * `authToken` launch extra - sent by [AuthInterceptor].
+     */
     @Volatile var token: String? = null
 
     private var _api: NovaApi? = null

@@ -453,6 +453,12 @@ export interface InteractRequest {
   /** ACTION_CLICK on the resolved node: lands wherever its window is drawn (e.g. mid-animation) */
   click?: boolean | undefined;
   scroll_into_view: boolean;
+  /** With type_text: add to the field's text instead of replacing it. */
+  type_append?:
+    | boolean
+    | undefined;
+  /** With type_text: type with key events, one character at a time, this long apart. */
+  key_delay_ms?: number | undefined;
   wait: InteractWaitOptions | undefined;
 }
 
@@ -3465,6 +3471,8 @@ function createBaseInteractRequest(): InteractRequest {
     reveal: undefined,
     click: undefined,
     scroll_into_view: false,
+    type_append: undefined,
+    key_delay_ms: undefined,
     wait: undefined,
   };
 }
@@ -3503,6 +3511,12 @@ export const InteractRequest = {
     }
     if (message.scroll_into_view !== false) {
       writer.uint32(168).bool(message.scroll_into_view);
+    }
+    if (message.type_append !== undefined) {
+      writer.uint32(176).bool(message.type_append);
+    }
+    if (message.key_delay_ms !== undefined) {
+      writer.uint32(184).int32(message.key_delay_ms);
     }
     if (message.wait !== undefined) {
       InteractWaitOptions.encode(message.wait, writer.uint32(162).fork()).ldelim();
@@ -3594,6 +3608,20 @@ export const InteractRequest = {
 
           message.scroll_into_view = reader.bool();
           continue;
+        case 22:
+          if (tag !== 176) {
+            break;
+          }
+
+          message.type_append = reader.bool();
+          continue;
+        case 23:
+          if (tag !== 184) {
+            break;
+          }
+
+          message.key_delay_ms = reader.int32();
+          continue;
         case 20:
           if (tag !== 162) {
             break;
@@ -3623,6 +3651,8 @@ export const InteractRequest = {
       reveal: isSet(object.reveal) ? globalThis.Boolean(object.reveal) : undefined,
       click: isSet(object.click) ? globalThis.Boolean(object.click) : undefined,
       scroll_into_view: isSet(object.scroll_into_view) ? globalThis.Boolean(object.scroll_into_view) : false,
+      type_append: isSet(object.type_append) ? globalThis.Boolean(object.type_append) : undefined,
+      key_delay_ms: isSet(object.key_delay_ms) ? globalThis.Number(object.key_delay_ms) : undefined,
       wait: isSet(object.wait) ? InteractWaitOptions.fromJSON(object.wait) : undefined,
     };
   },
@@ -3662,6 +3692,12 @@ export const InteractRequest = {
     if (message.scroll_into_view !== false) {
       obj.scroll_into_view = message.scroll_into_view;
     }
+    if (message.type_append !== undefined) {
+      obj.type_append = message.type_append;
+    }
+    if (message.key_delay_ms !== undefined) {
+      obj.key_delay_ms = Math.round(message.key_delay_ms);
+    }
     if (message.wait !== undefined) {
       obj.wait = InteractWaitOptions.toJSON(message.wait);
     }
@@ -3690,6 +3726,8 @@ export const InteractRequest = {
     message.reveal = object.reveal ?? undefined;
     message.click = object.click ?? undefined;
     message.scroll_into_view = object.scroll_into_view ?? false;
+    message.type_append = object.type_append ?? undefined;
+    message.key_delay_ms = object.key_delay_ms ?? undefined;
     message.wait = (object.wait !== undefined && object.wait !== null)
       ? InteractWaitOptions.fromPartial(object.wait)
       : undefined;

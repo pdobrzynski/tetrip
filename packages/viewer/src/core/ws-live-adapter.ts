@@ -1,10 +1,19 @@
 import type { TraceAdapter, TraceMeta, UINode, ActionRequest } from './adapter'
-import type { Step, TraceDiff, UITraceEntry } from '../types'
+import type { NetworkTraceEntry, Step, TraceDiff, UITraceEntry } from '../types'
 import { deriveRole } from '@moblight/shared/roles'
 
 // Shape of messages sent by the serve command.
+/** A network exchange from serve's network panel: the trace entry's fields, with an id and a start time. */
+export type LiveNetworkEntry = Omit<NetworkTraceEntry, 'ms' | 'kind'> & { id: number; at: number }
+
 type ServerMsg =
-  | { kind: 'snapshot'; nodes: RawNode[]; screenshot: string | null }
+  | {
+      kind: 'snapshot'
+      nodes: RawNode[]
+      screenshot: string | null
+      network?: { inspect: string[]; app: string | null; entries: LiveNetworkEntry[] } | null
+    }
+  | { kind: 'network'; entry: LiveNetworkEntry }
   | { kind: 'tree'; nodes: RawNode[] }
   | { kind: 'screenshot'; data: string }
   | { kind: 'event'; event: RawEvent }
@@ -50,6 +59,8 @@ type RawEvent = {
 }
 
 const MAX_EVENTS = 100
+/** Network exchanges kept in the panel; the oldest go first. */
+const MAX_NETWORK = 2000
 
 export class WsLiveAdapter implements TraceAdapter {
   private ws: WebSocket | null = null
@@ -60,6 +71,7 @@ export class WsLiveAdapter implements TraceAdapter {
   private lastError: string | null = null
   private listeners: Set<() => void> = new Set()
   private paused: boolean = false
+  private network: { inspect: string[]; app: string | null; entries: LiveNetworkEntry[] } | null = null
 
   constructor(private readonly wsUrl: string) {}
 
@@ -108,6 +120,16 @@ export class WsLiveAdapter implements TraceAdapter {
     return this.recentEvents
   }
 
+  /** Null when serve runs with --no-network. */
+  getNetwork(): { inspect: string[]; app: string | null; entries: LiveNetworkEntry[] } | null {
+    return this.network
+  }
+
+  clearNetwork(): void {
+    if (this.network) this.network = { ...this.network, entries: [] }
+    this.notify()
+  }
+
   getLastError(): string | null {
     return this.lastError
   }
@@ -142,6 +164,10 @@ export class WsLiveAdapter implements TraceAdapter {
       this.rootNodes = msg.nodes.map((n, i) => toUINode(n, 0, undefined, i))
       this.nodes = flattenTree(this.rootNodes)
       this.ssUrl = msg.screenshot ? `data:image/jpeg;base64,${msg.screenshot}` : null
+      this.network = msg.network ?? null
+    } else if (msg.kind === 'network') {
+      if (this.network)
+        this.network = { ...this.network, entries: [...this.network.entries, msg.entry].slice(-MAX_NETWORK) }
     } else if (msg.kind === 'tree') {
       this.rootNodes = msg.nodes.map((n, i) => toUINode(n, 0, undefined, i))
       this.nodes = flattenTree(this.rootNodes)

@@ -4,6 +4,7 @@ import type { ActionRequest } from '../core/adapter'
 import ScreenshotView from './ScreenshotView'
 import OverlayLayer from './OverlayLayer'
 import { AppSourcePanel, ElementInspector } from './Inspector'
+import NetworkPanel from './NetworkPanel'
 
 type NaturalSize = { w: number; h: number }
 
@@ -16,6 +17,7 @@ export default function LiveViewer({ adapter }: Props) {
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null)
   const [paused, setPaused] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [networkOpen, setNetworkOpen] = useState(true)
 
   useEffect(() => {
     adapter.load().catch((e) => setError((e as Error).message))
@@ -30,6 +32,7 @@ export default function LiveViewer({ adapter }: Props) {
   const rootNodes = adapter.getRootNodes()
   const ssUrl = adapter.getScreenshotUrl(0)
   const recentEvents = adapter.getRecentEvents()
+  const network = adapter.getNetwork()
 
   const handleAction = useCallback(
     (action: ActionRequest) => {
@@ -69,50 +72,79 @@ export default function LiveViewer({ adapter }: Props) {
   }
 
   return (
-    <div style={{ flex: 1, display: 'flex', overflow: 'hidden' }}>
-      {/* Left - App Source (node tree + events) */}
-      <AppSourcePanel
-        nodes={nodes}
-        rootNodes={rootNodes}
-        events={recentEvents}
-        selectedNodeId={selectedNodeId}
-        onSelectNode={setSelectedNodeId}
-        hoveredNodeId={hoveredNodeId}
-        onHoverNode={setHoveredNodeId}
-      />
+    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+      <div style={{ flex: 1, display: 'flex', overflow: 'hidden', minHeight: 0 }}>
+        {/* Left - App Source (node tree + events) */}
+        <AppSourcePanel
+          nodes={nodes}
+          rootNodes={rootNodes}
+          events={recentEvents}
+          selectedNodeId={selectedNodeId}
+          onSelectNode={setSelectedNodeId}
+          hoveredNodeId={hoveredNodeId}
+          onHoverNode={setHoveredNodeId}
+        />
 
-      {/* Middle - device toolbar + screenshot */}
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minWidth: 0 }}>
-        <DeviceToolbar paused={paused} onPause={handlePause} onAction={handleAction} nodes={nodes} />
-        <div
-          style={{
-            flex: 1,
-            overflowY: 'auto',
-            display: 'flex',
-            flexDirection: 'column',
-            padding: '20px 32px',
-            gap: 16,
-          }}
-        >
-          {ssUrl ? (
-            <ScreenshotView image={ssUrl} onLoad={(w, h) => setNaturalSize({ w, h })}>
-              <OverlayLayer
-                nodes={nodes}
-                naturalSize={naturalSize}
-                selectedNodeId={selectedNodeId}
-                hoveredNodeId={hoveredNodeId}
-                onSelect={setSelectedNodeId}
-                onHover={setHoveredNodeId}
-              />
-            </ScreenshotView>
-          ) : (
-            <NoScreenshot />
-          )}
+        {/* Middle - device toolbar + screenshot */}
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minWidth: 0 }}>
+          <DeviceToolbar
+            paused={paused}
+            onPause={handlePause}
+            onAction={handleAction}
+            nodes={nodes}
+            network={
+              network && { count: network.entries.length, open: networkOpen, toggle: () => setNetworkOpen((o) => !o) }
+            }
+          />
+          <div
+            style={{
+              flex: 1,
+              overflowY: 'auto',
+              display: 'flex',
+              flexDirection: 'column',
+              padding: '20px 32px',
+              gap: 16,
+            }}
+          >
+            {ssUrl ? (
+              <ScreenshotView image={ssUrl} onLoad={(w, h) => setNaturalSize({ w, h })}>
+                <OverlayLayer
+                  nodes={nodes}
+                  naturalSize={naturalSize}
+                  selectedNodeId={selectedNodeId}
+                  hoveredNodeId={hoveredNodeId}
+                  onSelect={setSelectedNodeId}
+                  onHover={setHoveredNodeId}
+                />
+              </ScreenshotView>
+            ) : (
+              <NoScreenshot />
+            )}
+          </div>
         </div>
+
+        {/* Right - Selected element (properties + locators + actions) */}
+        <ElementInspector nodes={nodes} selectedNodeId={selectedNodeId} onAction={handleAction} />
       </div>
 
-      {/* Right - Selected element (properties + locators + actions) */}
-      <ElementInspector nodes={nodes} selectedNodeId={selectedNodeId} onAction={handleAction} />
+      {/* Bottom - the device's requests (serve's network panel) */}
+      {network && networkOpen && (
+        <div
+          style={{
+            height: '38vh',
+            flexShrink: 0,
+            borderTop: '1px solid var(--color-border)',
+            background: 'var(--color-surface)',
+          }}
+        >
+          <NetworkPanel
+            entries={network.entries}
+            inspect={network.inspect}
+            app={network.app}
+            onClear={() => adapter.clearNetwork()}
+          />
+        </div>
+      )}
     </div>
   )
 }
@@ -122,11 +154,14 @@ function DeviceToolbar({
   paused,
   onPause,
   onAction,
+  network,
 }: {
   nodes: unknown[]
   paused: boolean
   onPause: () => void
   onAction: (action: ActionRequest) => void
+  /** Null when serve runs with --no-network. */
+  network: { count: number; open: boolean; toggle: () => void } | null
 }) {
   return (
     <div
@@ -156,6 +191,11 @@ function DeviceToolbar({
 
       <div style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
         <ToolbarBtn onClick={() => onAction({ kind: 'goBack' })}>← Back</ToolbarBtn>
+        {network && (
+          <ToolbarBtn active={network.open} onClick={network.toggle}>
+            Network {network.count}
+          </ToolbarBtn>
+        )}
         <ToolbarBtn active={paused} onClick={onPause}>
           {paused ? 'Resume' : 'Pause'}
         </ToolbarBtn>

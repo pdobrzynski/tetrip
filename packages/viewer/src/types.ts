@@ -115,15 +115,30 @@ export type SystemTraceEntry = {
   durationMs?: number
 }
 
-/** A request the app sent to moblight's mock server, with the response (or simulated failure). */
+/** A request the app sent to moblight's mock server - or the test sent itself - with the response (or failure). */
 export type NetworkTraceEntry = {
   ms: number
   kind: 'network'
   method: string
+  /** Host the app addressed; missing in traces recorded before proxy mode. */
+  host?: string
   path: string
+  /** The query string, `?page=2`. */
+  query?: string
+  /** When the request arrived (ms since epoch). */
+  at?: number
+  /** The app that sent it, in proxy mode (unknown when several apps connected at once). */
+  app?: string
+  /** Sent by an app other than the ones the test launched. */
+  otherApp?: boolean
+  /** mocked: answered by a route · inspected: forwarded to the real server · passthrough: tunnelled unread · test: sent by the test */
+  traffic?: 'mocked' | 'inspected' | 'passthrough' | 'test'
   status?: number
   matched: boolean
   durationMs: number
+  bytes?: number
+  requestHeaders?: Record<string, string>
+  responseHeaders?: Record<string, string>
   requestBody?: string
   responseBody?: string
   failure?: string

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import net from 'net'
-import { AllocationServer } from '../pool/AllocationServer.js'
+import { AllocationServer, NO_DEVICES_ERROR } from '../pool/AllocationServer.js'
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 
@@ -467,5 +467,27 @@ describe('AllocationServer leases', () => {
     await call(port, 'POST', '/claim') // another worker takes the device
     await delay(60) // the heartbeat is refused
     await expect(client.release('emulator-5554')).rejects.toThrow(/lease on emulator-5554 expired/)
+  })
+})
+
+describe('AllocationServer with no devices', () => {
+  let server: AllocationServer
+
+  beforeEach(async () => {
+    server = new AllocationServer()
+    await server.start([], 0)
+  })
+  afterEach(() => server.stop())
+
+  it('refuses a claim at once instead of waiting for a device', async () => {
+    const started = Date.now()
+    const res = await call(server.port, 'POST', '/claim', { timeout: 5_000 })
+    expect(res).toEqual({ status: 503, body: { error: NO_DEVICES_ERROR } })
+    expect(Date.now() - started).toBeLessThan(1_000)
+  })
+
+  it('refuses a batch claim at once', async () => {
+    const res = await call(server.port, 'POST', '/claim-batch', { count: 2, timeout: 5_000 })
+    expect(res).toEqual({ status: 503, body: { error: NO_DEVICES_ERROR } })
   })
 })

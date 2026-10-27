@@ -4,6 +4,7 @@
   - Cleartext HTTP to localhost: moblight's mock server, reached through `adb reverse`.
     Android 9+ blocks cleartext traffic unless it is allowed here.
   - User-installed CAs: lets a proxy (mitmproxy, Charles) inspect HTTPS in debug builds.
+  - moblight's CA (copied in at build time, see build.gradle.kts): proxy-mode API tests.
 -->
 <network-security-config>
     <domain-config cleartextTrafficPermitted="true">
@@ -14,6 +15,7 @@
         <trust-anchors>
             <certificates src="system" />
             <certificates src="user" />
+            <certificates src="@raw/moblight_ca" />
         </trust-anchors>
     </debug-overrides>
 </network-security-config>

@@ -1,8 +1,19 @@
+import type { RequestConfig } from './api/RequestClient.js'
+
 export type TraceMode = 'off' | 'on' | 'on-failure' | 'on-retry'
 
 export interface MoblightConfig {
   /** Devices to run on. If omitted, `moblight run` uses every device listed by `adb devices`, in parallel. */
   devices?: Array<{ serial: string; name?: string }>
+
+  /**
+   * Package name of the app under test. Its network requests are the ones
+   * `moblight serve` shows first and traces do not mark as another app's, and
+   * its crashes fail the test even before a test launches it.
+   * `MOBLIGHT_APP` overrides it.
+   * @example 'com.example.app'
+   */
+  app?: string
 
   daemon?: {
     /** Absolute or project-relative path to a custom daemon APK.
@@ -105,13 +116,39 @@ export interface MoblightConfig {
 
   /**
    * Mock server for the app's API calls (`device.route()`). The app reaches it
-   * at `http://localhost:<devicePort>`, passed as the `<extra>` launch extra.
+   * at `http://localhost:<devicePort>`, passed as the `<extra>` launch extra -
+   * or, with `proxy`, keeps its real URLs and reaches it as the device's proxy.
    */
   api?: {
     /** @default 8765 */
     devicePort?: number
     /** Name of the launch extra carrying the base URL. @default 'baseUrl' */
     extra?: string
+    /**
+     * Proxy mode: no code change in the app. During each test the device's
+     * HTTP proxy points at the mock server, which answers for `hosts` (and the
+     * hosts routes name), decrypting their HTTPS with moblight's CA - the
+     * app's debug build trusts it through its network security config
+     * (`moblight ca` prints the file and the entry). Other hosts reach the
+     * real internet.
+     *
+     * @example
+     * proxy: { hosts: ['api.example.com'], inspect: ['analytics.example.com'] }
+     */
+    proxy?: {
+      /** Hosts the routes answer for: a request no route matches fails the test. `*.example.com` for subdomains. */
+      hosts?: string[]
+      /** Hosts decrypted and forwarded to the real server, so traces show their requests in full. */
+      inspect?: string[]
+    }
+    /**
+     * Defaults for the requests tests send themselves (the `request` fixture).
+     * These go straight to `baseUrl`, never through the mock server.
+     *
+     * @example
+     * request: { baseUrl: process.env.API_URL ?? 'https://staging.example.com', headers: { 'x-client': 'tests' } }
+     */
+    request?: RequestConfig
   }
 
   /** Real push messages (`device.sendPush()`). */

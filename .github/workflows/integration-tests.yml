@@ -188,11 +188,11 @@ jobs:
 
             # Examples verified stable on an emulator: individual actions + assertions,
             # read-after-action state, and daemon-resolved batches with a permission dialog.
-            # On API 34 also the device-level examples (lifecycle, calls/SMS, API mocking, network,
+            # On API 34 also the device-level examples (lifecycle, calls/SMS, API mocking, API testing, network,
             # notifications, app update) - not yet verified on API 28/30.
             # Exits 1 on any test failure. One line: the emulator runner executes each line separately.
             # On failure, dump what is on screen and why the app is not in front, then fail.
-            timeout 30m pnpm mob:run examples/individual/forms.individual.test.ts examples/individual/async.individual.test.ts examples/batch/e2e-flow.batch.test.ts $([ "${{ matrix.api-level }}" = "34" ] && echo examples/individual/lifecycle.individual.test.ts examples/individual/interruptions.individual.test.ts examples/individual/api.individual.test.ts examples/individual/network.individual.test.ts examples/individual/notifications.individual.test.ts examples/individual/update.individual.test.ts) || { echo '--- focus ---'; adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'; echo '--- testapp pid ---'; adb shell pidof com.nova.testapp; echo '--- logcat ---'; adb logcat -d -s moblight:V AndroidRuntime:V ActivityManager:V ActivityTaskManager:V | tail -n 300; mkdir -p results; adb exec-out screencap -p > results/failure-screen.png; touch results/.failed; }
+            timeout 30m pnpm mob:run examples/individual/forms.individual.test.ts examples/individual/async.individual.test.ts examples/batch/e2e-flow.batch.test.ts $([ "${{ matrix.api-level }}" = "34" ] && echo examples/individual/lifecycle.individual.test.ts examples/individual/interruptions.individual.test.ts examples/individual/api.individual.test.ts examples/individual/api-request.individual.test.ts examples/individual/api-login.individual.test.ts examples/individual/network.individual.test.ts examples/individual/notifications.individual.test.ts examples/individual/update.individual.test.ts) || { echo '--- focus ---'; adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'; echo '--- testapp pid ---'; adb shell pidof com.nova.testapp; echo '--- logcat ---'; adb logcat -d -s moblight:V AndroidRuntime:V ActivityManager:V ActivityTaskManager:V | tail -n 300; mkdir -p results; adb exec-out screencap -p > results/failure-screen.png; touch results/.failed; }
 
             # The emulator can hang in its own shutdown after the runner's `emu kill` (seen on API 28),
             # keeping the step open long after the tests passed; stop it here, then report the result.

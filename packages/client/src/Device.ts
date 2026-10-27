@@ -18,6 +18,7 @@ import {
   isPermissionDialogPresent,
 } from './session/PermissionDialog.js'
 import { AnrDialog, detectAnrDialog, isAnrDialogPresent } from './session/AnrDialog.js'
+import { describeFrontWindow, oldSdkWarningButton } from './session/SystemWarnings.js'
 import type { AppFailure } from './session/AppFailure.js'
 import { StateDetector, AccessibilityTree, AccessibilityNode } from './state/StateDetector.js'
 import { TreeCache } from './state/TreeCache.js'
@@ -27,10 +28,28 @@ import { userError } from './utils/userError.js'
 import { BatchBuilder } from './BatchBuilder.js'
 import { Diagnostics } from './diag/Diagnostics.js'
 import { DiagnosticsStreamConsumer } from './diag/DiagnosticsStream.js'
-import { CAPTURE_SCREEN, CAPTURE_VIEW, CHECK_REQUESTS, ENABLE_API, END_TEST, RECORD_ACTION } from './internal.js'
+import {
+  CAPTURE_SCREEN,
+  CAPTURE_VIEW,
+  CHECK_REQUESTS,
+  ENABLE_API,
+  END_TEST,
+  HOLD_REQUESTS,
+  RECORD_ACTION,
+  RECORD_REQUEST,
+} from './internal.js'
 import { MockServer, NetworkEvent } from './api/MockServer.js'
-import type { RecordedRequest, RouteHandler, RouteOptions } from './api/Router.js'
-import { apiConfigFromEnv, describeRequests, queryString } from './api/config.js'
+import type {
+  RecordedRequest,
+  RecordedResponse,
+  RouteHandler,
+  RouteOptions,
+  WaitForRequestOptions,
+} from './api/Router.js'
+import { apiConfigFromEnv, describeRequests, queryString, requestTarget } from './api/config.js'
+import { CertificateAuthority } from './api/CertificateAuthority.js'
+import { pointProxyAt } from './api/deviceProxy.js'
+import { ConnectionOwners } from './api/ConnectionOwners.js'
 import { DeviceInfo, detectDeviceInfo } from './platform/DeviceInfo.js'
 import { FCM_SERVICE_ACCOUNT_ENV, Feature, unavailableReason } from './platform/Capabilities.js'
 import { unsupported } from './platform/UnsupportedError.js'
@@ -158,7 +177,7 @@ export class Device {
   private currentHash: string | null = null
   /** The permission controller app and the languages it had before this session switched it to English. */
   private permissionLocale: { packageName: string; previous: string } | null = null
-  /** Packages started through launchApp / resetApp / launchActivity. */
+  /** The configured app under test, and packages started through launchApp / resetApp / launchActivity. */
   private readonly appPackages = new Set<string>()
   /**
    * Windows an app had when it was force-stopped. The tree can still show them
@@ -176,7 +195,16 @@ export class Device {
   private apiEnabled = false
   /** Unmatched requests already reported by CHECK_REQUESTS in this test. */
   private reportedUnmatched = 0
+  /**
+   * From the end of a test until the next one launches its app or starts its
+   * body, requests to the mock server are dropped (see MockServer.quarantined).
+   */
+  private holdingRequests = false
   private readonly apiConfig = apiConfigFromEnv()
+  /** Proxy mode settings the test file asked for (`makeTest({ api: { proxy } })`), for this test. */
+  private testProxy: { hosts: string[]; inspect: string[] } | null = null
+  /** This machine's CA, loaded on first use of proxy mode. */
+  private ca: Promise<CertificateAuthority> | null = null
 
   /** @internal - diagnostics stream consumer; null when MOBLIGHT_DIAG is off. */
   private diagnosticsStream: DiagnosticsStreamConsumer | null = null
@@ -188,6 +216,11 @@ export class Device {
     this.emitAction(e)
   }
 
+  /** @internal - used by the `request` fixture to put the test's own requests into the trace. */
+  readonly [RECORD_REQUEST] = (e: NetworkEvent): void => {
+    this.publicEmitter.emit('request', e)
+  }
+
   private constructor(
     private readonly grpc: GrpcClient,
     private readonly events: EventStream,
@@ -197,6 +230,8 @@ export class Device {
     private readonly restore: RestoreRegistry
   ) {
     this.treeCache = new TreeCache(grpc)
+    // The app under test from moblight.config (`app`) or MOBLIGHT_APP.
+    if (process.env.MOBLIGHT_APP) this.appPackages.add(process.env.MOBLIGHT_APP)
     grpc.onTreeVersion = (version) => this.treeCache.requireVersion(version)
     this.waiter = new Waiter(events, this.treeCache)
     // The daemon may have restarted (versions reset) or missed updates meanwhile.
@@ -400,9 +435,21 @@ export class Device {
       if (late) warnings.push(late.message)
       this.mock.reset()
     }
+    this[HOLD_REQUESTS](true)
     this.reportedUnmatched = 0
     this.apiEnabled = false
+    this.testProxy = null
     return warnings
+  }
+
+  /**
+   * @internal - the fixtures hold requests while a test sets up (the previous
+   * test's app may still be running) and let them through when its body starts.
+   * Launching an app lets them through too: from then on they are the test's.
+   */
+  [HOLD_REQUESTS](hold: boolean): void {
+    this.holdingRequests = hold
+    if (this.mock) this.mock.quarantined = hold
   }
 
   private unmatchedRequestsError(): Error | null {
@@ -410,9 +457,9 @@ export class Device {
     if (unmatched.length === 0) return null
     const error = new Error(
       `${unmatched.length} request${unmatched.length > 1 ? 's' : ''} had no matching route:\n` +
-        unmatched.map((r) => `  ${r.method} ${r.path}${queryString(r.query)}`).join('\n') +
-        `\n${describeRequests(this.mock!.requests())}\n` +
-        `Add a route, e.g.:  await device.route('${unmatched[0]!.method} ${unmatched[0]!.path}', { json: {} })`
+        unmatched.map((r) => `  ${r.method} ${requestTarget(r)}${queryString(r.query)}`).join('\n') +
+        `\n${this.describeRequests()}\n` +
+        `Add a route, e.g.:  await device.route('${unmatched[0]!.method} ${requestTarget(unmatched[0]!)}', { json: {} })`
     )
     error.name = 'MockServerError'
     error.stack = `${error.name}: ${error.message}`
@@ -908,8 +955,10 @@ export class Device {
 
   /**
    * Answers the app's HTTP requests matching `spec` - `'POST /login'`,
-   * `'GET /items/:id'`, `'/health'` (any method), `'GET /files/*'`. The most
-   * recently added matching route wins; `times` limits how often it answers.
+   * `'GET /items/:id'`, `'/health'` (any method), `'GET /files/*'`,
+   * `'GET /items?page=2'` (these query parameters, others ignored). The most
+   * recently added matching route wins; `times` limits how often it answers,
+   * `match` which requests it takes (e.g. by body).
    *
    * The app must send its requests to the base URL moblight passes as a launch
    * extra (`baseUrl` by default) - see "Make your app testable". Routes and
@@ -920,6 +969,7 @@ export class Device {
    * await device.route('POST /login', { status: 401, json: { error: 'invalid_credentials' } })
    * await device.route('GET /items', (req) => ({ json: page(Number(req.query.page)) }))
    * await device.route('GET /items', { status: 500 }, { times: 1 })   // first call fails, then the route above answers
+   * await device.route('POST /sync', { status: 409 }, { match: (req) => (req.json() as Sync).full })
    */
   async route(spec: string, response: RouteHandler, options?: RouteOptions): Promise<void> {
     const mock = await this[ENABLE_API]()
@@ -927,36 +977,67 @@ export class Device {
   }
 
   /**
-   * Resolves with the first request matching `spec` that an earlier call has
-   * not returned yet - already received, or the next to arrive. Rejects after
-   * `timeout`, listing the requests that did arrive.
+   * Resolves with the first request matching `spec` (as in `route()`) and
+   * `match` that an earlier call has not returned yet - already received, or
+   * the next to arrive. Rejects after `timeout`, listing the requests that did
+   * arrive. It resolves before the request is answered: use
+   * `waitForResponse()` for the status and body the app got.
    *
    * @example
    * await device.getById('btn_login').tap()
    * const req = await device.waitForRequest('POST /login')
    * expect(req.json()).toEqual({ email: 'user@nova.test', password: 'wrong' })
+   *
+   * await device.waitForRequest('GET /search', { match: (req) => req.query.q === 'dune' })
    */
-  async waitForRequest(
+  async waitForRequest(spec: string, options: WaitForRequestOptions = {}): Promise<RecordedRequest> {
+    return this.awaitRequest(spec, options, callerStack(), (request) => request)
+  }
+
+  /**
+   * Like `waitForRequest()`, but resolves with the answer once the request has
+   * been answered - by a route, or for an inspected host by the real server -
+   * or null if no answer was sent (a route's `fail`, an unreachable server).
+   * `timeout` covers both the request arriving and its answer.
+   *
+   * @example
+   * await device.getById('btn_login').tap()
+   * const res = await device.waitForResponse('POST /login')
+   * expect(res?.status).toBe(401)
+   * expect(res?.request.json()).toEqual({ email: 'user@nova.test', password: 'wrong' })
+   */
+  async waitForResponse(spec: string, options: WaitForRequestOptions = {}): Promise<RecordedResponse | null> {
+    return this.awaitRequest(spec, options, callerStack(), (request) => request.response)
+  }
+
+  private async awaitRequest<T>(
     spec: string,
-    { timeout = DEFAULT_TIMEOUT }: { timeout?: number } = {}
-  ): Promise<RecordedRequest> {
-    const stack = callerStack()
+    { timeout = DEFAULT_TIMEOUT, match }: WaitForRequestOptions,
+    stack: string,
+    then: (request: RecordedRequest) => T | Promise<T>
+  ): Promise<T> {
     const mock = await this[ENABLE_API]()
-    const { promise, cancel } = mock.waitForRequest(spec)
+    const { promise, cancel } = mock.waitForRequest(spec, match)
+    let arrived: RecordedRequest | undefined
     let timer: ReturnType<typeof setTimeout> | undefined
     const timedOut = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
         cancel()
-        reject(
-          userError(
-            `Timed out after ${timeout}ms waiting for request ${spec}\n${describeRequests(mock.requests())}`,
-            stack
-          )
-        )
+        const message = arrived
+          ? `Timed out after ${timeout}ms waiting for the response to ${arrived.method} ${requestTarget(arrived)}: ` +
+            `the request arrived ${Date.now() - arrived.at}ms ago and has not been answered`
+          : `Timed out after ${timeout}ms waiting for request ${spec}\n${this.describeRequests()}`
+        reject(userError(message, stack))
       }, timeout)
     })
     try {
-      return await Promise.race([promise, timedOut])
+      return await Promise.race([
+        promise.then((request) => {
+          arrived = request
+          return then(request)
+        }),
+        timedOut,
+      ])
     } finally {
       clearTimeout(timer)
     }
@@ -972,7 +1053,8 @@ export class Device {
    * cold launches pass its URL to the app. The fixtures call it for
    * `makeTest({ api: true })`; `route()` and `waitForRequest()` call it too.
    */
-  async [ENABLE_API](): Promise<MockServer> {
+  async [ENABLE_API](proxy?: { hosts?: string[]; inspect?: string[] }): Promise<MockServer> {
+    if (proxy) this.testProxy = { hosts: lower(proxy.hosts), inspect: lower(proxy.inspect) }
     if (!this.mock) {
       const mock = await MockServer.start()
       try {
@@ -981,11 +1063,45 @@ export class Device {
         await mock.close()
         throw err
       }
-      mock.onExchange = (event) => this.publicEmitter.emit('request', event)
+      mock.onExchange = (event) => this.publicEmitter.emit('request', this.markOtherApps(event))
+      mock.quarantined = this.holdingRequests
       this.mock = mock
+    }
+    const settings = this.proxySettings
+    this.mock.configureProxy(settings && { ...settings, ca: await this.certificateAuthority() })
+    if (settings) {
+      // Every app on the device uses the proxy: tell their requests apart.
+      this.mock.identifyApps(
+        new ConnectionOwners((script) => this.tunnel.shellScript(script), this.apiConfig.devicePort)
+      )
+      await pointProxyAt((...args) => this.tunnel.shell(...args), this.restore, this.apiConfig.devicePort)
     }
     this.apiEnabled = true
     return this.mock
+  }
+
+  /** Flags a request another app sent - not one this session launched - so traces can set it apart. */
+  private markOtherApps(event: NetworkEvent): NetworkEvent {
+    if (!event.app || event.app.split(',').some((p) => this.appPackages.has(p))) return event
+    return { ...event, otherApp: true }
+  }
+
+  /** Proxy mode's hosts for this test - the test file's, else moblight.config's - or null without proxy mode. */
+  private get proxySettings(): { hosts: string[]; inspect: string[] } | null {
+    return this.testProxy ?? this.apiConfig.proxy
+  }
+
+  private certificateAuthority(): Promise<CertificateAuthority> {
+    this.ca ??= CertificateAuthority.load()
+    return this.ca
+  }
+
+  /** The requests received in this test, for error messages. */
+  private describeRequests(): string {
+    return describeRequests(this.mock?.requests() ?? [], {
+      proxy: this.mock?.proxyMode ?? false,
+      untrusted: this.mock?.untrustedHosts() ?? [],
+    })
   }
 
   /** The base URL the app reaches the mock server on, e.g. `http://localhost:8765`. */
@@ -1421,6 +1537,7 @@ export class Device {
     const stack = callerStack()
     this.relaunching(packageId)
     await this.forceStop(packageId)
+    this[HOLD_REQUESTS](false)
     if (clearData) await this.clearData(packageId)
     for (const permission of permissions) {
       if (!permissionExists(permission, this.info.sdkInt)) continue
@@ -1460,16 +1577,20 @@ export class Device {
     const allExtras = this.launchExtras(extras)
     if (restart || extras !== undefined) {
       await this.forceStop(packageId)
+      this[HOLD_REQUESTS](false)
       await this.launchAfterStop(packageId, timeout, label, stack, allExtras)
       return
     }
+    this[HOLD_REQUESTS](false)
     // A launch that starts the process is a cold start: it needs the extras too.
     if (Object.keys(allExtras).length && !(await this.isProcessAlive(packageId))) {
       await this.launchAfterStop(packageId, timeout, label, stack, allExtras)
       return
     }
+    const startedAt = Date.now()
     await this.startLauncherActivity(packageId, label, stack)
     await this.waitForForeground(packageId, timeout, label, stack)
+    this.emitSystem('launch', packageId, startedAt)
   }
 
   /**
@@ -1494,14 +1615,20 @@ export class Device {
     const stack = callerStack()
     const packageId = component.split('/')[0]!
     this.relaunching(packageId)
+    this[HOLD_REQUESTS](false)
+    const startedAt = Date.now()
     const out = await this.tunnel.shell('am', 'start', '-n', component)
     if (out.includes('Error')) throw userError(`launchActivity(${component}) failed: ${out.trim()}`, stack)
     await this.waitForForeground(packageId, timeout, `launchActivity(${component})`, stack)
+    this.emitSystem('launch', component, startedAt)
   }
 
   /** The caller's extras plus those moblight adds to every cold launch. */
   private launchExtras(extras: Record<string, ExtraValue> = {}): Record<string, ExtraValue> {
-    return this.apiEnabled ? { [this.apiConfig.extra]: this.apiBaseUrl, ...extras } : { ...extras }
+    // Proxy mode reaches the app through the device's proxy, not a URL of its own.
+    return this.apiEnabled && !this.proxySettings
+      ? { [this.apiConfig.extra]: this.apiBaseUrl, ...extras }
+      : { ...extras }
   }
 
   /** Marks `packageId` as an app under test and clears a crash/ANR recorded for the previous launch. */
@@ -1559,19 +1686,22 @@ export class Device {
     stack: string,
     extras: Record<string, ExtraValue> = {}
   ): Promise<void> {
+    const startedAt = Date.now()
     if (Object.keys(extras).length) await this.startWithExtras(packageId, extras, label, stack)
     else await this.startLauncherActivity(packageId, label, stack)
     await this.waitForForeground(packageId, timeout, label, stack)
+    this.emitSystem('launch', packageId, startedAt)
   }
 
   /**
    * What to add to a launch timeout: a screen that is off (the app starts behind
    * the lock screen, invisible), an "isn't responding" dialog over it, or else
-   * the window that is in front instead.
+   * the window that is in front instead. The focus is read from `dumpsys window
+   * displays`: the full dump starts with the windows of the last ANR, long gone.
    */
   private async launchTimeoutHint(): Promise<string> {
     const out = await this.tunnel
-      .shellScript('dumpsys power | grep mWakefulness=; dumpsys window | grep -m1 mCurrentFocus=; true')
+      .shellScript('dumpsys power | grep mWakefulness=; dumpsys window displays | grep -m1 mCurrentFocus=; true')
       .catch(() => '')
     const state = parseWakefulness(out)
     if (state && state !== 'Awake') {
@@ -1586,8 +1716,13 @@ export class Device {
         `\n  Dismiss such dialogs as they appear:  device.on('anr', (dialog) => dialog.close())`
       )
     }
+    const front = describeFrontWindow(this.treeCache.query({}))
     const focus = /mCurrentFocus=(.*)/.exec(out)?.[1]?.trim()
-    return focus ? `\n\n  In front instead: ${focus}` : ''
+    const lines = [front && `In front instead: ${front}`, focus && focus !== 'null' && `Focused window: ${focus}`]
+    return lines
+      .filter(Boolean)
+      .map((l) => `\n\n  ${l}`)
+      .join('')
   }
 
   /**
@@ -1648,18 +1783,39 @@ export class Device {
     }
   }
 
+  /**
+   * Waits until the app is on screen - or a permission dialog, which apps
+   * commonly show at launch. Android's "built for an older version of Android"
+   * warning is closed on the way: it is not part of the app.
+   */
   private async waitForForeground(packageId: string, timeout: number, label: string, stack: string): Promise<void> {
     this.treeCache.invalidate()
     const stale = this.stoppedWindows.get(packageId)
+    const deadline = Date.now() + timeout
+    const waitLabel = `${label} - waiting for the app to reach the foreground`
     try {
-      await this.waiter.waitUntil(
-        (tree) =>
-          tree.nodes.some((n) => n.package_name === packageId && !stale?.has(n.window_id ?? -1)) ||
-          isPermissionDialogPresent(tree),
-        timeout,
-        `${label} - waiting for the app to reach the foreground`,
-        stack
-      )
+      for (;;) {
+        await this.waiter.waitUntil(
+          (tree) =>
+            tree.nodes.some((n) => n.package_name === packageId && !stale?.has(n.window_id ?? -1)) ||
+            isPermissionDialogPresent(tree) ||
+            oldSdkWarningButton(tree.nodes) !== null,
+          Math.max(0, deadline - Date.now()),
+          waitLabel,
+          stack
+        )
+        const ok = oldSdkWarningButton(this.treeCache.query({}))
+        if (!ok) break
+        const startedAt = Date.now()
+        await this.grpc.tap({ x: (ok.bounds.left + ok.bounds.right) / 2, y: (ok.bounds.top + ok.bounds.bottom) / 2 })
+        await this.waiter.waitUntil(
+          (tree) => oldSdkWarningButton(tree.nodes) === null,
+          Math.max(0, deadline - Date.now()),
+          waitLabel,
+          stack
+        )
+        this.emitSystem('dismissDialog', '"built for an older version of Android"', startedAt)
+      }
       this.stoppedWindows.delete(packageId)
     } catch (err) {
       if (!(err instanceof Error) || !err.message.startsWith('Timed out after')) throw err
@@ -1980,4 +2136,9 @@ function hasSystemUi(nodes: AccessibilityNode[]): boolean {
 /** The APK file name(s), for messages and the trace. */
 function apkLabel(apk: string | string[]): string {
   return (Array.isArray(apk) ? apk : [apk]).map((f) => path.basename(f)).join(' + ')
+}
+
+/** Host names compare case-insensitively. */
+function lower(hosts: string[] = []): string[] {
+  return hosts.map((h) => h.toLowerCase())
 }

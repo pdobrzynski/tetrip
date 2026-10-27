@@ -48,6 +48,16 @@ export async function openLogin(device: Device): Promise<void> {
   await device.getById('input_email').waitFor({ timeout: 15_000 })
 }
 
+/**
+ * Cold-starts the app already logged in: its debug build reads the session
+ * token from the `authToken` launch extra. Resolves on the dashboard.
+ */
+export async function openLoggedIn(device: Device, token: string): Promise<void> {
+  await dismissLeftoverDialog(device)
+  await device.launchApp(APP, { restart: true, extras: { authToken: token } })
+  await device.getByContentDesc('Dashboard screen').waitFor({ timeout: 15_000 })
+}
+
 /** Logs in from the login screen; resolves on the dashboard. */
 export async function login(device: Device): Promise<void> {
   await device.getById('input_email').type('user@nova.test')

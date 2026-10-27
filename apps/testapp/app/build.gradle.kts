@@ -7,6 +7,19 @@ plugins {
 val fcm = providers.gradleProperty("fcm").orNull == "true"
 if (fcm) apply(plugin = "com.google.gms.google-services")
 
+// Proxy-mode API tests decrypt the app's HTTPS with this machine's moblight CA
+// (`moblight ca`), which the debug build trusts as @raw/moblight_ca. Without one
+// yet, a placeholder keeps the build working; proxy-mode tests then report that
+// the app rejected moblight's certificate.
+val moblightCa = File(System.getenv("MOBLIGHT_HOME") ?: "${System.getProperty("user.home")}/.moblight", "moblight_ca.pem")
+val moblightCaRes = layout.buildDirectory.dir("generated/moblight-ca/res").get().asFile
+val copyMoblightCa by tasks.registering(Copy::class) {
+    from(if (moblightCa.exists()) moblightCa else file("moblight-ca-placeholder.pem"))
+    into(File(moblightCaRes, "raw"))
+    rename { "moblight_ca.pem" }
+}
+tasks.named("preBuild") { dependsOn(copyMoblightCa) }
+
 android {
     namespace = "com.nova.testapp"
     compileSdk = 34
@@ -47,6 +60,7 @@ android {
         jvmTarget = "17"
     }
     sourceSets["main"].java.srcDir(if (fcm) "src/fcm/kotlin" else "src/nofcm/kotlin")
+    sourceSets["debug"].res.srcDir(moblightCaRes)
 }
 
 dependencies {

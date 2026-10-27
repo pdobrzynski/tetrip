@@ -12,6 +12,9 @@ export const DEVICE_BASE_PORT = 7777
 
 const DEFAULT_LEASE_TIMEOUT = 90_000
 
+/** The claim error when the run started with no devices: tests that don't use one still run. */
+export const NO_DEVICES_ERROR = 'This test needs a device; none is connected.'
+
 interface PoolEntry extends PoolDevice {
   claimed: boolean
   /** Identifies the current claim, so a holder whose lease expired cannot release or renew the next one. */
@@ -30,6 +33,9 @@ interface PoolEntry extends PoolDevice {
  *
  * Protocol (all bodies are JSON):
  *   POST /claim      { timeout?: number }                 → 200 PoolDevice & { leaseId } | 503 { error }
+ *
+ * The pool may be empty (`moblight run` with no device connected): claims then
+ * fail at once with NO_DEVICES_ERROR, so only the tests that use a device fail.
  *   POST /release    { serial: string, leaseId?: string } → 200 | 409 (the lease is no longer yours)
  *   POST /heartbeat  { serial: string, leaseId?: string } → 200 | 404 (lease lost)
  *   GET  /status                           → 200 Array<PoolDevice & { claimed, leaseExpiresAt? }>
@@ -144,6 +150,11 @@ export class AllocationServer {
       res.end(JSON.stringify(body))
     }
 
+    if (this.entries.length === 0) {
+      respond(503, { error: NO_DEVICES_ERROR })
+      return
+    }
+
     const tryNow = () => {
       const entry = this.entries.find((e) => !e.claimed)
       if (entry) {
@@ -186,6 +197,11 @@ export class AllocationServer {
       if (res.writableEnded) return
       res.writeHead(status, { 'Content-Type': 'application/json' })
       res.end(JSON.stringify(body))
+    }
+
+    if (this.entries.length === 0) {
+      respond(503, { error: NO_DEVICES_ERROR })
+      return
     }
 
     const tryNow = () => {

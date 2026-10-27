@@ -35,7 +35,12 @@ export const runCommand = new Command('run')
   .description('Discover devices, verify daemons, and run the test suite in parallel')
   .argument('[patterns...]', 'Test file glob patterns - forwarded to Vitest (default: vitest config)')
   .option('-s, --serial <serials>', 'Comma-separated device serials (overrides config and auto-detect)')
+  .option('--no-device', 'Run without devices, even if one is connected: tests that use a device are skipped')
   .option('-w, --workers <n>', 'Parallel workers (default: one per device)')
+  .option(
+    '--reporter <names>',
+    'Comma-separated Vitest reporters (e.g. verbose,json), in place of the config reporters'
+  )
   .option('-t, --test-name-pattern <pattern>', 'Run only tests whose name matches (a regular expression, as Vitest -t)')
   .option('--skip-check', 'Skip daemon reachability check')
   .option('--auto-connect', 'Start daemon on unreachable devices instead of failing')
@@ -44,7 +49,10 @@ export const runCommand = new Command('run')
       patterns: string[],
       opts: {
         serial?: string
+        /** false with --no-device. */
+        device: boolean
         workers?: string
+        reporter?: string
         testNamePattern?: string
         skipCheck?: boolean
         autoConnect?: boolean
@@ -54,13 +62,25 @@ export const runCommand = new Command('run')
       const { AllocationServer, DEVICE_BASE_PORT } = await loadPool()
       const localPortBase = config.daemon?.port ?? DEVICE_BASE_PORT
 
+      const noDevice = !opts.device
+      if (noDevice && opts.serial) {
+        console.error('--no-device and -s cannot be used together.')
+        process.exit(1)
+      }
+
       let devices: Array<{ serial: string; name?: string }>
 
-      if (opts.serial) {
+      if (noDevice) {
+        devices = []
+      } else if (opts.serial) {
         devices = opts.serial
           .split(',')
           .map((s) => ({ serial: s.trim() }))
           .filter((d) => d.serial)
+        if (devices.length === 0) {
+          console.error('-s needs at least one serial. To run without devices, use --no-device.')
+          process.exit(1)
+        }
       } else if (config.devices?.length) {
         devices = config.devices
       } else {
@@ -68,20 +88,22 @@ export const runCommand = new Command('run')
         devices = await detectDevices()
       }
 
-      if (devices.length === 0) {
-        console.error('No devices found.\n' + 'Connect a device via USB or list devices in moblight.config.ts')
-        process.exit(1)
-      }
-
       const pool = devices.map((d, i) => ({ ...d, localPort: localPortBase + i }))
 
-      console.log(`\nDevices (${pool.length}):`)
-      for (const d of pool) {
-        const tag = d.name ? ` (${d.name})` : ''
-        console.log(`  ${d.serial}${tag}  →  localhost:${d.localPort}`)
+      if (noDevice) {
+        console.log('\nNo devices (--no-device) - tests that use a device are skipped.')
+      } else if (pool.length === 0) {
+        // API-only tests need no device; a test that uses one fails with "this test needs a device".
+        console.log('\nNo devices found - running tests that need none.')
+      } else {
+        console.log(`\nDevices (${pool.length}):`)
+        for (const d of pool) {
+          const tag = d.name ? ` (${d.name})` : ''
+          console.log(`  ${d.serial}${tag}  →  localhost:${d.localPort}`)
+        }
       }
 
-      if (!opts.skipCheck) {
+      if (!opts.skipCheck && pool.length > 0) {
         console.log('\nChecking daemons...')
         const startTimeout = Math.max(config.daemon?.timeout ?? 15_000, 1_000)
 
@@ -132,7 +154,7 @@ export const runCommand = new Command('run')
         console.log('All daemons ready.')
       }
 
-      const workerCount = opts.workers ? parseInt(opts.workers, 10) : pool.length
+      const workerCount = opts.workers ? parseInt(opts.workers, 10) : Math.max(pool.length, 1)
       const envPoolPort = process.env.MOBLIGHT_POOL_PORT ? parseInt(process.env.MOBLIGHT_POOL_PORT, 10) : 0
       const poolDevices = pool.map((d) => ({ serial: d.serial, port: d.localPort, name: d.name }))
 
@@ -140,8 +162,12 @@ export const runCommand = new Command('run')
       await server.start(poolDevices, envPoolPort)
       process.env.MOBLIGHT_POOL_PORT = String(server.port)
 
-      const names = poolDevices.map((d) => `${d.serial}:${d.port}${d.name ? ` (${d.name})` : ''}`).join(', ')
-      console.log(`[moblight] pool ready - ${poolDevices.length} device(s): ${names}`)
+      if (poolDevices.length > 0) {
+        const names = poolDevices.map((d) => `${d.serial}:${d.port}${d.name ? ` (${d.name})` : ''}`).join(', ')
+        console.log(`[moblight] pool ready - ${poolDevices.length} device(s): ${names}`)
+      }
+      if (noDevice) process.env.MOBLIGHT_NO_DEVICE = '1'
+      else delete process.env.MOBLIGHT_NO_DEVICE
 
       const outDir = config.outputDir ?? './results'
       if (config.trace?.mode) process.env.MOBLIGHT_TRACE_MODE = config.trace.mode
@@ -170,7 +196,8 @@ export const runCommand = new Command('run')
       // given on the command line then narrow that set (Vitest filters).
       const testInclude = config.testMatch?.length ? config.testMatch : undefined
 
-      const restoreAnimations = config.animations === false ? await disableAnimations(pool.map((d) => d.serial)) : null
+      const restoreAnimations =
+        config.animations === false && pool.length > 0 ? await disableAnimations(pool.map((d) => d.serial)) : null
       const finish = async (code: number): Promise<never> => {
         await server.stop()
         await restoreAnimations?.()
@@ -181,6 +208,9 @@ export const runCommand = new Command('run')
       console.log(`\nStarting moblight - ${workerCount} worker(s)\n`)
 
       try {
+        const reporters = buildReporters(
+          opts.reporter ? opts.reporter.split(',').map((r) => r.trim()) : config.reporter
+        )
         const vitestNode = await loadVitestNode()
         const vitest = await vitestNode.startVitest(
           'test',
@@ -189,8 +219,8 @@ export const runCommand = new Command('run')
             globals: true,
             maxWorkers: workerCount,
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            reporters: buildReporters(config) as any,
-            outputFile: buildOutputFile(config),
+            reporters: reporters as any,
+            outputFile: buildOutputFile(reporters, config),
             ...(opts.testNamePattern && { testNamePattern: opts.testNamePattern }),
             ...(config.timeout != null && { testTimeout: config.timeout }),
             ...(config.hookTimeout != null && { hookTimeout: config.hookTimeout }),
@@ -201,6 +231,7 @@ export const runCommand = new Command('run')
           { configFile: false, ...(testInclude && { test: { include: testInclude } }) } as any
         )
 
+        if (noDevice) reportSkippedForNoDevice(vitest.state.getFiles())
         const failed = vitest.state.getFailedFilepaths().length > 0
         await vitest.close()
         await finish(failed ? 1 : 0)
@@ -221,13 +252,41 @@ async function disableAnimations(serials: string[]): Promise<() => Promise<void>
   }
 }
 
-function buildReporters(config: MoblightConfig): string[] {
-  const extras = Array.isArray(config.reporter) ? config.reporter : config.reporter ? [config.reporter] : []
-  return ['default', ...extras]
+/** Reporters that only write files; without a console reporter among them, `default` is added. */
+const FILE_REPORTERS = ['html', 'json', 'junit', 'blob']
+
+function buildReporters(reporter: string | string[] | undefined): string[] {
+  const names = Array.isArray(reporter) ? reporter : reporter ? [reporter] : []
+  return names.some((r) => !FILE_REPORTERS.includes(r)) ? names : ['default', ...names]
 }
 
-function buildOutputFile(config: MoblightConfig): Record<string, string> | undefined {
-  const reporters = Array.isArray(config.reporter) ? config.reporter : config.reporter ? [config.reporter] : []
+/**
+ * With --no-device, names the tests that were skipped and why: Vitest's
+ * default reporter folds a file whose tests all passed or were skipped.
+ */
+function reportSkippedForNoDevice(files: Array<{ tasks: unknown[] }>): void {
+  type Task = {
+    name: string
+    type: string
+    tasks?: Task[]
+    meta?: { skipReason?: string }
+    result?: { state?: string }
+  }
+  const skipped: Task[] = []
+  const walk = (tasks: Task[]) => {
+    for (const t of tasks) {
+      if (t.tasks) walk(t.tasks)
+      else if (t.result?.state === 'skip' && t.meta?.skipReason) skipped.push(t)
+    }
+  }
+  walk(files as Task[])
+  if (skipped.length === 0) return
+  console.log(`\n${skipped.length} test(s) skipped - ${skipped[0]!.meta!.skipReason}:`)
+  for (const t of skipped.slice(0, 20)) console.log(`  ↓ ${t.name}`)
+  if (skipped.length > 20) console.log(`  … and ${skipped.length - 20} more`)
+}
+
+function buildOutputFile(reporters: string[], config: MoblightConfig): Record<string, string> | undefined {
   const outDir = config.outputDir ?? './results'
   const files: Record<string, string> = {}
   if (reporters.includes('json')) files.json = path.join(outDir, 'results.json')

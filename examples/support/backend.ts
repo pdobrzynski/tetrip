@@ -4,13 +4,14 @@ import type { AddressInfo } from 'net'
 type Item = { id: number; title: string }
 
 /**
- * A small in-memory items API for the API-testing example, so it runs
- * without the internet. Same shapes as testapp's list: `GET /items?page=N`
- * -> `{ items, hasMore }`, 3 per page.
+ * A small in-memory items API for the API-testing examples, so they run
+ * without the internet. Same shapes as testapp: `POST /login` -> `{ token }`,
+ * `GET /items?page=N` -> `{ items, hasMore }`, 3 per page.
  */
 export class ItemsBackend {
   private items: Item[] = []
   private nextId = 1
+  private sessions = 0
   private readonly server = http.createServer((req, res) => this.handle(req, res))
 
   get url(): string {
@@ -41,6 +42,17 @@ export class ItemsBackend {
         res.end(body === undefined ? undefined : JSON.stringify(body))
       }
       const id = /^\/items\/(\d+)$/.exec(url.pathname)?.[1]
+
+      if (req.method === 'POST' && url.pathname === '/login') {
+        let body: { email?: unknown; password?: unknown } = {}
+        try {
+          body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+        } catch {}
+        if (body.email !== 'user@nova.test' || body.password !== 'password123') {
+          return send(401, { error: 'invalid_credentials' })
+        }
+        return send(200, { token: `session-${++this.sessions}` })
+      }
 
       if (req.method === 'GET' && url.pathname === '/items') {
         const page = Number(url.searchParams.get('page') ?? '1')

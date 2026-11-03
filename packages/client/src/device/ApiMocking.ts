@@ -140,7 +140,7 @@ export class ApiMocking {
     if (this.mock) this.mock.quarantined = hold
   }
 
-  /** The caller's extras plus those moblight adds to every cold launch. */
+  /** The caller's extras plus those tetrip adds to every cold launch. */
   launchExtras(extras: Record<string, ExtraValue> = {}): Record<string, ExtraValue> {
     // Proxy mode reaches the app through the device's proxy, not a URL of its own.
     return this.enabled && !this.proxySettings ? { [this.config.extra]: this.baseUrl, ...extras } : { ...extras }
@@ -195,7 +195,7 @@ export class ApiMocking {
     return { ...event, otherApp: true }
   }
 
-  /** Proxy mode's hosts for this test - the test file's, else moblight.config's - or null without proxy mode. */
+  /** Proxy mode's hosts for this test - the test file's, else tetrip.config's - or null without proxy mode. */
   private get proxySettings(): ProxySettings | null {
     return this.testProxy ?? this.config.proxy
   }

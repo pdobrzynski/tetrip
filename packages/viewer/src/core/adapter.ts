@@ -53,7 +53,7 @@ export interface TraceAdapter {
   getNodes(stepIndex: number): UINode[]
   /**
    * Returns the diagnostics bundle for this trace, or null when the trace
-   * has no diagnostics (run without MOBLIGHT_DIAG). Live mode returns null
+   * has no diagnostics (run without TETRIP_DIAG). Live mode returns null
    * - the inspector doesn't surface per-test diagnostics.
    */
   getDiagnostics?(): DiagnosticsBundle | null

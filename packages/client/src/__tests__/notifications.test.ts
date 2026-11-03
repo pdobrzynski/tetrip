@@ -207,7 +207,7 @@ describe('FCM', () => {
   })
 
   it('rejects files that are not service account keys without printing them', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'moblight-fcm-'))
+    const dir = mkdtempSync(join(tmpdir(), 'tetrip-fcm-'))
     const file = join(dir, 'google-services.json')
     writeFileSync(file, JSON.stringify({ project_info: { project_id: 'secret-ish' } }))
     expect(() => loadServiceAccount(file)).toThrow(/is not a Firebase service account key/)

@@ -47,12 +47,12 @@ export default function OverlayLayer({ nodes, naturalSize, selectedNodeId, hover
         let boxShadow = 'none'
 
         if (isSelected) {
-          border = '2px solid #3794ff'
-          background = 'rgba(55,148,255,0.15)'
-          boxShadow = '0 0 0 1px rgba(55,148,255,0.3)'
+          border = 'px solid var(--color-accent)'
+          background = 'rgba(var(--color-accent-rgb),0.15)'
+          boxShadow = '0 0 0 1px rgba(var(--color-accent-rgb),0.3)'
         } else if (isHovered) {
-          border = '1px solid #3794ff'
-          background = 'rgba(55,148,255,0.08)'
+          border = 'px solid var(--color-accent)'
+          background = 'rgba(var(--color-accent-rgb),0.08)'
         }
 
         return (
@@ -85,8 +85,8 @@ export default function OverlayLayer({ nodes, naturalSize, selectedNodeId, hover
                   fontSize: 10,
                   lineHeight: '16px',
                   padding: '0 5px',
-                  background: '#3794ff',
-                  color: '#000',
+                  background: 'var(--color-accent)',
+                  color: 'var(--color-bg)',
                   fontWeight: 500,
                   whiteSpace: 'nowrap',
                   pointerEvents: 'none',

@@ -6,7 +6,7 @@ type Props = {
   entries: LiveNetworkEntry[]
   /** Hosts serve decrypts; others show by host only. */
   inspect: string[]
-  /** serve --app / MOBLIGHT_APP: the panel starts with this app's requests only. */
+  /** serve --app / TETRIP_APP: the panel starts with this app's requests only. */
   app: string | null
   onClear: () => void
 }
@@ -19,7 +19,7 @@ function fromApp(entry: LiveNetworkEntry, app: string): boolean {
 type TrafficFilter = 'all' | 'decrypted' | 'no-passthrough'
 type DetailTab = 'headers' | 'payload' | 'response'
 
-/** The device's requests as they happen - `moblight serve`'s network panel. */
+/** The device's requests as they happen - `tetrip serve`'s network panel. */
 export default function NetworkPanel({ entries, inspect, app, onClear }: Props) {
   const [text, setText] = useState('')
   const [appOnly, setAppOnly] = useState(app !== null)
@@ -141,7 +141,7 @@ export default function NetworkPanel({ entries, inspect, app, onClear }: Props) 
                     onClick={() => setSelectedId(e.id)}
                     style={{
                       cursor: 'pointer',
-                      background: isSelected ? 'rgba(55,148,255,0.18)' : 'transparent',
+                      background: isSelected ? 'rgba(var(--color-accent-rgb),0.18)' : 'transparent',
                       color: failed
                         ? 'var(--color-fail)'
                         : e.traffic === 'passthrough'
@@ -249,7 +249,7 @@ function NetworkDetail({ entry: e, onClose }: { entry: LiveNetworkEntry; onClose
             {e.traffic === 'passthrough' && (
               <p style={{ color: 'var(--color-muted)', marginTop: 8 }}>
                 Tunnelled unread. To see this host's requests, restart serve with --inspect{' '}
-                {e.host?.replace(/:443$/, '')} (the app must trust moblight's CA).
+                {e.host?.replace(/:443$/, '')} (the app must trust tetrip's CA).
               </p>
             )}
           </>

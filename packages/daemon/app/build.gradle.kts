@@ -5,11 +5,11 @@ plugins {
 }
 
 android {
-    namespace = "com.moblight.daemon"
+    namespace = "com.tetrip.daemon"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.moblight.daemon"
+        applicationId = "com.tetrip.daemon"
         minSdk = 28
         targetSdk = 34
         versionCode = 1

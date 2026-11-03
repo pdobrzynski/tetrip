@@ -21,8 +21,8 @@ export default function ScreenshotView({ image, isFailShot, onLoad, children }: 
           maxWidth: '100%',
           maxHeight: 'min(72vh, 760px)',
           borderRadius: 6,
-          border: `1px solid ${isFailShot ? 'rgba(244,135,113,.4)' : 'var(--color-border)'}`,
-          boxShadow: isFailShot ? '0 0 16px rgba(244,135,113,.2)' : '0 4px 24px rgba(0,0,0,.4)',
+          border: `1px solid ${isFailShot ? 'rgba(var(--color-fail-rgb),.4)' : 'var(--color-border)'}`,
+          boxShadow: isFailShot ? '0 0 16px rgba(var(--color-fail-rgb),.2)' : '0 4px 24px rgba(0,0,0,.4)',
         }}
       />
       {children && (

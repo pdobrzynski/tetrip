@@ -1,7 +1,7 @@
 import { Command } from 'commander'
 import { createServer, IncomingMessage, ServerResponse } from 'http'
 import { WebSocketServer, WebSocket } from 'ws'
-import type { LiveNetwork, LiveSession, NetworkEvent } from '@moblight/client/internal'
+import type { LiveNetwork, LiveSession, NetworkEvent } from '@tetrip/client/internal'
 import { loadConfig } from '../config'
 import { generateViewerToken, isLocalHost, isTrustedUpgrade } from '../localGuard'
 import { openInBrowser, requireViewerDist, serveStatic } from '../viewerAssets'
@@ -34,7 +34,7 @@ type ClientMsg =
   | { kind: 'goBack' }
 
 export const serveCommand = new Command('serve')
-  .description('Start the live device inspector (requires moblight connect first)')
+  .description('Start the live device inspector (requires tetrip connect first)')
   .option('-p, --port <port>', 'Inspector server port', '4445')
   .option('-g, --grpc-port <port>', 'Device gRPC port', '7777')
   .option('-s, --serial <serial>', 'Device serial (default: the one forwarded to --grpc-port)')
@@ -42,7 +42,7 @@ export const serveCommand = new Command('serve')
   .option('--inspect <hosts>', 'Comma-separated hosts to decrypt and show in full in the network panel')
   .option(
     '--app <package>',
-    "The network panel shows this app's requests first (default: MOBLIGHT_APP, then config's app)"
+    "The network panel shows this app's requests first (default: TETRIP_APP, then config's app)"
   )
   .action(
     async (opts: {
@@ -58,14 +58,13 @@ export const serveCommand = new Command('serve')
       const dist = requireViewerDist()
 
       console.log(`Connecting to device gRPC at localhost:${grpcPort}...`)
-      const { LiveSession } = await import('@moblight/client/internal')
+      const { LiveSession } = await import('@tetrip/client/internal')
       let session: LiveSession
       try {
         session = await LiveSession.connect(grpcPort)
       } catch {
         console.error(
-          `Could not reach device at localhost:${grpcPort}.\n` +
-            `Run 'moblight connect' first to set up the ADB tunnel.`
+          `Could not reach device at localhost:${grpcPort}.\n` + `Run 'tetrip connect' first to set up the ADB tunnel.`
         )
         process.exit(1)
       }
@@ -154,7 +153,7 @@ export const serveCommand = new Command('serve')
 
       httpServer.listen(httpPort, 'localhost', () => {
         const url = `http://localhost:${httpPort}/?mode=live&t=${viewerToken}`
-        console.log(`\nMoblight live inspector  →  ${url}\n`)
+        console.log(`\nTetrip live inspector  →  ${url}\n`)
         openInBrowser(url)
         console.log('Press Ctrl+C to stop.\n')
       })
@@ -188,7 +187,7 @@ export const serveCommand = new Command('serve')
 
 /**
  * Starts the live network view: the device's proxy points at a mock server
- * that decrypts the inspected hosts (--inspect plus moblight.config's
+ * that decrypts the inspected hosts (--inspect plus tetrip.config's
  * api.proxy hosts) and tunnels the rest. On failure the inspector runs on
  * without it - null.
  */
@@ -197,7 +196,7 @@ async function startNetwork(
   grpcPort: number,
   onEntry: (entry: NetworkEntry) => void
 ): Promise<{ live: LiveNetwork; inspect: string[]; app: string | null } | null> {
-  const { LiveNetwork, serialForwardedTo, DEFAULT_API_DEVICE_PORT } = await import('@moblight/client/internal')
+  const { LiveNetwork, serialForwardedTo, DEFAULT_API_DEVICE_PORT } = await import('@tetrip/client/internal')
   const config = await loadConfig()
   const serial = opts.serial ?? (await serialForwardedTo(grpcPort))
   if (!serial) {
@@ -225,13 +224,13 @@ async function startNetwork(
     return null
   }
   console.log(
-    `Network: ${serial}'s HTTP proxy points at moblight until you stop serve.` +
+    `Network: ${serial}'s HTTP proxy points at tetrip until you stop serve.` +
       (inspect.length
-        ? `\n  Decrypting: ${inspect.join(', ')} (the app's debug build must trust \`moblight ca\`); other hosts show by host only.`
+        ? `\n  Decrypting: ${inspect.join(', ')} (the app's debug build must trust \`tetrip ca\`); other hosts show by host only.`
         : `\n  Hosts show by host only - to see a host's requests in full: --inspect <host>.`) +
       `\n  --no-network leaves the proxy alone.`
   )
-  return { live, inspect, app: opts.app ?? process.env.MOBLIGHT_APP ?? config.app ?? null }
+  return { live, inspect, app: opts.app ?? process.env.TETRIP_APP ?? config.app ?? null }
 }
 
 async function handleAction(session: LiveSession, msg: ClientMsg): Promise<void> {

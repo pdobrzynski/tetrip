@@ -44,7 +44,7 @@ export default function Playback({
   return (
     <div
       style={{
-        background: 'rgba(15,23,42,.95)',
+        background: 'rgba(var(--color-bg-rgb),.95)',
         borderTop: '1px solid var(--color-border)',
         padding: '6px 16px',
         display: 'flex',

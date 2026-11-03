@@ -38,7 +38,7 @@ jobs:
         run: pnpm proto:check
 
       - name: Run unit tests
-        run: pnpm --filter @moblight/client test:unit && pnpm --filter moblight test
+        run: pnpm --filter @tetrip/client test:unit && pnpm --filter tetrip test
 
   daemon:
     runs-on: ubuntu-latest
@@ -61,7 +61,7 @@ jobs:
       - name: Upload daemon APK
         uses: actions/upload-artifact@v4
         with:
-          name: moblight-daemon-apk
+          name: tetrip-daemon-apk
           path: packages/daemon/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
@@ -118,11 +118,11 @@ jobs:
       - name: Download daemon APK
         uses: actions/download-artifact@v4
         with:
-          name: moblight-daemon-apk
+          name: tetrip-daemon-apk
           path: daemon-apk
 
       - name: Use the freshly built daemon APK
-        run: cp daemon-apk/app-debug.apk packages/cli/apks/moblight-daemon.apk
+        run: cp daemon-apk/app-debug.apk packages/cli/apks/tetrip-daemon.apk
 
       - name: Free disk space
         run: bash scripts/ci/free-disk-space.sh
@@ -181,7 +181,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: moblight-results-api-${{ matrix.api-level }}
+          name: tetrip-results-api-${{ matrix.api-level }}
           path: results/
           if-no-files-found: ignore
 
@@ -189,7 +189,7 @@ jobs:
         if: always()
         uses: dorny/test-reporter@v1
         with:
-          name: Moblight Tests (API ${{ matrix.api-level }})
+          name: Tetrip Tests (API ${{ matrix.api-level }})
           path: results/results.xml
           reporter: java-junit
           fail-on-error: false
@@ -251,7 +251,7 @@ jobs:
         run: |
           printf '%s' "$GOOGLE_SERVICES_JSON" > apps/testapp/app/google-services.json
           printf '%s' "$FCM_SERVICE_ACCOUNT" > "$RUNNER_TEMP/fcm-service-account.json"
-          echo "MOBLIGHT_FCM_SERVICE_ACCOUNT=$RUNNER_TEMP/fcm-service-account.json" >> "$GITHUB_ENV"
+          echo "TETRIP_FCM_SERVICE_ACCOUNT=$RUNNER_TEMP/fcm-service-account.json" >> "$GITHUB_ENV"
 
       - name: Install dependencies
         if: steps.fcm.outputs.enabled == 'true'
@@ -269,12 +269,12 @@ jobs:
         if: steps.fcm.outputs.enabled == 'true'
         uses: actions/download-artifact@v4
         with:
-          name: moblight-daemon-apk
+          name: tetrip-daemon-apk
           path: daemon-apk
 
       - name: Use the freshly built daemon APK
         if: steps.fcm.outputs.enabled == 'true'
-        run: cp daemon-apk/app-debug.apk packages/cli/apks/moblight-daemon.apk
+        run: cp daemon-apk/app-debug.apk packages/cli/apks/tetrip-daemon.apk
 
       - name: Free disk space
         if: steps.fcm.outputs.enabled == 'true'
@@ -340,7 +340,7 @@ jobs:
         if: always() && steps.fcm.outputs.enabled == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: moblight-results-push
+          name: tetrip-results-push
           path: results/
           if-no-files-found: ignore
 
@@ -348,7 +348,7 @@ jobs:
         if: always() && steps.fcm.outputs.enabled == 'true'
         uses: dorny/test-reporter@v1
         with:
-          name: Moblight Push Tests (API 34, FCM)
+          name: Tetrip Push Tests (API 34, FCM)
           path: results/results.xml
           reporter: java-junit
           fail-on-error: false

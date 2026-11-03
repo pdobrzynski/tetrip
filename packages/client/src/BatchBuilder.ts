@@ -1,6 +1,6 @@
 import { envNumber } from './utils/env.js'
 
-const DEFAULT_TIMEOUT = envNumber('MOBLIGHT_ACTION_TIMEOUT', 5000)
+const DEFAULT_TIMEOUT = envNumber('TETRIP_ACTION_TIMEOUT', 5000)
 
 import { GrpcClient } from './transport/GrpcClient.js'
 import type { BatchAction, InteractRequest } from './generated/device.js'

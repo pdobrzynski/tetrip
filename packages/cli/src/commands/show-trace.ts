@@ -13,7 +13,7 @@ export const showTraceCommand = new Command('show-trace')
   .option('-p, --port <port>', 'Viewer server port', '4444')
   .action(async (target: string | undefined, opts: { dir: string; port: string }) => {
     const port = parseInt(opts.port, 10)
-    const { slug } = await import('@moblight/client/internal')
+    const { slug } = await import('@tetrip/client/internal')
     const traces: Traces = { dir: resolve(process.cwd(), opts.dir), slug }
     const dist = requireViewerDist()
 
@@ -27,7 +27,7 @@ export const showTraceCommand = new Command('show-trace')
 
     server.listen(port, 'localhost', () => {
       const url = target ? `http://localhost:${port}/?trace=${encodeURIComponent(target)}` : `http://localhost:${port}/`
-      console.log(`\nMoblight trace viewer  →  ${url}\n`)
+      console.log(`\nTetrip trace viewer  →  ${url}\n`)
       openInBrowser(url)
       console.log('Press Ctrl+C to stop.\n')
     })
@@ -158,7 +158,7 @@ function serveDiagnostics(res: ServerResponse, traces: Traces, name: string) {
     return
   }
 
-  // diagnostics.jsonl is written only when MOBLIGHT_DIAG was set during the
+  // diagnostics.jsonl is written only when TETRIP_DIAG was set during the
   // run. A 204 (no content) tells the viewer to render the timeline without
   // the diagnostics swimlanes rather than treating absence as an error.
   const entry = new AdmZip(zipPath).getEntry('diagnostics.jsonl')

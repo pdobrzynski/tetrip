@@ -11,7 +11,7 @@ import { unsupported } from '../platform/UnsupportedError.js'
 import { envNumber } from '../utils/env.js'
 import { userError } from '../utils/userError.js'
 
-export const DEFAULT_TIMEOUT = envNumber('MOBLIGHT_ACTION_TIMEOUT', 5000)
+export const DEFAULT_TIMEOUT = envNumber('TETRIP_ACTION_TIMEOUT', 5000)
 
 /** How often a wait on device state (screen on/off, network, calls) re-checks it. */
 const SHELL_POLL_MS = 100

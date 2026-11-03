@@ -7,13 +7,13 @@ import { detectDevices, execAdb } from '../adb'
 function findBundledApk(): string {
   let dir = __dirname
   while (true) {
-    const candidate = path.join(dir, 'apks', 'moblight-daemon.apk')
+    const candidate = path.join(dir, 'apks', 'tetrip-daemon.apk')
     if (fs.existsSync(candidate)) return candidate
     const parent = path.dirname(dir)
     if (parent === dir) {
       throw new Error(
-        'Could not locate the bundled daemon APK (apks/moblight-daemon.apk). ' +
-          'Set daemon.apkPath in moblight.config.ts to point at a custom APK.'
+        'Could not locate the bundled daemon APK (apks/tetrip-daemon.apk). ' +
+          'Set daemon.apkPath in tetrip.config.ts to point at a custom APK.'
       )
     }
     dir = parent
@@ -22,7 +22,7 @@ function findBundledApk(): string {
 
 export const installCommand = new Command('install')
   .description(
-    'Install the moblight daemon APK on connected devices.\n' +
+    'Install the tetrip daemon APK on connected devices.\n' +
       'With no --serial flag, installs on ALL devices (from config or adb auto-detect) in parallel.'
   )
   .option('-s, --serial <serial>', 'Target a specific device by serial')
@@ -42,7 +42,7 @@ export const installCommand = new Command('install')
         apkPath = findBundledApk()
       } catch (e) {
         console.error((e as Error).message)
-        console.error('The moblight package looks incomplete - reinstall it.')
+        console.error('The tetrip package looks incomplete - reinstall it.')
         process.exit(1)
       }
     }
@@ -81,7 +81,7 @@ export const installCommand = new Command('install')
     }
 
     if (anyFailed) process.exit(1)
-    console.log('\nDaemon installed. Run `moblight connect` to start it.')
+    console.log('\nDaemon installed. Run `tetrip connect` to start it.')
   })
 
 async function installOnDevice(serial: string, apkPath: string): Promise<void> {
@@ -97,4 +97,4 @@ async function installOnDevice(serial: string, apkPath: string): Promise<void> {
   }
 }
 
-const DAEMON_PACKAGE = 'com.moblight.daemon'
+const DAEMON_PACKAGE = 'com.tetrip.daemon'

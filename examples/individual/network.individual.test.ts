@@ -1,7 +1,7 @@
 /**
  * Network conditions - offline, recovering, slow connections
  *
- * Run:  pnpm mob:run examples/individual/network.individual.test.ts
+ * Run:  pnpm tetrip:run examples/individual/network.individual.test.ts
  * Prereq: mob connect (over USB or a local emulator - going offline over adb Wi-Fi would cut the session)
  *
  * goOffline() turns Wi-Fi and mobile data off and makes the mock server refuse

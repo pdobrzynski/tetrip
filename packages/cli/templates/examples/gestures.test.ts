@@ -1,7 +1,7 @@
 // Gestures screen - longPress, dragTo, swipe.
-// Targets the moblight reference test app (com.nova.testapp).
+// Targets the tetrip reference test app (com.nova.testapp).
 
-import { makeTest, expect } from '@moblight/client/fixtures'
+import { makeTest, expect } from '@tetrip/client/fixtures'
 
 const test = makeTest({ scope: 'file' })
 

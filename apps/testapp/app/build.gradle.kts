@@ -7,18 +7,18 @@ plugins {
 val fcm = providers.gradleProperty("fcm").orNull == "true"
 if (fcm) apply(plugin = "com.google.gms.google-services")
 
-// Proxy-mode API tests decrypt the app's HTTPS with this machine's moblight CA
-// (`moblight ca`), which the debug build trusts as @raw/moblight_ca. Without one
+// Proxy-mode API tests decrypt the app's HTTPS with this machine's tetrip CA
+// (`tetrip ca`), which the debug build trusts as @raw/tetrip_ca. Without one
 // yet, a placeholder keeps the build working; proxy-mode tests then report that
-// the app rejected moblight's certificate.
-val moblightCa = File(System.getenv("MOBLIGHT_HOME") ?: "${System.getProperty("user.home")}/.moblight", "moblight_ca.pem")
-val moblightCaRes = layout.buildDirectory.dir("generated/moblight-ca/res").get().asFile
-val copyMoblightCa by tasks.registering(Copy::class) {
-    from(if (moblightCa.exists()) moblightCa else file("moblight-ca-placeholder.pem"))
-    into(File(moblightCaRes, "raw"))
-    rename { "moblight_ca.pem" }
+// the app rejected tetrip's certificate.
+val tetripCa = File(System.getenv("TETRIP_HOME") ?: "${System.getProperty("user.home")}/.tetrip", "tetrip_ca.pem")
+val tetripCaRes = layout.buildDirectory.dir("generated/tetrip-ca/res").get().asFile
+val copyTetripCa by tasks.registering(Copy::class) {
+    from(if (tetripCa.exists()) tetripCa else file("tetrip-ca-placeholder.pem"))
+    into(File(tetripCaRes, "raw"))
+    rename { "tetrip_ca.pem" }
 }
-tasks.named("preBuild") { dependsOn(copyMoblightCa) }
+tasks.named("preBuild") { dependsOn(copyTetripCa) }
 
 android {
     namespace = "com.nova.testapp"
@@ -38,10 +38,10 @@ android {
     // (builds signed with different keys cannot update each other).
     signingConfigs {
         getByName("debug") {
-            storeFile = rootProject.file("keystore/moblight-test.jks")
-            storePassword = "moblight"
-            keyAlias = "moblight-test"
-            keyPassword = "moblight"
+            storeFile = rootProject.file("keystore/tetrip-test.jks")
+            storePassword = "tetrip"
+            keyAlias = "tetrip-test"
+            keyPassword = "tetrip"
         }
     }
 
@@ -60,7 +60,7 @@ android {
         jvmTarget = "17"
     }
     sourceSets["main"].java.srcDir(if (fcm) "src/fcm/kotlin" else "src/nofcm/kotlin")
-    sourceSets["debug"].res.srcDir(moblightCaRes)
+    sourceSets["debug"].res.srcDir(tetripCaRes)
 }
 
 dependencies {

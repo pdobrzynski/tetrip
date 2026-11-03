@@ -17,14 +17,14 @@ describe('session tokens', () => {
   const saved = {
     HOME: process.env.HOME,
     USERPROFILE: process.env.USERPROFILE,
-    MOBLIGHT_TOKEN: process.env.MOBLIGHT_TOKEN,
+    TETRIP_TOKEN: process.env.TETRIP_TOKEN,
   }
 
   beforeEach(() => {
-    home = fs.mkdtempSync(path.join(os.tmpdir(), 'moblight-token-'))
+    home = fs.mkdtempSync(path.join(os.tmpdir(), 'tetrip-token-'))
     process.env.HOME = home
     process.env.USERPROFILE = home
-    delete process.env.MOBLIGHT_TOKEN
+    delete process.env.TETRIP_TOKEN
   })
 
   afterEach(() => {
@@ -54,9 +54,9 @@ describe('session tokens', () => {
     expect(await tokenFor(7777, 'emulator-5554')).toBeUndefined()
   })
 
-  it('prefers MOBLIGHT_TOKEN', async () => {
+  it('prefers TETRIP_TOKEN', async () => {
     writeToken('emulator-5554', 'abc')
-    process.env.MOBLIGHT_TOKEN = 'from-env'
+    process.env.TETRIP_TOKEN = 'from-env'
     expect(await tokenFor(7777, 'emulator-5554')).toBe('from-env')
   })
 })

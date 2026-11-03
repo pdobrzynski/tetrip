@@ -77,7 +77,7 @@ export class PoolClient {
     this.leases.delete(serial)
     if (this.lostLeases.delete(serial)) {
       throw new Error(
-        `[moblight] The pool lease on ${serial} expired while this test held it (no heartbeat for too long); ` +
+        `[tetrip] The pool lease on ${serial} expired while this test held it (no heartbeat for too long); ` +
           'another worker may have used the device at the same time.'
       )
     }

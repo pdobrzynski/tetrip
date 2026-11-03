@@ -1,8 +1,8 @@
 {
-  "name": "moblight",
+  "name": "tetrip",
   "private": true,
   "scripts": {
-    "build": "pnpm --filter @moblight/client build && pnpm --filter @moblight/viewer build && pnpm --filter moblight build && pnpm --filter create-moblight build",
+    "build": "pnpm --filter @tetrip/client build && pnpm --filter @tetrip/viewer build && pnpm --filter tetrip build && pnpm --filter create-tetrip build",
     "format": "prettier --write \"packages/**/*.{ts,tsx,json}\" \"examples/**/*.ts\" \"*.json\"",
     "format:check": "prettier --check \"packages/**/*.{ts,tsx,json}\" \"examples/**/*.ts\" \"*.json\"",
     "lint": "eslint packages/client/src packages/cli/src",
@@ -12,16 +12,16 @@
     "proto:check": "node scripts/ci/check-proto-sync.mjs",
     "daemon:build": "bash scripts/build-daemon.sh",
     "testapp:versions": "bash scripts/testapp-versions.sh",
-    "mob:install": "node packages/cli/dist/index.js install",
-    "mob:connect": "node packages/cli/dist/index.js connect",
-    "mob:disconnect": "node packages/cli/dist/index.js disconnect",
-    "mob:run": "node packages/cli/dist/index.js run",
-    "mob:show-trace": "node packages/cli/dist/index.js show-trace",
-    "mob:serve": "node packages/cli/dist/index.js serve",
-    "build:viewer": "pnpm --filter @moblight/viewer build",
-    "dev:viewer": "pnpm --filter @moblight/viewer dev",
-    "publish:packages": "pnpm --filter @moblight/client --filter moblight --filter create-moblight publish --access public --no-git-checks",
-    "publish:dry-run": "pnpm --filter @moblight/client --filter moblight --filter create-moblight publish --access public --no-git-checks --dry-run"
+    "tetrip:install": "node packages/cli/dist/index.js install",
+    "tetrip:connect": "node packages/cli/dist/index.js connect",
+    "tetrip:disconnect": "node packages/cli/dist/index.js disconnect",
+    "tetrip:run": "node packages/cli/dist/index.js run",
+    "tetrip:show-trace": "node packages/cli/dist/index.js show-trace",
+    "tetrip:serve": "node packages/cli/dist/index.js serve",
+    "build:viewer": "pnpm --filter @tetrip/viewer build",
+    "dev:viewer": "pnpm --filter @tetrip/viewer dev",
+    "publish:packages": "pnpm --filter @tetrip/client --filter tetrip --filter create-tetrip publish --access public --no-git-checks",
+    "publish:dry-run": "pnpm --filter @tetrip/client --filter tetrip --filter create-tetrip publish --access public --no-git-checks --dry-run"
   },
   "engines": {
     "node": ">=20.19",

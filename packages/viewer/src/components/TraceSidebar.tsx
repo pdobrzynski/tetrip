@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { traceKey, type IndexEntry } from '../types'
+import { Logo } from './Logo'
 
 type Props = {
   traces: IndexEntry[]
@@ -63,11 +64,10 @@ export default function TraceSidebar({ traces, selected, onSelect, error }: Prop
       {/* Header */}
       <div style={{ padding: '16px 16px 12px', borderBottom: '1px solid var(--color-border)', flexShrink: 0 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--color-accent)" strokeWidth="2">
-            <circle cx="12" cy="12" r="10" />
-            <polyline points="12 6 12 12 16 14" />
-          </svg>
-          <span style={{ fontWeight: 600, fontSize: 14, letterSpacing: '.02em' }}>Moblight</span>
+          <Logo size={18} />
+          <span style={{ fontWeight: 600, fontSize: 14, letterSpacing: '.02em', color: 'var(--color-text-strong)' }}>
+            Tetrip
+          </span>
         </div>
         {traces.length > 0 && (
           <div style={{ display: 'flex', gap: 12, fontSize: 11, marginBottom: 10 }}>
@@ -226,7 +226,7 @@ function TraceItem({ entry, active, onClick }: { entry: IndexEntry; active: bool
         width: '100%',
         textAlign: 'left',
         padding: '7px 12px',
-        background: active ? 'rgba(55,148,255,0.18)' : 'transparent',
+        background: active ? 'rgba(var(--color-accent-rgb),0.18)' : 'transparent',
         borderLeft: active ? '2px solid var(--color-accent)' : '2px solid transparent',
         cursor: 'pointer',
         border: 'none',
@@ -249,7 +249,7 @@ function TraceItem({ entry, active, onClick }: { entry: IndexEntry; active: bool
           borderRadius: '50%',
           flexShrink: 0,
           background: isFail ? 'var(--color-fail)' : 'var(--color-pass)',
-          boxShadow: isFail ? '0 0 6px rgba(244,135,113,.5)' : '0 0 6px rgba(78,201,176,.5)',
+          boxShadow: isFail ? '0 0 6px rgba(var(--color-fail-rgb),.5)' : '0 0 6px rgba(var(--color-pass-rgb),.5)',
         }}
       />
       <span

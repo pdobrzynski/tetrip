@@ -17,7 +17,7 @@ async function loadVitestNode(): Promise<typeof import('vitest/node')> {
     const code = (err as NodeJS.ErrnoException).code
     if (code === 'ERR_MODULE_NOT_FOUND' || code === 'MODULE_NOT_FOUND') {
       console.error(
-        `[moblight] vitest is not installed in this project.\n` +
+        `[tetrip] vitest is not installed in this project.\n` +
           `Install it as a dev dependency:  npm install --save-dev vitest@${SUPPORTED_VITEST}`
       )
       process.exit(1)
@@ -54,7 +54,7 @@ export const runCommand = new Command('run')
       }
     ) => {
       const config = await loadConfig()
-      const { AllocationServer, DEVICE_BASE_PORT } = await import('@moblight/client/pool')
+      const { AllocationServer, DEVICE_BASE_PORT } = await import('@tetrip/client/pool')
       const localPortBase = config.daemon?.port ?? DEVICE_BASE_PORT
 
       const noDevice = !opts.device
@@ -96,7 +96,7 @@ export const runCommand = new Command('run')
           if (!opts.autoConnect) {
             console.error('\nDaemon not reachable on:')
             for (const d of failed) {
-              console.error(`  ${d.serial}  -  run: moblight connect -s ${d.serial}`)
+              console.error(`  ${d.serial}  -  run: tetrip connect -s ${d.serial}`)
             }
             console.error('\nOr pass --auto-connect to start missing daemons automatically.')
             process.exit(1)
@@ -121,7 +121,7 @@ export const runCommand = new Command('run')
           if (anyFailed) process.exit(1)
         }
 
-        const { checkDaemonAt } = await import('@moblight/client/internal')
+        const { checkDaemonAt } = await import('@tetrip/client/internal')
         const versions = await Promise.allSettled(
           pool.map((d) => checkDaemonAt(d.localPort, DAEMON_PROBE_MS, d.serial))
         )
@@ -137,19 +137,19 @@ export const runCommand = new Command('run')
       }
 
       const workerCount = opts.workers ? parseInt(opts.workers, 10) : Math.max(pool.length, 1)
-      const envPoolPort = process.env.MOBLIGHT_POOL_PORT ? parseInt(process.env.MOBLIGHT_POOL_PORT, 10) : 0
+      const envPoolPort = process.env.TETRIP_POOL_PORT ? parseInt(process.env.TETRIP_POOL_PORT, 10) : 0
       const poolDevices = pool.map((d) => ({ serial: d.serial, port: d.localPort, name: d.name }))
 
       const server = new AllocationServer()
       await server.start(poolDevices, envPoolPort)
-      process.env.MOBLIGHT_POOL_PORT = String(server.port)
+      process.env.TETRIP_POOL_PORT = String(server.port)
 
       if (poolDevices.length > 0) {
         const names = poolDevices.map((d) => `${d.serial}:${d.port}${d.name ? ` (${d.name})` : ''}`).join(', ')
-        console.log(`[moblight] pool ready - ${poolDevices.length} device(s): ${names}`)
+        console.log(`[tetrip] pool ready - ${poolDevices.length} device(s): ${names}`)
       }
-      if (noDevice) process.env.MOBLIGHT_NO_DEVICE = '1'
-      else delete process.env.MOBLIGHT_NO_DEVICE
+      if (noDevice) process.env.TETRIP_NO_DEVICE = '1'
+      else delete process.env.TETRIP_NO_DEVICE
 
       Object.assign(process.env, configEnv(config, process.env))
 
@@ -166,7 +166,7 @@ export const runCommand = new Command('run')
       }
       process.once('SIGINT', () => void finish(130))
 
-      console.log(`\nStarting moblight - ${workerCount} worker(s)\n`)
+      console.log(`\nStarting tetrip - ${workerCount} worker(s)\n`)
 
       try {
         const reporters = buildReporters(
@@ -205,7 +205,7 @@ export const runCommand = new Command('run')
 
 /** Turns animations off on every device; the returned function turns them back on. */
 async function disableAnimations(serials: string[]): Promise<() => Promise<void>> {
-  const { disableAnimations } = await import('@moblight/client/internal')
+  const { disableAnimations } = await import('@tetrip/client/internal')
   const restores = await Promise.all(serials.map((serial) => disableAnimations(serial)))
   console.log('Animations off for this run.')
   return async () => {
@@ -241,7 +241,7 @@ function reportSkippedForNoDevice(files: Array<{ tasks: unknown[] }>): void {
 
 async function checkDaemon(serial: string, localPort: number, timeoutMs: number): Promise<boolean> {
   try {
-    const { DEVICE_BASE_PORT } = await import('@moblight/client/pool')
+    const { DEVICE_BASE_PORT } = await import('@tetrip/client/pool')
     await execAdb(['-s', serial, 'forward', `tcp:${localPort}`, `tcp:${DEVICE_BASE_PORT}`])
     return await probeGrpc(`localhost:${localPort}`, timeoutMs)
   } catch {

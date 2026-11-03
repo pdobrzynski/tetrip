@@ -89,7 +89,7 @@ export function diagnosticCategoryToJSON(object: DiagnosticCategory): string {
 export interface HelloRequest {
   /** client protocol version */
   protocol: number;
-  /** @moblight/client package version, for messages */
+  /** @tetrip/client package version, for messages */
   client_version: string;
 }
 

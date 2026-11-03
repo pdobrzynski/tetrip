@@ -16,8 +16,8 @@ export interface AssertOptions {
   timeout?: number
 }
 
-const DEFAULT_TIMEOUT = envNumber('MOBLIGHT_EXPECT_TIMEOUT', 5000)
-const DEFAULT_VISUAL_TIMEOUT = envNumber('MOBLIGHT_VISUAL_TIMEOUT', 5000)
+const DEFAULT_TIMEOUT = envNumber('TETRIP_EXPECT_TIMEOUT', 5000)
+const DEFAULT_VISUAL_TIMEOUT = envNumber('TETRIP_VISUAL_TIMEOUT', 5000)
 
 class LocatorAssert {
   constructor(
@@ -321,7 +321,7 @@ function describePatterns(patterns: Array<string | RegExp>): string {
 }
 
 export interface VisualMatchOptions {
-  /** Per-pixel colour tolerance (0-1) passed to pixelmatch. Default 0.1, or MOBLIGHT_VISUAL_THRESHOLD. */
+  /** Per-pixel colour tolerance (0-1) passed to pixelmatch. Default 0.1, or TETRIP_VISUAL_THRESHOLD. */
   threshold?: number
   /** Number of differing pixels allowed before the assertion fails. Default 0. */
   maxDiffPixels?: number
@@ -364,10 +364,10 @@ export function withinTolerance(
 /**
  * A missing baseline is written and passes locally, so the first run records
  * it. On CI it fails: a baseline nobody reviewed would make the check pass
- * forever. MOBLIGHT_UPDATE_SNAPSHOTS writes it anywhere.
+ * forever. TETRIP_UPDATE_SNAPSHOTS writes it anywhere.
  */
 function mayWriteMissingBaseline(): boolean {
-  return Boolean(process.env.MOBLIGHT_UPDATE_SNAPSHOTS) || !process.env.CI
+  return Boolean(process.env.TETRIP_UPDATE_SNAPSHOTS) || !process.env.CI
 }
 
 async function maskRects(locators: Locator[]): Promise<Rect[]> {
@@ -386,7 +386,7 @@ class DeviceAssert {
 
   async toHaveView(name: string, opts: VisualMatchOptions = {}): Promise<void> {
     const stack = callerStack()
-    const threshold = opts.threshold ?? envNumber('MOBLIGHT_VISUAL_THRESHOLD', 0.1)
+    const threshold = opts.threshold ?? envNumber('TETRIP_VISUAL_THRESHOLD', 0.1)
 
     const testFile = getTestFilepath(this.device)
     const fileDir = testFile
@@ -396,12 +396,12 @@ class DeviceAssert {
           .replace(/\./g, '-') + '-visual'
       : 'visual-snapshots'
     const autoDir = testFile ? path.join(path.dirname(testFile), fileDir) : fileDir
-    const snapshotDir = opts.snapshotDir ?? process.env.MOBLIGHT_SNAPSHOT_DIR ?? autoDir
+    const snapshotDir = opts.snapshotDir ?? process.env.TETRIP_SNAPSHOT_DIR ?? autoDir
     const refPath = path.resolve(snapshotDir, `${name}.png`)
 
     // One folder per test file, like the baselines: same-named views in
     // different files do not overwrite each other's diffs.
-    const traceDir = process.env.MOBLIGHT_TRACE_DIR
+    const traceDir = process.env.TETRIP_TRACE_DIR
     const diffRoot = path.resolve(traceDir ? path.join(path.dirname(traceDir), 'visual-diffs') : 'visual-diffs')
     const diffDir = path.join(diffRoot, fileDir)
     const diffPath = path.join(diffDir, `${name}.png`)
@@ -431,11 +431,11 @@ class DeviceAssert {
     }
     paintMasks(actualRgba, width, height, masks)
 
-    if (!fs.existsSync(refPath) || process.env.MOBLIGHT_UPDATE_SNAPSHOTS) {
+    if (!fs.existsSync(refPath) || process.env.TETRIP_UPDATE_SNAPSHOTS) {
       if (!mayWriteMissingBaseline()) {
         fail(
           `toHaveView("${name}"): no baseline at ${refPath}. ` +
-            'Record it locally (or run with MOBLIGHT_UPDATE_SNAPSHOTS=1) and commit it.'
+            'Record it locally (or run with TETRIP_UPDATE_SNAPSHOTS=1) and commit it.'
         )
       }
       const ref = new PNG({ width, height })

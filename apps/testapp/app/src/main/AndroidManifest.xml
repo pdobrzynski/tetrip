@@ -12,9 +12,9 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
 
     <application
-        android:label="NovaTestApp"
+        android:label="Tetrip Test App"
         android:icon="@mipmap/ic_launcher"
-        android:theme="@style/Theme.NovaTestApp"
+        android:theme="@style/Theme.TetripTestApp"
         android:supportsRtl="true">
 
         <activity

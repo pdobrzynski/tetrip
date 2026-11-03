@@ -1,15 +1,15 @@
 import * as path from 'path'
-import type { MoblightConfig } from '@moblight/client'
+import type { TetripConfig } from '@tetrip/client'
 
 export type PoolEntry = { serial: string; name?: string }
 
 /**
- * The devices `moblight run` uses: none with --no-device, the `-s` serials,
- * moblight.config's `devices`, or - with none of those - whatever adb detects.
+ * The devices `tetrip run` uses: none with --no-device, the `-s` serials,
+ * tetrip.config's `devices`, or - with none of those - whatever adb detects.
  */
 export function selectDevices(
   opts: { serial?: string; device: boolean },
-  config: MoblightConfig
+  config: TetripConfig
 ): { devices: PoolEntry[] } | { detect: true } | { error: string } {
   if (!opts.device) {
     if (opts.serial) return { error: '--no-device and -s cannot be used together.' }
@@ -35,7 +35,7 @@ export function buildReporters(reporter: string | string[] | undefined): string[
   return names.some((r) => !FILE_REPORTERS.includes(r)) ? names : ['default', ...names]
 }
 
-export function buildOutputFile(reporters: string[], config: MoblightConfig): Record<string, string> | undefined {
+export function buildOutputFile(reporters: string[], config: TetripConfig): Record<string, string> | undefined {
   const outDir = config.outputDir ?? './results'
   const files: Record<string, string> = {}
   if (reporters.includes('json')) files.json = path.join(outDir, 'results.json')
@@ -45,31 +45,31 @@ export function buildOutputFile(reporters: string[], config: MoblightConfig): Re
 }
 
 /**
- * The environment variables that hand moblight.config to the test workers.
- * `MOBLIGHT_APP` and `MOBLIGHT_FCM_SERVICE_ACCOUNT` already in `env` win over the config.
+ * The environment variables that hand tetrip.config to the test workers.
+ * `TETRIP_APP` and `TETRIP_FCM_SERVICE_ACCOUNT` already in `env` win over the config.
  */
-export function configEnv(config: MoblightConfig, env: NodeJS.ProcessEnv): Record<string, string> {
+export function configEnv(config: TetripConfig, env: NodeJS.ProcessEnv): Record<string, string> {
   const vars: Record<string, string> = {}
   const outDir = config.outputDir ?? './results'
-  if (config.trace?.mode) vars.MOBLIGHT_TRACE_MODE = config.trace.mode
-  if (config.trace?.screenshots) vars.MOBLIGHT_SCREENSHOTS = config.trace.screenshots
-  vars.MOBLIGHT_TRACE_DIR = config.trace?.outputDir ?? path.join(outDir, 'traces')
-  if (config.trace?.verbose != null) vars.MOBLIGHT_VERBOSE = String(config.trace.verbose)
-  if (config.retries != null) vars.MOBLIGHT_RETRIES = String(config.retries)
-  if (config.api?.devicePort != null) vars.MOBLIGHT_API_PORT = String(config.api.devicePort)
-  if (config.api?.extra) vars.MOBLIGHT_API_EXTRA = config.api.extra
-  if (config.api?.proxy) vars.MOBLIGHT_API_PROXY = JSON.stringify(config.api.proxy)
-  if (config.api?.request) vars.MOBLIGHT_API_REQUEST = JSON.stringify(config.api.request)
-  if (config.app && !env.MOBLIGHT_APP) vars.MOBLIGHT_APP = config.app
-  if (config.push?.fcm?.serviceAccount && !env.MOBLIGHT_FCM_SERVICE_ACCOUNT)
-    vars.MOBLIGHT_FCM_SERVICE_ACCOUNT = path.resolve(config.push.fcm.serviceAccount)
+  if (config.trace?.mode) vars.TETRIP_TRACE_MODE = config.trace.mode
+  if (config.trace?.screenshots) vars.TETRIP_SCREENSHOTS = config.trace.screenshots
+  vars.TETRIP_TRACE_DIR = config.trace?.outputDir ?? path.join(outDir, 'traces')
+  if (config.trace?.verbose != null) vars.TETRIP_VERBOSE = String(config.trace.verbose)
+  if (config.retries != null) vars.TETRIP_RETRIES = String(config.retries)
+  if (config.api?.devicePort != null) vars.TETRIP_API_PORT = String(config.api.devicePort)
+  if (config.api?.extra) vars.TETRIP_API_EXTRA = config.api.extra
+  if (config.api?.proxy) vars.TETRIP_API_PROXY = JSON.stringify(config.api.proxy)
+  if (config.api?.request) vars.TETRIP_API_REQUEST = JSON.stringify(config.api.request)
+  if (config.app && !env.TETRIP_APP) vars.TETRIP_APP = config.app
+  if (config.push?.fcm?.serviceAccount && !env.TETRIP_FCM_SERVICE_ACCOUNT)
+    vars.TETRIP_FCM_SERVICE_ACCOUNT = path.resolve(config.push.fcm.serviceAccount)
   if (config.defaultTimeout?.actionTimeout != null)
-    vars.MOBLIGHT_ACTION_TIMEOUT = String(config.defaultTimeout.actionTimeout)
+    vars.TETRIP_ACTION_TIMEOUT = String(config.defaultTimeout.actionTimeout)
   if (config.defaultTimeout?.expectTimeout != null)
-    vars.MOBLIGHT_EXPECT_TIMEOUT = String(config.defaultTimeout.expectTimeout)
+    vars.TETRIP_EXPECT_TIMEOUT = String(config.defaultTimeout.expectTimeout)
   if (config.defaultTimeout?.visualTimeout != null)
-    vars.MOBLIGHT_VISUAL_TIMEOUT = String(config.defaultTimeout.visualTimeout)
-  if (config.visualTesting?.snapshotDir) vars.MOBLIGHT_SNAPSHOT_DIR = config.visualTesting.snapshotDir
-  if (config.visualTesting?.threshold != null) vars.MOBLIGHT_VISUAL_THRESHOLD = String(config.visualTesting.threshold)
+    vars.TETRIP_VISUAL_TIMEOUT = String(config.defaultTimeout.visualTimeout)
+  if (config.visualTesting?.snapshotDir) vars.TETRIP_SNAPSHOT_DIR = config.visualTesting.snapshotDir
+  if (config.visualTesting?.threshold != null) vars.TETRIP_VISUAL_THRESHOLD = String(config.visualTesting.threshold)
   return vars
 }

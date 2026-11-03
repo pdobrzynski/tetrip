@@ -6,26 +6,26 @@ export interface ApiConfig {
   devicePort: number
   /** Name of the launch extra that carries the base URL. */
   extra: string
-  /** Proxy mode (`api.proxy` in moblight.config): the device's HTTP proxy points at the mock server. */
+  /** Proxy mode (`api.proxy` in tetrip.config): the device's HTTP proxy points at the mock server. */
   proxy: { hosts: string[]; inspect: string[] } | null
 }
 
 export const DEFAULT_API_DEVICE_PORT = 8765
 const DEFAULT_API_EXTRA = 'baseUrl'
 
-/** `api` settings from moblight.config, passed to the test workers by `moblight run`. */
+/** `api` settings from tetrip.config, passed to the test workers by `tetrip run`. */
 export function apiConfigFromEnv(): ApiConfig {
-  const port = parseInt(process.env.MOBLIGHT_API_PORT ?? '', 10)
+  const port = parseInt(process.env.TETRIP_API_PORT ?? '', 10)
   return {
     devicePort: Number.isInteger(port) && port > 0 ? port : DEFAULT_API_DEVICE_PORT,
-    extra: process.env.MOBLIGHT_API_EXTRA || DEFAULT_API_EXTRA,
-    proxy: proxyFromEnv(process.env.MOBLIGHT_API_PROXY),
+    extra: process.env.TETRIP_API_EXTRA || DEFAULT_API_EXTRA,
+    proxy: proxyFromEnv(process.env.TETRIP_API_PROXY),
   }
 }
 
-/** `api.request` from moblight.config, passed to the test workers by `moblight run`. */
+/** `api.request` from tetrip.config, passed to the test workers by `tetrip run`. */
 export function requestConfigFromEnv(): RequestConfig {
-  const value = process.env.MOBLIGHT_API_REQUEST
+  const value = process.env.TETRIP_API_REQUEST
   return value ? (JSON.parse(value) as RequestConfig) : {}
 }
 
@@ -48,20 +48,20 @@ export function requestTarget(r: Pick<RecordedRequest, 'host' | 'path'>): string
 
 /**
  * The requests received in this test, for error messages. `untrusted`: hosts
- * the app refused moblight's certificate for (proxy mode).
+ * the app refused tetrip's certificate for (proxy mode).
  */
 export function describeRequests(
   requests: RecordedRequest[],
   { proxy = false, untrusted = [] }: { proxy?: boolean; untrusted?: string[] } = {}
 ): string {
   const rejected = untrusted.length
-    ? `\n  The app rejected moblight's certificate for ${untrusted.join(', ')} - its debug build must trust the CA:` +
-      `\n  run \`moblight ca\` for the file and the network_security_config entry.`
+    ? `\n  The app rejected tetrip's certificate for ${untrusted.join(', ')} - its debug build must trust the CA:` +
+      `\n  run \`tetrip ca\` for the file and the network_security_config entry.`
     : ''
   if (requests.length === 0) {
     const hint = proxy
       ? "does the app use the device's HTTP proxy, and are its hosts in api.proxy.hosts or in a route?"
-      : 'does the app use the base URL moblight passes at launch?'
+      : 'does the app use the base URL tetrip passes at launch?'
     return `  Received in this test: none - ${hint}${rejected}`
   }
   const lines = requests.map(

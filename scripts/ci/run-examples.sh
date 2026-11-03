@@ -10,7 +10,7 @@ set -uo pipefail
 limit="$1"
 shift
 
-timeout "$limit" pnpm mob:run "$@" && exit 0
+timeout "$limit" pnpm tetrip:run "$@" && exit 0
 
 echo '--- focus ---'
 adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'
@@ -18,7 +18,7 @@ adb shell dumpsys power | grep -E 'mWakefulness=|mHoldingDisplaySuspendBlocker'
 echo '--- testapp pid ---'
 adb shell pidof com.nova.testapp
 echo '--- logcat ---'
-adb logcat -d -s moblight:V AndroidRuntime:V ActivityManager:V ActivityTaskManager:V NovaPush:V FirebaseMessaging:V | tail -n 300
+adb logcat -d -s tetrip:V AndroidRuntime:V ActivityManager:V ActivityTaskManager:V NovaPush:V FirebaseMessaging:V | tail -n 300
 mkdir -p results
 adb exec-out screencap -p > results/failure-screen.png
 exit 1

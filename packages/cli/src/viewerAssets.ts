@@ -22,8 +22,8 @@ export function requireViewerDist(): string {
   const dist = candidates.find((p) => existsSync(p) && existsSync(join(p, 'index.html')))
   if (!dist) {
     console.error(
-      'Trace viewer assets are missing from the moblight package - reinstall it.\n' +
-        '(Working in the moblight repo? Build them with: pnpm build)'
+      'Trace viewer assets are missing from the tetrip package - reinstall it.\n' +
+        '(Working in the tetrip repo? Build them with: pnpm build)'
     )
     process.exit(1)
   }

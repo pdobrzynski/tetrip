@@ -34,7 +34,7 @@ service DeviceService {
 // whenever a change would make an older client or daemon misbehave.
 message HelloRequest {
   uint32 protocol       = 1;  // client protocol version
-  string client_version = 2;  // @moblight/client package version, for messages
+  string client_version = 2;  // @tetrip/client package version, for messages
 }
 
 message HelloResponse {

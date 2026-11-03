@@ -79,7 +79,7 @@ export default function DetailPanel({
               right: 8,
               padding: '3px 8px',
               fontSize: 12,
-              background: 'rgba(30,30,30,0.75)',
+              background: 'rgba(var(--color-bg-rgb),0.75)',
               color: 'var(--color-text)',
               border: '1px solid var(--color-border)',
               borderRadius: 3,
@@ -128,8 +128,8 @@ function StepFields({ step }: { step: Step }) {
                   maxWidth: '100%',
                   maxHeight: 'min(72vh, 760px)',
                   borderRadius: 6,
-                  border: '1px solid rgba(244,135,113,.4)',
-                  boxShadow: '0 0 16px rgba(244,135,113,.2)',
+                  border: '1px solid rgba(var(--color-fail-rgb),.4)',
+                  boxShadow: '0 0 16px rgba(var(--color-fail-rgb),.2)',
                 }}
               />
             </div>
@@ -191,9 +191,7 @@ function StepFields({ step }: { step: Step }) {
         <Field
           k="response"
           v={
-            e.failure === 'untrusted'
-              ? "the app rejected moblight's certificate"
-              : (e.failure ?? String(e.status ?? ''))
+            e.failure === 'untrusted' ? "the app rejected tetrip's certificate" : (e.failure ?? String(e.status ?? ''))
           }
         />
         {!e.matched && <Field k="route" v="none matched - the test fails" />}

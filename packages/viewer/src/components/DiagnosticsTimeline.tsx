@@ -13,12 +13,12 @@ type Props = {
 // glance can tell trace steps from diag events. Greens and oranges show up
 // well against the dark background.
 const LANE_COLOR: Record<string, string> = {
-  action: '#60a5fa',
-  a11y: '#a78bfa',
-  tree: '#fbbf24',
-  wait: '#34d399',
-  locator: '#f472b6',
-  batch: '#f87171',
+  action: '#4fb8e0',
+  a11y: '#c58af9',
+  tree: '#e0c04f',
+  wait: '#81c995',
+  locator: '#e0774f',
+  batch: '#f28b82',
 }
 
 // Lane name → category number sets (matches DiagCategory in diag-types).
@@ -105,7 +105,7 @@ export default function DiagnosticsTimeline({ bundle, totalMs, cursorMs }: Props
             x2={`calc(${LEFT_LABEL_W}px + ${(cursorMs / safe) * 100}% * (1 - ${LEFT_LABEL_W}px / 100%))`}
             y1={0}
             y2={totalHeight}
-            stroke="rgba(55,148,255,0.4)"
+            stroke="rgba(var(--color-accent-rgb),0.4)"
             strokeWidth="1"
             strokeDasharray="3 3"
           />

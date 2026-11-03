@@ -4,11 +4,11 @@ import { detectDevices, execAdb } from '../adb'
 import { undoLeftovers } from './connect'
 
 export const disconnectCommand = new Command('disconnect')
-  .description('Stop the moblight daemon and remove the ADB port forward')
+  .description('Stop the tetrip daemon and remove the ADB port forward')
   .option('-s, --serial <serial>', 'Target a specific device by serial')
   .action(async (opts: { serial?: string }) => {
     const config = await loadConfig()
-    const { DEVICE_BASE_PORT } = await import('@moblight/client/pool')
+    const { DEVICE_BASE_PORT } = await import('@tetrip/client/pool')
     const localPortBase = config.daemon?.port ?? DEVICE_BASE_PORT
 
     let devices: Array<{ serial: string; name?: string }>
@@ -28,10 +28,10 @@ export const disconnectCommand = new Command('disconnect')
     await Promise.all(devices.map((d, i) => disconnectOne(d.serial, localPortBase + i)))
   })
 
-const NOTIFICATION_LISTENER = 'com.moblight.daemon/com.moblight.daemon.bridge.NotificationWatcher'
+const NOTIFICATION_LISTENER = 'com.tetrip.daemon/com.tetrip.daemon.bridge.NotificationWatcher'
 
 async function disconnectOne(serial: string, localPort: number): Promise<void> {
-  const { removeToken } = await import('@moblight/client/internal')
+  const { removeToken } = await import('@tetrip/client/internal')
   const serialArgs = ['-s', serial]
   removeToken(serial)
   await undoLeftovers(serial).catch(() => {})
@@ -40,7 +40,7 @@ async function disconnectOne(serial: string, localPort: number): Promise<void> {
     () => {}
   )
   try {
-    await execAdb([...serialArgs, 'shell', 'am', 'force-stop', 'com.moblight.daemon'])
+    await execAdb([...serialArgs, 'shell', 'am', 'force-stop', 'com.tetrip.daemon'])
     console.log(`  ${serial}  daemon stopped`)
   } catch {
     console.warn(`  ${serial}  daemon was not running`)

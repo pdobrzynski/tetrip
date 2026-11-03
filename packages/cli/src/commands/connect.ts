@@ -4,7 +4,7 @@ import { detectDevices, execAdb } from '../adb'
 
 export const connectCommand = new Command('connect')
   .description(
-    'Start the moblight daemon on connected devices.\n' +
+    'Start the tetrip daemon on connected devices.\n' +
       'With no --serial flag, connects ALL devices (from config or adb auto-detect) in parallel.'
   )
   .option('-s, --serial <serial>', 'Target a specific device by serial')
@@ -12,7 +12,7 @@ export const connectCommand = new Command('connect')
   .action(async (opts: { serial?: string; timeout: string }) => {
     const timeout = parseInt(opts.timeout, 10)
     const config = await loadConfig()
-    const { DEVICE_BASE_PORT } = await import('@moblight/client/pool')
+    const { DEVICE_BASE_PORT } = await import('@tetrip/client/pool')
     const localPortBase = config.daemon?.port ?? DEVICE_BASE_PORT
 
     let devices: Array<{ serial: string; name?: string }>
@@ -49,10 +49,10 @@ export const connectCommand = new Command('connect')
     }
 
     if (anyFailed) process.exit(1)
-    console.log('\nAll daemons ready. Run `moblight run` to start tests.')
+    console.log('\nAll daemons ready. Run `tetrip run` to start tests.')
   })
 
-const DAEMON_PACKAGE = 'com.moblight.daemon'
+const DAEMON_PACKAGE = 'com.tetrip.daemon'
 const DAEMON_INSTRUMENTATION = `${DAEMON_PACKAGE}/.DaemonInstrumentation`
 const READY_POLL_MS = 250
 
@@ -65,13 +65,13 @@ const READY_POLL_MS = 250
  * terminal leave it running, and clients reconnect to it. Its UiAutomation
  * connection lives in that `am instrument` process.
  *
- * The port forward is left in place after the call - `moblight run` reuses it.
+ * The port forward is left in place after the call - `tetrip run` reuses it.
  * Each start gets a fresh session token, stored for the clients on this
  * machine; the daemon rejects RPCs without it.
  */
 export async function connectDevice(serial: string, localPort: number, timeoutMs: number): Promise<void> {
-  const { DEVICE_BASE_PORT } = await import('@moblight/client/pool')
-  const { generateToken, writeToken } = await import('@moblight/client/internal')
+  const { DEVICE_BASE_PORT } = await import('@tetrip/client/pool')
+  const { generateToken, writeToken } = await import('@tetrip/client/internal')
   const serialArgs = ['-s', serial]
   const token = generateToken()
 
@@ -81,7 +81,7 @@ export async function connectDevice(serial: string, localPort: number, timeoutMs
   await execAdb([
     ...serialArgs,
     'shell',
-    `nohup am instrument -w -e moblightToken ${token} ${DAEMON_INSTRUMENTATION} </dev/null >/dev/null 2>&1 &`,
+    `nohup am instrument -w -e tetripToken ${token} ${DAEMON_INSTRUMENTATION} </dev/null >/dev/null 2>&1 &`,
   ])
   writeToken(serial, token)
 
@@ -91,7 +91,7 @@ export async function connectDevice(serial: string, localPort: number, timeoutMs
 
 /** Undoes device-wide changes (dark mode, network, …) that a crashed test run never restored. */
 export async function undoLeftovers(serial: string): Promise<void> {
-  const { replayRestoreFile } = await import('@moblight/client/internal')
+  const { replayRestoreFile } = await import('@tetrip/client/internal')
   const restored = await replayRestoreFile(serial)
   if (restored.length) console.log(`  ${serial}  undid changes left by an earlier run: ${restored.join(', ')}`)
 }
@@ -101,14 +101,14 @@ export async function undoLeftovers(serial: string): Promise<void> {
  * daemon but rejects it (outdated APK, lost UiAutomation) fails immediately.
  */
 async function waitForDaemon(serial: string, localPort: number, timeoutMs: number): Promise<void> {
-  const { checkDaemonAt } = await import('@moblight/client/internal')
+  const { checkDaemonAt } = await import('@tetrip/client/internal')
   const deadline = Date.now() + timeoutMs
   for (;;) {
     try {
       await checkDaemonAt(localPort, Math.max(1, Math.min(2_000, deadline - Date.now())), serial)
       return
     } catch (err) {
-      if ((err as Error).message.startsWith('[moblight]')) throw err
+      if ((err as Error).message.startsWith('[tetrip]')) throw err
     }
     if (Date.now() >= deadline) {
       throw new Error(`Daemon on localhost:${localPort} did not start within ${timeoutMs}ms - is the APK installed?`)

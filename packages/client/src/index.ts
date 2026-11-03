@@ -1,4 +1,4 @@
-// Public API for @moblight/client.
+// Public API for @tetrip/client.
 //
 // End users construct exactly one value type from this package: `Device`
 // (via fixtures, normally).  Locators, batches, dialogs and events are
@@ -6,7 +6,7 @@
 // here as TYPES only.
 
 export { defineConfig } from './config.js'
-export type { MoblightConfig } from './config.js'
+export type { TetripConfig } from './config.js'
 
 export { Device } from './Device.js'
 export type { KeyCode, DeviceEventType, SystemEvent } from './Device.js'

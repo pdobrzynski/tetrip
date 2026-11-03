@@ -2,7 +2,7 @@
  * Logging in through the API - the test logs in with a request and starts the
  * app with that session, so it skips the login screen
  *
- * Run:  pnpm mob:run examples/individual/api-login.individual.test.ts
+ * Run:  pnpm tetrip:run examples/individual/api-login.individual.test.ts
  * Prereq: mob connect
  *
  * The app has to accept the session: testapp's debug build reads the

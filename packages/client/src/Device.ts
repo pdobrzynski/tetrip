@@ -96,7 +96,7 @@ export class Device {
   private readonly push: Push
   private readonly permissions: Permissions
 
-  /** @internal - diagnostics stream consumer; null when MOBLIGHT_DIAG is off. */
+  /** @internal - diagnostics stream consumer; null when TETRIP_DIAG is off. */
   private diagnosticsStream: DiagnosticsStreamConsumer | null = null
 
   /** @internal - used by `expect(...)` to emit synthesized assertion events into the trace. */
@@ -157,7 +157,7 @@ export class Device {
    * @param timeout  How long to wait for the daemon's gRPC server to accept
    *                 connections, in ms. Default 15000.
    * @param port     Local TCP port the gRPC client connects to. Must match
-   *                 the ADB forward set up by `moblight connect`. Default 7777.
+   *                 the ADB forward set up by `tetrip connect`. Default 7777.
    */
   static async connect(
     serial?: string,
@@ -170,8 +170,8 @@ export class Device {
       await grpc.waitReady(timeout)
     } catch {
       throw new Error(
-        `Could not connect to the moblight daemon on localhost:${port} within ${timeout}ms.\n` +
-          `Make sure you ran: moblight connect`
+        `Could not connect to the tetrip daemon on localhost:${port} within ${timeout}ms.\n` +
+          `Make sure you ran: tetrip connect`
       )
     }
     try {
@@ -191,7 +191,7 @@ export class Device {
     const leftovers = await replayRestoreFile(resolvedSerial)
     if (leftovers.length) {
       process.stderr.write(
-        `[moblight] ${resolvedSerial}: undid changes left by an earlier run: ${leftovers.join(', ')}\n`
+        `[tetrip] ${resolvedSerial}: undid changes left by an earlier run: ${leftovers.join(', ')}\n`
       )
     }
     const device = new Device(grpc, events, tunnel, info, new RestoreRegistry(resolvedSerial))
@@ -449,7 +449,7 @@ export class Device {
   // ── Network conditions ─────────────────────────────────────────────────────
 
   /**
-   * Turns Wi-Fi and mobile data off, and makes moblight's mock server refuse
+   * Turns Wi-Fi and mobile data off, and makes tetrip's mock server refuse
    * requests too (its traffic runs over adb, which stays up). Restored after
    * the test. Not available over adb Wi-Fi, which would cut the test session.
    *
@@ -492,7 +492,7 @@ export class Device {
    * recently added matching route wins; `times` limits how often it answers,
    * `match` which requests it takes (e.g. by body).
    *
-   * The app must send its requests to the base URL moblight passes as a launch
+   * The app must send its requests to the base URL tetrip passes as a launch
    * extra (`baseUrl` by default) - see "Make your app testable". Routes and
    * recorded requests are cleared after each test, and a request no route
    * matched fails the test.
@@ -647,8 +647,8 @@ export class Device {
   /**
    * Sends a real push message through Firebase Cloud Messaging to the device
    * with `token`. Needs Google Play services on the device and a Firebase
-   * service account key (`push.fcm.serviceAccount` in moblight.config, or the
-   * `MOBLIGHT_FCM_SERVICE_ACCOUNT` environment variable); check with
+   * service account key (`push.fcm.serviceAccount` in tetrip.config, or the
+   * `TETRIP_FCM_SERVICE_ACCOUNT` environment variable); check with
    * `device.supports('push.fcm')`. Resolves when FCM accepted the message -
    * delivery takes from under a second to tens of seconds.
    *
@@ -999,7 +999,7 @@ export class Device {
   /**
    * Waits for an event to fire and returns its value. Create the promise before
    * the action that triggers the event to avoid a race condition. Times out
-   * after 5 s (MOBLIGHT_ACTION_TIMEOUT) unless `timeout` is given.
+   * after 5 s (TETRIP_ACTION_TIMEOUT) unless `timeout` is given.
    *
    * @example
    * const stablePromise = device.waitForEvent('FRAME_STABLE')

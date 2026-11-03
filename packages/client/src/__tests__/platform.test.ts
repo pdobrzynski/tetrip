@@ -35,7 +35,7 @@ describe('device detection', () => {
     // adb returns the script's exit code, so its last command has to succeed.
     const shell = async (script: string) => {
       if (!/;\s*true\s*$/.test(script)) throw new Error('exit code 1')
-      return '[ro.build.version.sdk]: [28]\n__moblight_gms__\n'
+      return '[ro.build.version.sdk]: [28]\n__tetrip_gms__\n'
     }
     const info = await detectDeviceInfo('R58M123ABC', shell)
     expect(info).toMatchObject({ sdkInt: 28, hasPlayServices: false, kind: 'physical' })

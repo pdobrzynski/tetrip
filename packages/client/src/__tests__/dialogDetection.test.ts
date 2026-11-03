@@ -51,7 +51,7 @@ const grantButton = node({
 const cameraMessage = node({
   node_key: 'com.android.permissioncontroller:id/permission_message:0/0/0',
   resource_id: 'com.android.permissioncontroller:id/permission_message',
-  text: 'Allow NovaTestApp to take pictures and record video?',
+  text: 'Allow Tetrip Test App to take pictures and record video?',
 })
 
 // ── detectPermissionDialog ────────────────────────────────────────────────────
@@ -96,14 +96,14 @@ describe('detectPermissionDialog()', () => {
 
 describe('detectAnrDialog()', () => {
   const close = node({ node_key: 'android:id/aerr_close:0/1', resource_id: 'android:id/aerr_close' })
-  const title = node({ node_key: 'android:id/alertTitle:0/0', text: 'NovaTestApp has stopped' })
+  const title = node({ node_key: 'android:id/alertTitle:0/0', text: 'Tetrip Test App has stopped' })
 
   it('detects a crash dialog whose event also removed nodes (typed NODE_DISAPPEARED)', () => {
     const ev = event('NODE_DISAPPEARED', [removed('screen_title:0/0'), added(title), added(close)])
     const dialog = detectAnrDialog(ev, grpc, cache)
     expect(dialog).not.toBeNull()
     expect(dialog!.type).toBe('crash')
-    expect(dialog!.appLabel).toBe('NovaTestApp')
+    expect(dialog!.appLabel).toBe('Tetrip Test App')
   })
 
   it('ignores events without added nodes', () => {

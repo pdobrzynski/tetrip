@@ -1,11 +1,11 @@
 // Helpers for throwing errors whose stack points at the user's test code,
-// not at moblight internals.  Async methods that reject inside a setTimeout
+// not at tetrip internals.  Async methods that reject inside a setTimeout
 // or several `await` hops would otherwise lose the original call frames -
 // callers should capture `callerStack()` synchronously on entry and pass
 // the resulting string to `userError()` when throwing/rejecting.
 
 /**
- * Snapshot of the call stack with moblight's own frames stripped.
+ * Snapshot of the call stack with tetrip's own frames stripped.
  * Call this synchronously at the entry point of a user-facing method.
  */
 export function callerStack(): string {

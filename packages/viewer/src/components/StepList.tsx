@@ -11,12 +11,12 @@ const ICON: Record<StepType, string> = {
   failure: '✕',
 }
 const ICON_COLOR: Record<StepType, string> = {
-  action: '#3794ff',
-  nav: '#4ec9b0',
-  perm: '#dcdcaa',
-  system: '#c586c0',
-  net: '#9cdcfe',
-  failure: '#f48771',
+  action: '#4fb8e0',
+  nav: '#81c995',
+  perm: '#e0c04f',
+  system: '#c58af9',
+  net: '#8fd3f4',
+  failure: '#f28b82',
 }
 
 type Props = {
@@ -119,7 +119,7 @@ export default function StepList({ steps, selected, onSelect }: Props) {
                 width: '100%',
                 textAlign: 'left',
                 padding: '7px 12px',
-                background: isActive ? 'rgba(55,148,255,0.18)' : 'transparent',
+                background: isActive ? 'rgba(var(--color-accent-rgb),0.18)' : 'transparent',
                 borderLeft: isActive ? `2px solid ${color}` : '2px solid transparent',
                 borderTop: 'none',
                 borderRight: 'none',

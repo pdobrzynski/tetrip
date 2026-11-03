@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.NovaTestApp" parent="android:Theme.Material.NoActionBar">
+    <style name="Theme.TetripTestApp" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">#202124</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
     </style>

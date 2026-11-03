@@ -7,7 +7,7 @@ import { Device, NavigationEvent, SystemEvent } from './Device.js'
 import { UIEvent } from './session/EventStream.js'
 import { PermissionDialog } from './session/PermissionDialog.js'
 import { ActionEvent } from './Locator.js'
-import { MoblightConfig, TraceMode } from './config.js'
+import { TetripConfig, TraceMode } from './config.js'
 import { PoolClient } from './pool/PoolClient.js'
 import { NO_DEVICES_ERROR } from './pool/AllocationServer.js'
 import { Diagnostics } from './diag/Diagnostics.js'
@@ -201,9 +201,9 @@ type DeviceFixtures = {
 }
 
 /** Hooks and factory attached to every test object returned by `makeTest()`. */
-type MoblightExtras = {
+type TetripExtras = {
   /** Create a new test with per-file options (scope, reset, retries, etc.). */
-  makeTest: (options?: MakeTestOptions) => MoblightTest
+  makeTest: (options?: MakeTestOptions) => TetripTest
   /** Register a callback that runs once when the session device is first connected. Only meaningful with scope: 'session'. */
   beforeSession: (fn: (ctx: { device: Device }) => Promise<void>) => void
   /** Register a callback that runs once when the worker process exits. Only meaningful with scope: 'session'. */
@@ -216,7 +216,7 @@ type MoblightExtras = {
 }
 
 /** The full test API: device fixture + vitest hooks + `makeTest` factory. */
-export type MoblightTest = TestAPI<DeviceFixtures> & MoblightExtras
+export type TetripTest = TestAPI<DeviceFixtures> & TetripExtras
 
 type MultiDeviceFixtures<Names extends readonly string[]> = {
   [K in Names[number]]: Device
@@ -228,7 +228,7 @@ type MultiDeviceFixtures<Names extends readonly string[]> = {
 }
 
 /** Multi-device test API with named device fixtures. */
-export type MultiDeviceTest<Names extends readonly string[]> = TestAPI<MultiDeviceFixtures<Names>> & MoblightExtras
+export type MultiDeviceTest<Names extends readonly string[]> = TestAPI<MultiDeviceFixtures<Names>> & TetripExtras
 
 export type MakeTestOptions = {
   serial?: string
@@ -240,8 +240,8 @@ export type MakeTestOptions = {
    *   that worker runs. Use with `beforeSession`/`afterSession` for one-time setup.
    */
   scope?: 'test' | 'file' | 'session'
-  /** Moblight config - only `daemon.timeout` and `daemon.port` are read. */
-  config?: MoblightConfig
+  /** Tetrip config - only `daemon.timeout` and `daemon.port` are read. */
+  config?: TetripConfig
   /**
    * Directory (relative to cwd) where per-test trace files are written.
    * Defaults to `'traces'`. Pass `false` to disable tracing entirely.
@@ -292,7 +292,7 @@ export type MakeTestOptions = {
    */
   stateCheck?: (device: Device) => Promise<void>
   /**
-   * Point the app at moblight's mock server: every cold launch in these tests
+   * Point the app at tetrip's mock server: every cold launch in these tests
    * (`launchApp`, `resetApp`, also inside `reset`) passes the server's URL as
    * the `baseUrl` launch extra. Use `device.route()` to answer requests.
    *
@@ -329,7 +329,7 @@ export type ApiOptions = {
   /** Adds routes before each test's `reset()` - called once per device. */
   routes?: (device: Device) => void | Promise<void>
   /**
-   * Proxy mode for these tests, in place of moblight.config's `api.proxy`: the
+   * Proxy mode for these tests, in place of tetrip.config's `api.proxy`: the
    * app keeps its real URLs and reaches the mock server as the device's proxy.
    *
    * @example
@@ -391,7 +391,7 @@ let _globalDefaults: GlobalTestOptions = {}
  *
  * @example
  * // vitest.setup.ts
- * import { configureTest } from '@moblight/client'
+ * import { configureTest } from '@tetrip/client'
  * configureTest({ retries: 2, traceMode: 'on-failure' })
  */
 export function configureTest(opts: GlobalTestOptions): void {
@@ -402,13 +402,10 @@ export function configureTest(opts: GlobalTestOptions): void {
 
 /**
  * Extract the flat `{ timeout, port }` options that `Device.connect` accepts
- * from a MoblightConfig. `portOverride` lets pool mode supply the per-device
+ * from a TetripConfig. `portOverride` lets pool mode supply the per-device
  * forwarded port without mutating the shared config.
  */
-function connectOptions(
-  config: MoblightConfig | undefined,
-  portOverride?: number
-): { timeout?: number; port?: number } {
+function connectOptions(config: TetripConfig | undefined, portOverride?: number): { timeout?: number; port?: number } {
   return {
     ...(config?.daemon?.timeout !== undefined && { timeout: config.daemon.timeout }),
     ...(portOverride !== undefined
@@ -431,7 +428,7 @@ type TraceState = {
   diagnostics: DiagnosticEvent[]
   /** Daemon→client mono offset captured from the diagnostics stream, if any. */
   daemonMonoOffsetAtStart: number | null
-  /** Unsubscribe from the diagnostics bus (no-op when MOBLIGHT_DIAG is off). */
+  /** Unsubscribe from the diagnostics bus (no-op when TETRIP_DIAG is off). */
   detachDiagnostics: () => void
   /** Set by the test's first app launch - see systemListener. */
   launched: boolean
@@ -662,7 +659,7 @@ async function finalizeTrace(
 async function withSingleDevice(
   opts: {
     serial?: string
-    config?: MoblightConfig
+    config?: TetripConfig
     listeners?: DeviceListeners
     sessionHooks?: {
       before?: (ctx: { device: Device }) => Promise<void>
@@ -671,7 +668,7 @@ async function withSingleDevice(
   },
   use: (device: Device) => Promise<void>
 ): Promise<void> {
-  const poolPortEnv = process.env.MOBLIGHT_POOL_PORT
+  const poolPortEnv = process.env.TETRIP_POOL_PORT
   const isSession = !!opts.sessionHooks
 
   let device: Device
@@ -718,16 +715,16 @@ async function withDevicesMap(
   opts: {
     deviceNames: readonly string[]
     serialsOption: Record<string, string>
-    config?: MoblightConfig
+    config?: TetripConfig
     listeners?: DeviceListeners
   },
   use: (devicesMap: Map<string, Device>) => Promise<void>
 ): Promise<void> {
-  const poolPortEnv = process.env.MOBLIGHT_POOL_PORT
+  const poolPortEnv = process.env.TETRIP_POOL_PORT
   if (!poolPortEnv && opts.deviceNames.length > 1) {
     throw new Error(
-      '[moblight] Multi-device requires a running AllocationServer. ' +
-        'Start it in globalSetup and set MOBLIGHT_POOL_PORT.'
+      '[tetrip] Multi-device requires a running AllocationServer. ' +
+        'Start it in globalSetup and set TETRIP_POOL_PORT.'
     )
   }
 
@@ -739,7 +736,7 @@ async function withDevicesMap(
     const poolStatus = await client.status()
     if (poolStatus.length < opts.deviceNames.length) {
       const err = new Error(
-        `[moblight] Multi-device test needs ${opts.deviceNames.length} devices but the pool only has ` +
+        `[tetrip] Multi-device test needs ${opts.deviceNames.length} devices but the pool only has ` +
           `${poolStatus.length} registered. Add more devices to your setup.`
       )
       err.stack = err.message
@@ -812,13 +809,13 @@ function recordRequest(run: TestRun): (e: NetworkEvent) => void {
   return (e) => (run.device ? run.device[RECORD_REQUEST](e) : pushNetworkEntry(run.trace, e))
 }
 
-const NO_DEVICE_SKIP = 'needs a device (moblight run --no-device)'
+const NO_DEVICE_SKIP = 'needs a device (tetrip run --no-device)'
 
 /**
- * The `_needsDevice` fixture: `moblight run --no-device` skips the tests that
+ * The `_needsDevice` fixture: `tetrip run --no-device` skips the tests that
  * use a device instead of failing them. Resolved before the connection, so a
  * skipped test never asks the pool for one. The reason also goes into the
- * test's meta, which `moblight run` and the JSON report read; Vitest's console
+ * test's meta, which `tetrip run` and the JSON report read; Vitest's console
  * reporter shows the skip note only with `--reporter verbose`.
  */
 async function needsDevice(
@@ -826,7 +823,7 @@ async function needsDevice(
   task: { meta: object },
   use: () => Promise<void>
 ): Promise<void> {
-  if (process.env.MOBLIGHT_NO_DEVICE === '1') {
+  if (process.env.TETRIP_NO_DEVICE === '1') {
     Object.assign(task.meta, { skipReason: NO_DEVICE_SKIP })
     skip(NO_DEVICE_SKIP)
   }
@@ -964,7 +961,7 @@ async function runDeviceTest<A>(opts: {
     for (const device of devices) {
       const warnings = await device[END_TEST]().catch((err: Error) => [err.message])
       for (const w of warnings)
-        process.stderr.write(`[moblight] ${device.info.serial}: ${w}
+        process.stderr.write(`[tetrip] ${device.info.serial}: ${w}
 `)
     }
   }
@@ -1052,7 +1049,7 @@ function makeRetryBody(
         if (attempt >= opts.retries || !opts.shouldRetry(err)) throw err
         const noReset =
           reset || devices.length === 0 ? '' : ' (no reset() configured - it starts from the screen this attempt left)'
-        process.stderr.write(`[moblight] retry ${attempt + 1}/${opts.retries}${noReset} - ${(err as Error).message}\n`)
+        process.stderr.write(`[tetrip] retry ${attempt + 1}/${opts.retries}${noReset} - ${(err as Error).message}\n`)
         // A test that never used a device has nothing to reset.
         if (reset && devices.length > 0) {
           try {
@@ -1108,7 +1105,7 @@ function withRetryProxy<T extends (...args: never[]) => unknown>(
  *
  * @example
  * // my-flow.test.ts
- * import { test, expect } from '@moblight/client/fixtures'
+ * import { test, expect } from '@tetrip/client/fixtures'
  *
  * test('login', async ({ device }) => {
  *   await device.getById('btn_login').tap()
@@ -1127,17 +1124,17 @@ function withRetryProxy<T extends (...args: never[]) => unknown>(
 export function makeTest<const Names extends readonly string[]>(
   options: MultiDeviceMakeTestOptions<Names>
 ): MultiDeviceTest<Names>
-export function makeTest(options?: MakeTestOptions): MoblightTest
+export function makeTest(options?: MakeTestOptions): TetripTest
 export function makeTest(
   options: MakeTestOptions | MultiDeviceMakeTestOptions<readonly string[]> = {}
-): MoblightTest | MultiDeviceTest<readonly string[]> {
+): TetripTest | MultiDeviceTest<readonly string[]> {
   // Priority: explicit options > _globalDefaults > env vars > built-in defaults.
-  const envTraceMode = process.env.MOBLIGHT_TRACE_MODE as TraceMode | undefined
-  const envScreenshots = process.env.MOBLIGHT_SCREENSHOTS as 'off' | 'on-failure' | 'on-action' | undefined
-  const envTraceDir = process.env.MOBLIGHT_TRACE_DIR
-  const envRetries = process.env.MOBLIGHT_RETRIES != null ? parseInt(process.env.MOBLIGHT_RETRIES, 10) : undefined
+  const envTraceMode = process.env.TETRIP_TRACE_MODE as TraceMode | undefined
+  const envScreenshots = process.env.TETRIP_SCREENSHOTS as 'off' | 'on-failure' | 'on-action' | undefined
+  const envTraceDir = process.env.TETRIP_TRACE_DIR
+  const envRetries = process.env.TETRIP_RETRIES != null ? parseInt(process.env.TETRIP_RETRIES, 10) : undefined
   const envVerbose =
-    process.env.MOBLIGHT_VERBOSE === 'true' ? true : process.env.MOBLIGHT_VERBOSE === 'false' ? false : undefined
+    process.env.TETRIP_VERBOSE === 'true' ? true : process.env.TETRIP_VERBOSE === 'false' ? false : undefined
 
   if (options.devices && options.devices.length >= 2) {
     const merged = { ..._globalDefaults, ...options } as MultiDeviceMakeTestOptions<readonly string[]>
@@ -1360,7 +1357,7 @@ export function makeTest(
       },
     })
 
-  return withRetryProxy(t, helpers, wrapSingle) as MoblightTest
+  return withRetryProxy(t, helpers, wrapSingle) as TetripTest
 }
 
 /** Pre-built test with default settings (per-test device, first available serial). */

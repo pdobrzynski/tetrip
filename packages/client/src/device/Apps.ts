@@ -38,8 +38,8 @@ export class Apps {
     private readonly ctx: DeviceContext,
     private readonly api: ApiMocking
   ) {
-    // The app under test from moblight.config (`app`) or MOBLIGHT_APP.
-    if (process.env.MOBLIGHT_APP) this.appPackages.add(process.env.MOBLIGHT_APP)
+    // The app under test from tetrip.config (`app`) or TETRIP_APP.
+    if (process.env.TETRIP_APP) this.appPackages.add(process.env.TETRIP_APP)
   }
 
   /** True for a package this session launched. */

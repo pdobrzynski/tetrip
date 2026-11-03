@@ -1,4 +1,4 @@
-// Internal entry point - used by the moblight CLI only.
+// Internal entry point - used by the tetrip CLI only.
 
 export { LiveSession } from './LiveSession.js'
 export { adbPath, execAdb, ADB_NOT_FOUND_MESSAGE } from './transport/adb.js'
@@ -16,18 +16,18 @@ export type { NetworkEvent } from './api/MockServer.js'
 export { serialForwardedTo } from './transport/token.js'
 export { DEFAULT_API_DEVICE_PORT } from './api/config.js'
 export { slug } from './utils/slug.js'
-export const RECORD_ACTION: unique symbol = Symbol('moblight.recordAction')
-export const WAIT_FOR_NODE: unique symbol = Symbol('moblight.waitForNode')
-export const CAPTURE_SCREEN: unique symbol = Symbol('moblight.captureScreen')
-export const CAPTURE_VIEW: unique symbol = Symbol('moblight.captureView')
-export const END_TEST: unique symbol = Symbol('moblight.endTest')
-export const ENABLE_API: unique symbol = Symbol('moblight.enableApi')
-export const CHECK_REQUESTS: unique symbol = Symbol('moblight.checkRequests')
-export const HOLD_REQUESTS: unique symbol = Symbol('moblight.holdRequests')
-export const RECORD_REQUEST: unique symbol = Symbol('moblight.recordRequest')
-export const LOCATOR_NTH: unique symbol = Symbol('moblight.locatorNth')
-export const LOCATOR_NODE: unique symbol = Symbol('moblight.locatorNode')
-export const LOCATOR_DAEMON_QUERY: unique symbol = Symbol('moblight.locatorDaemonQuery')
+export const RECORD_ACTION: unique symbol = Symbol('tetrip.recordAction')
+export const WAIT_FOR_NODE: unique symbol = Symbol('tetrip.waitForNode')
+export const CAPTURE_SCREEN: unique symbol = Symbol('tetrip.captureScreen')
+export const CAPTURE_VIEW: unique symbol = Symbol('tetrip.captureView')
+export const END_TEST: unique symbol = Symbol('tetrip.endTest')
+export const ENABLE_API: unique symbol = Symbol('tetrip.enableApi')
+export const CHECK_REQUESTS: unique symbol = Symbol('tetrip.checkRequests')
+export const HOLD_REQUESTS: unique symbol = Symbol('tetrip.holdRequests')
+export const RECORD_REQUEST: unique symbol = Symbol('tetrip.recordRequest')
+export const LOCATOR_NTH: unique symbol = Symbol('tetrip.locatorNth')
+export const LOCATOR_NODE: unique symbol = Symbol('tetrip.locatorNode')
+export const LOCATOR_DAEMON_QUERY: unique symbol = Symbol('tetrip.locatorDaemonQuery')
 
 const testFilepaths = new WeakMap<object, string>()
 

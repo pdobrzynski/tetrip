@@ -10,7 +10,7 @@ import { AllocationServer, NO_DEVICES_ERROR } from '../pool/AllocationServer.js'
 
 type Result = { state?: string; error?: string; note?: string; skipReason?: string }
 
-// Runs the suites in ./no-device with a pool that has no devices, as `moblight run` does when none is
+// Runs the suites in ./no-device with a pool that has no devices, as `tetrip run` does when none is
 // connected - once as is, once with --no-device.
 describe('tests without a device', () => {
   const pool = new AllocationServer()
@@ -59,18 +59,18 @@ describe('tests without a device', () => {
     api = http.createServer((_req, res) => res.writeHead(200, { 'content-type': 'application/json' }).end('[]'))
     await new Promise<void>((r) => api.listen(0, '127.0.0.1', r))
     await pool.start([], 0)
-    traceDir = mkdtempSync(join(tmpdir(), 'moblight-no-device-'))
+    traceDir = mkdtempSync(join(tmpdir(), 'tetrip-no-device-'))
 
     const env = {
-      MOBLIGHT_POOL_PORT: String(pool.port),
-      MOBLIGHT_TRACE_DIR: traceDir,
+      TETRIP_POOL_PORT: String(pool.port),
+      TETRIP_TRACE_DIR: traceDir,
       NO_DEVICE_API_URL: `http://127.0.0.1:${(api.address() as AddressInfo).port}`,
     }
     results = await runSuites(env)
     noDeviceResults = await runSuites({
       ...env,
-      MOBLIGHT_TRACE_DIR: join(traceDir, 'no-device'),
-      MOBLIGHT_NO_DEVICE: '1',
+      TETRIP_TRACE_DIR: join(traceDir, 'no-device'),
+      TETRIP_NO_DEVICE: '1',
     })
   }, 120_000)
 
@@ -95,7 +95,7 @@ describe('tests without a device', () => {
   })
 
   it('skips them with --no-device, before asking the pool for a device', () => {
-    const reason = 'needs a device (moblight run --no-device)'
+    const reason = 'needs a device (tetrip run --no-device)'
     const skipped = { state: 'skip', error: undefined, note: reason, skipReason: reason }
     expect(noDeviceResults.get('needs a device')).toEqual(skipped)
     expect(noDeviceResults.get('needs a file-scope device')).toEqual(skipped)

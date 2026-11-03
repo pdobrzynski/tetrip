@@ -1,7 +1,7 @@
 /**
  * Lifecycle screen - background, process death, rotation, device settings, deep links
  *
- * Run:  pnpm mob:run examples/individual/lifecycle.individual.test.ts
+ * Run:  pnpm tetrip:run examples/individual/lifecycle.individual.test.ts
  * Prereq: mob connect
  *
  * Settings changed here (rotation, dark mode, font scale, ...) are restored

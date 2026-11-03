@@ -25,7 +25,7 @@ export class AppFailureError extends Error {
 
 function describeAppFailure(f: AppFailure, context?: string): string {
   const what = f.kind === 'crash' ? 'crashed' : 'stopped responding (ANR)'
-  const lines = [`[moblight] ${f.packageName} ${what}${context ? ` during ${context}` : ''}: ${f.reason}`]
+  const lines = [`[tetrip] ${f.packageName} ${what}${context ? ` during ${context}` : ''}: ${f.reason}`]
   if (f.stacktrace) lines.push('', f.stacktrace)
   return lines.join('\n')
 }

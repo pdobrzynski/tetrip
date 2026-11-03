@@ -1,11 +1,11 @@
-# moblight
+# tetrip
 
 **Event-driven Android UI test automation for TypeScript.**
 
 A gRPC daemon runs *inside* the Android Instrumentation process and streams accessibility events back to your test in real time. No polling, no flake-prone sleeps, no proxy server.
 
 ```ts
-import { test, expect } from '@moblight/client/fixtures'
+import { test, expect } from '@tetrip/client/fixtures'
 
 test('user can log in', async ({ device }) => {
   await device.launchApp('com.example.app')
@@ -18,11 +18,11 @@ test('user can log in', async ({ device }) => {
 })
 ```
 
-## Why moblight
+## Why tetrip
 
 - **No polling.** The daemon streams accessibility tree diffs continuously. Locators resolve against a local cache, so `expect(...).toBeVisible()` and auto-wait react the *moment* the UI changes.
 - **On top of Vitest.** Fixtures, parallelism, watch mode, snapshots.
-- **One session per run.** No HTTP proxy, no reconnect per test. Just `moblight connect` once.
+- **One session per run.** No HTTP proxy, no reconnect per test. Just `tetrip connect` once.
 - **Multi-device parallel.** Run a suite across devices and an emulator from a single command.
 - **Live inspector + trace viewer.** Drive the device from your browser while you write tests, then replay every action and screenshot from a saved run.
 
@@ -31,13 +31,13 @@ test('user can log in', async ({ device }) => {
 Start a new test project:
 
 ```bash
-npm create moblight@latest my-android-tests
+npm create tetrip@latest my-android-tests
 ```
 
-Or add moblight to an existing one:
+Or add tetrip to an existing one:
 
 ```bash
-npm install --save-dev moblight @moblight/client
+npm install --save-dev tetrip @tetrip/client
 ```
 
 Requirements: **Node ≥ 20.19**, Android SDK Platform-Tools (`adb`, found via `ANDROID_HOME` or `PATH`), an Android device or emulator with USB debugging enabled.
@@ -46,19 +46,19 @@ Requirements: **Node ≥ 20.19**, Android SDK Platform-Tools (`adb`, found via `
 
 ```bash
 # 1. Push the daemon APK to every connected device
-npx moblight install
+npx tetrip install
 
 # 2. Start the daemon and open the ADB tunnel
-npx moblight connect
+npx tetrip connect
 
 # 3. Scaffold a config + a starter test
-npx moblight init
+npx tetrip init
 
 # 4. Run it
-npx moblight run
+npx tetrip run
 ```
 
-Want sample tests too? Use `npx moblight init --examples`.
+Want sample tests too? Use `npx tetrip init --examples`.
 
 ## Locators
 
@@ -120,9 +120,9 @@ test('the items endpoint pages', async ({ request }) => {
 })
 ```
 
-With no device connected, a test that uses one fails. To run only the tests that need none - API or contract tests in CI, say - use `moblight run --no-device`: it ignores connected devices and their daemons, and skips the tests that use one. The run ends with the list of skipped tests; in the JSON report each has `meta.skipReason`.
+With no device connected, a test that uses one fails. To run only the tests that need none - API or contract tests in CI, say - use `tetrip run --no-device`: it ignores connected devices and their daemons, and skips the tests that use one. The run ends with the list of skipped tests; in the JSON report each has `meta.skipReason`.
 
-Set the base URL and shared headers once in `moblight.config.ts`:
+Set the base URL and shared headers once in `tetrip.config.ts`:
 
 ```ts
 api: {
@@ -158,8 +158,8 @@ Call what your login screen calls after a successful login, so the app does ever
 ## Multi-device
 
 ```ts
-// moblight.config.ts
-import { defineConfig } from '@moblight/client'
+// tetrip.config.ts
+import { defineConfig } from '@tetrip/client'
 
 export default defineConfig({
   devices: [
@@ -170,32 +170,32 @@ export default defineConfig({
 ```
 
 ```bash
-npx moblight run            # runs the suite in parallel across both devices
+npx tetrip run            # runs the suite in parallel across both devices
 ```
 
 ## CLI reference
 
 | Command | What it does |
 |---|---|
-| `moblight install` | Install the bundled daemon APK on connected devices (all by default; `-s <serial>` for a specific one) |
-| `moblight connect` | Start the daemon and open the ADB tunnel |
-| `moblight disconnect` | Stop the daemon and remove the port forward |
-| `moblight init [--examples]` | Scaffold `moblight.config.ts` and a starter test |
-| `moblight run [path] [-t <name>] [--reporter <names>] [--no-device]` | Run tests via Vitest (`-t` runs only tests whose name matches; `--reporter verbose` lists every test, in place of the config's reporters; `--no-device` runs without devices even if one is connected, skipping the tests that use one) |
-| `moblight ca [--out <dir>]` | Print (or copy) the CA an app's debug build trusts for proxy-mode API mocking (`api.proxy`) |
-| `moblight serve [--app <package>] [--inspect <hosts>] [--no-network]` | Start a live device inspector in your browser, with a live network panel (`--app` or `MOBLIGHT_APP` shows that app's requests first; `--inspect` decrypts those hosts; `--no-network` leaves the device proxy alone) |
-| `moblight show-trace <file>` | Open a recorded trace in the viewer |
+| `tetrip install` | Install the bundled daemon APK on connected devices (all by default; `-s <serial>` for a specific one) |
+| `tetrip connect` | Start the daemon and open the ADB tunnel |
+| `tetrip disconnect` | Stop the daemon and remove the port forward |
+| `tetrip init [--examples]` | Scaffold `tetrip.config.ts` and a starter test |
+| `tetrip run [path] [-t <name>] [--reporter <names>] [--no-device]` | Run tests via Vitest (`-t` runs only tests whose name matches; `--reporter verbose` lists every test, in place of the config's reporters; `--no-device` runs without devices even if one is connected, skipping the tests that use one) |
+| `tetrip ca [--out <dir>]` | Print (or copy) the CA an app's debug build trusts for proxy-mode API mocking (`api.proxy`) |
+| `tetrip serve [--app <package>] [--inspect <hosts>] [--no-network]` | Start a live device inspector in your browser, with a live network panel (`--app` or `TETRIP_APP` shows that app's requests first; `--inspect` decrypts those hosts; `--no-network` leaves the device proxy alone) |
+| `tetrip show-trace <file>` | Open a recorded trace in the viewer |
 
 ## Troubleshooting
 
 - **`adb not found`** - install Android SDK Platform-Tools and add its `platform-tools` folder to `PATH`, or set `ANDROID_HOME` to your SDK location.
 - **`adb: no devices/emulators found`** - USB debugging is not enabled, or the device is not authorised. Toggle USB debugging on the device and run `adb devices` to re-prompt the authorization dialog.
-- **`moblight connect` hangs or times out** - another accessibility service may be holding the slot. Disable competing services in Settings → Accessibility, then retry.
-- **`error: listen EADDRINUSE`** or stale port forward - run `moblight disconnect` to remove the forward and stop a previous daemon, then `moblight connect` again. `adb forward --list` shows what is still bound.
-- **"The daemon stopped responding"** or gRPC `UNAVAILABLE` mid-run - the daemon was killed (low memory, device disconnected, screen off with the device sleeping). Run `moblight connect` again and re-run the suite.
-- **"Another client is connected to the daemon's event stream"** - the daemon serves one session at a time. Close the other one (usually a running `moblight serve`) and re-run.
-- **"The daemon rejected this session"** - every `moblight connect` starts the daemon with a new session token, stored in `~/.moblight/tokens`. Tests started from another machine or user account (or after a `connect` elsewhere) don't have it. Run `moblight connect` again where the tests run, or pass the token in `MOBLIGHT_TOKEN`.
-- **`toHaveView` fails on CI with "no baseline"** - baselines are only recorded outside CI. Run the test locally (or with `MOBLIGHT_UPDATE_SNAPSHOTS=1`) and commit the `*-visual/` folder.
+- **`tetrip connect` hangs or times out** - another accessibility service may be holding the slot. Disable competing services in Settings → Accessibility, then retry.
+- **`error: listen EADDRINUSE`** or stale port forward - run `tetrip disconnect` to remove the forward and stop a previous daemon, then `tetrip connect` again. `adb forward --list` shows what is still bound.
+- **"The daemon stopped responding"** or gRPC `UNAVAILABLE` mid-run - the daemon was killed (low memory, device disconnected, screen off with the device sleeping). Run `tetrip connect` again and re-run the suite.
+- **"Another client is connected to the daemon's event stream"** - the daemon serves one session at a time. Close the other one (usually a running `tetrip serve`) and re-run.
+- **"The daemon rejected this session"** - every `tetrip connect` starts the daemon with a new session token, stored in `~/.tetrip/tokens`. Tests started from another machine or user account (or after a `connect` elsewhere) don't have it. Run `tetrip connect` again where the tests run, or pass the token in `TETRIP_TOKEN`.
+- **`toHaveView` fails on CI with "no baseline"** - baselines are only recorded outside CI. Run the test locally (or with `TETRIP_UPDATE_SNAPSHOTS=1`) and commit the `*-visual/` folder.
 
 ## License
 
@@ -203,5 +203,5 @@ MIT - see [LICENSE](./LICENSE).
 
 ## Links
 
-- Issues: <https://github.com/pdobrzynski/moblight/issues>
-- Source: <https://github.com/pdobrzynski/moblight>
+- Issues: <https://github.com/pdobrzynski/tetrip/issues>
+- Source: <https://github.com/pdobrzynski/tetrip>

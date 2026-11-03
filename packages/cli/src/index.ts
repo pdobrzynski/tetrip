@@ -15,7 +15,7 @@ const { version } = require('../package.json') as { version: string }
 
 const program = new Command()
 
-program.name('moblight').description('moblight CLI - event-driven Android test automation').version(version)
+program.name('tetrip').description('tetrip CLI - event-driven Android test automation').version(version)
 
 program.addCommand(initCommand)
 program.addCommand(installCommand)

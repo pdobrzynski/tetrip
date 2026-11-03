@@ -10,7 +10,7 @@ export function envNumber(name: string, fallback: number): number {
   if (raw === undefined || raw.trim() === '') return fallback
   const value = Number(raw)
   if (!Number.isFinite(value) || value < 0) {
-    throw new Error(`[moblight] ${name} must be a non-negative number, got '${raw}'`)
+    throw new Error(`[tetrip] ${name} must be a non-negative number, got '${raw}'`)
   }
   return value
 }

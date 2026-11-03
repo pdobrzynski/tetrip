@@ -115,7 +115,7 @@ export type SystemTraceEntry = {
   durationMs?: number
 }
 
-/** A request the app sent to moblight's mock server - or the test sent itself - with the response (or failure). */
+/** A request the app sent to tetrip's mock server - or the test sent itself - with the response (or failure). */
 export type NetworkTraceEntry = {
   ms: number
   kind: 'network'

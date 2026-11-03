@@ -9,9 +9,9 @@
     "lint:fix": "eslint --fix packages/client/src packages/cli/src",
     "test": "node packages/cli/dist/index.js run",
     "proto:gen": "bash scripts/gen-proto.sh",
+    "proto:check": "node scripts/ci/check-proto-sync.mjs",
     "daemon:build": "bash scripts/build-daemon.sh",
     "testapp:versions": "bash scripts/testapp-versions.sh",
-    "pulse": "ts-node packages/cli/src/index.ts",
     "mob:install": "node packages/cli/dist/index.js install",
     "mob:connect": "node packages/cli/dist/index.js connect",
     "mob:disconnect": "node packages/cli/dist/index.js disconnect",
@@ -29,12 +29,9 @@
   },
   "dependencies": {
     "@grpc/grpc-js": "^1.14.3",
-    "@grpc/proto-loader": "^0.8.0",
     "adm-zip": "^0.5.17",
     "commander": "^14.0.3",
-    "graphology": "^0.26.0",
     "jiti": "^1.21.7",
-    "pnpm": "^10.33.0",
     "vitest": "^4.1.4",
     "ws": "^8.20.0"
   },

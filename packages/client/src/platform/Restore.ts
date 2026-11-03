@@ -12,7 +12,7 @@ export interface RestoreEntry {
 }
 
 /** Where pending undo steps are mirrored on the device, so a crashed run can still be cleaned up. */
-export const RESTORE_FILE = '/data/local/tmp/moblight/restore.json'
+const RESTORE_FILE = '/data/local/tmp/moblight/restore.json'
 
 async function runStep(serial: string, step: UndoStep): Promise<void> {
   if ('shell' in step) {

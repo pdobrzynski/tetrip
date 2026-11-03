@@ -1,26 +1,11 @@
-import { envNumber } from './utils/env.js'
-
-const DEFAULT_TIMEOUT = envNumber('MOBLIGHT_ACTION_TIMEOUT', 5000)
-
-import { EventEmitter } from 'events'
-import { existsSync } from 'fs'
-import path from 'path'
 import { AdbTunnel } from './transport/AdbTunnel.js'
 import { execAdb } from './transport/adb.js'
 import { GrpcClient } from './transport/GrpcClient.js'
 import { handshake } from './transport/handshake.js'
 import { tokenFor, serialForwardedTo } from './transport/token.js'
-import { EventStream, UIEvent, describeStreamFailure, eventTypes } from './session/EventStream.js'
-import {
-  PermissionDialog,
-  AndroidPermission,
-  detectPermissionDialog,
-  isPermissionDialogPresent,
-} from './session/PermissionDialog.js'
-import { AnrDialog, detectAnrDialog, isAnrDialogPresent } from './session/AnrDialog.js'
-import { describeFrontWindow, oldSdkWarningButton } from './session/SystemWarnings.js'
-import type { AppFailure } from './session/AppFailure.js'
-import { StateDetector, AccessibilityTree, AccessibilityNode } from './state/StateDetector.js'
+import { EventStream, describeStreamFailure } from './session/EventStream.js'
+import type { PermissionDialog, AndroidPermission } from './session/PermissionDialog.js'
+import type { AccessibilityTree } from './state/StateDetector.js'
 import { TreeCache } from './state/TreeCache.js'
 import { Waiter } from './state/Waiter.js'
 import { Locator, LocatorQuery, BoundsQuery, ActionEvent, callerStack } from './Locator.js'
@@ -38,7 +23,7 @@ import {
   RECORD_ACTION,
   RECORD_REQUEST,
 } from './internal.js'
-import { MockServer, NetworkEvent } from './api/MockServer.js'
+import type { MockServer, NetworkEvent } from './api/MockServer.js'
 import type {
   RecordedRequest,
   RecordedResponse,
@@ -46,62 +31,27 @@ import type {
   RouteOptions,
   WaitForRequestOptions,
 } from './api/Router.js'
-import { apiConfigFromEnv, describeRequests, queryString, requestTarget } from './api/config.js'
-import { CertificateAuthority } from './api/CertificateAuthority.js'
-import { pointProxyAt } from './api/deviceProxy.js'
-import { ConnectionOwners } from './api/ConnectionOwners.js'
 import { DeviceInfo, detectDeviceInfo } from './platform/DeviceInfo.js'
-import { FCM_SERVICE_ACCOUNT_ENV, Feature, unavailableReason } from './platform/Capabilities.js'
-import { unsupported } from './platform/UnsupportedError.js'
+import type { Feature } from './platform/Capabilities.js'
 import { RestoreRegistry, replayRestoreFile } from './platform/Restore.js'
-import { ExtraValue, extraArgs, parseResolvedActivity, permissionExists, permissionMinSdk } from './platform/launch.js'
-import {
-  Orientation,
-  ROTATION,
-  NetworkProfile,
-  consoleNetworkCommands,
-  networkShape,
-  parseActiveNetwork,
-  parseCallState,
-  parseAppLocales,
-  parseNightMode,
-  parseTopActivityState,
-  parseWakefulness,
-  settingValue,
-} from './platform/system.js'
-import { EmulatorConsole, consolePortOf } from './transport/EmulatorConsole.js'
-import type { ConfigurationQuery, Rect } from './generated/device.js'
-import {
-  FLAG_INCLUDE_STOPPED_PACKAGES,
-  NotificationInfo,
-  parseBroadcastResult,
-  parseNotifications,
-} from './platform/notifications.js'
-import { AppInfo, parseAppInfo } from './platform/appInfo.js'
-import { explainInstallFailure, parseInstallResult } from './platform/install.js'
-import { FCM_TOKEN_PATTERN, FcmSender, PushMessage, loadServiceAccount, tokenFromBody } from './push/Fcm.js'
+import type { ExtraValue } from './platform/launch.js'
+import type { Orientation } from './platform/system.js'
+import type { Rect } from './generated/device.js'
+import type { NotificationInfo } from './platform/notifications.js'
+import type { AppInfo } from './platform/appInfo.js'
+import type { PushMessage } from './push/Fcm.js'
+import { DEFAULT_TIMEOUT, DeviceContext, supports } from './device/context.js'
+import { DeviceEventMap, DeviceEvents } from './device/DeviceEvents.js'
+import { ApiMocking } from './device/ApiMocking.js'
+import { Apps, INSTALL_TIMEOUT_MS, LAUNCH_TIMEOUT_MS } from './device/Apps.js'
+import { CONFIG_TIMEOUT_MS, Settings } from './device/Settings.js'
+import { Telephony } from './device/Telephony.js'
+import { NETWORK_TIMEOUT_MS, Network, NetworkShape } from './device/Network.js'
+import { NotificationMatch, Notifications } from './device/Notifications.js'
+import { PUSH_TIMEOUT_MS, Push } from './device/Push.js'
+import { Permissions } from './device/Permissions.js'
 
-export type NavigationEvent = { from: string; to: string; fromLabel: string; toLabel: string }
-
-/** A device-level operation (lifecycle, settings, network, notifications), recorded in the trace. */
-export type SystemEvent = { action: string; detail?: string; durationMs?: number }
-
-type DeviceEventMap = {
-  [K in UIEvent['type']]: (event: UIEvent) => void
-} & {
-  '*': (event: UIEvent) => void
-  permission: (dialog: PermissionDialog) => void
-  anr: (dialog: AnrDialog) => void
-  /** The app under test crashed or stopped responding (see `Device.on`). */
-  appFailure: (failure: AppFailure) => void
-  action: (event: ActionEvent) => void
-  navigation: (event: NavigationEvent) => void
-  system: (event: SystemEvent) => void
-  /** The app sent a request to the mock server and got a response (or a simulated failure). */
-  request: (event: NetworkEvent) => void
-}
-
-export type DeviceEventType = keyof DeviceEventMap
+export type { NavigationEvent, SystemEvent, DeviceEventType } from './device/DeviceEvents.js'
 
 /** Named hardware keys accepted by `pressKey()`. */
 export type KeyCode =
@@ -125,100 +75,38 @@ export type KeyCode =
 /** How often waitForKeyboard() re-checks when no UI event arrives. */
 const KEYBOARD_POLL_MS = 100
 
-/** Default wait for a launched app to reach the foreground - a cold start on a slow emulator takes ~10 s. */
-const LAUNCH_TIMEOUT_MS = 20_000
-
-/** How long simulateProcessDeath() waits for `am kill` to end the process. */
-const PROCESS_KILL_WAIT_MS = 10_000
-
-/** How long goOffline() / goOnline() wait for the device's network to change. */
-const NETWORK_TIMEOUT_MS = 15_000
-
-/** `TelephonyManager.CALL_STATE_*`. */
-const CALL_IDLE = 0
-const CALL_OFFHOOK = 2
-
-/** Upper bound (s) for the remove-task destroy timeout after a `pm clear` - the system fires it after ~1 s. */
-const REMOVE_TASK_WAIT_S = 3
-
-/** How long a device setting (dark mode, font size) may take to reach every app - several seconds on a slow emulator. */
-const CONFIG_TIMEOUT_MS = 15_000
-
-/** How often a wait on device state (screen on/off, network, calls) re-checks it. */
-const SHELL_POLL_MS = 100
-
-/** Default wait for push delivery and FCM token registration - from under a second to tens of seconds. */
-const PUSH_TIMEOUT_MS = 30_000
-
-/** How often the logcat token lookup re-checks - and the notification waits, on a device without a notification listener. */
-const NOTIFICATION_POLL_MS = 250
-
-/** How long the daemon's notification listener may take to connect before the notification waits fall back to polling. */
-const NOTIFICATION_LISTENER_MS = 2_000
-
-/** Default wait for an APK install - large apps on a slow emulator take a minute or more. */
-const INSTALL_TIMEOUT_MS = 120_000
-
-/** Package of the status bar and the notification shade. */
-const SYSTEM_UI = 'com.android.systemui'
-
 /** How long one reconnect attempt waits for the daemon's channel. */
 const RECONNECT_READY_MS = 2_000
 
+/**
+ * A session with one Android device. The features live in `device/` modules;
+ * each public method here captures the caller's stack (for error messages that
+ * point at the test) and hands off to its module.
+ */
 export class Device {
   private readonly treeCache: TreeCache
   private readonly waiter: Waiter
-  private readonly detector = new StateDetector()
-  private readonly publicEmitter = new EventEmitter()
-  private readonly stateLabels = new Map<string, string>()
-  private _currentLabel: string | null = null
-  private _permissionDialogOpen = false
-  private _anrDialogOpen = false
-  private currentHash: string | null = null
-  /** The permission controller app and the languages it had before this session switched it to English. */
-  private permissionLocale: { packageName: string; previous: string } | null = null
-  /** The configured app under test, and packages started through launchApp / resetApp / launchActivity. */
-  private readonly appPackages = new Set<string>()
-  /**
-   * Windows an app had when it was force-stopped. The tree can still show them
-   * for a moment after the stop; the app is back only in a new window.
-   */
-  private readonly stoppedWindows = new Map<string, Set<number>>()
-  /** When each package was last force-stopped (epoch ms). */
-
-  /** FCM sender for sendPush(); created on first use. */
-  private fcm: FcmSender | null = null
-
-  /** Mock HTTP server for the app's API calls; started on first use. */
-  private mock: MockServer | null = null
-  /** While true (per test), cold launches pass the mock server's URL to the app. */
-  private apiEnabled = false
-  /** Unmatched requests already reported by CHECK_REQUESTS in this test. */
-  private reportedUnmatched = 0
-  /**
-   * From the end of a test until the next one launches its app or starts its
-   * body, requests to the mock server are dropped (see MockServer.quarantined).
-   */
-  private holdingRequests = false
-  private readonly apiConfig = apiConfigFromEnv()
-  /** Proxy mode settings the test file asked for (`makeTest({ api: { proxy } })`), for this test. */
-  private testProxy: { hosts: string[]; inspect: string[] } | null = null
-  /** This machine's CA, loaded on first use of proxy mode. */
-  private ca: Promise<CertificateAuthority> | null = null
+  private readonly deviceEvents: DeviceEvents
+  private readonly api: ApiMocking
+  private readonly apps: Apps
+  private readonly settings: Settings
+  private readonly telephony: Telephony
+  private readonly network: Network
+  private readonly notifications: Notifications
+  private readonly push: Push
+  private readonly permissions: Permissions
 
   /** @internal - diagnostics stream consumer; null when MOBLIGHT_DIAG is off. */
   private diagnosticsStream: DiagnosticsStreamConsumer | null = null
 
-  private readonly emitAction = (e: ActionEvent) => this.publicEmitter.emit('action', e)
-
   /** @internal - used by `expect(...)` to emit synthesized assertion events into the trace. */
   readonly [RECORD_ACTION] = (e: ActionEvent): void => {
-    this.emitAction(e)
+    this.deviceEvents.emitAction(e)
   }
 
   /** @internal - used by the `request` fixture to put the test's own requests into the trace. */
   readonly [RECORD_REQUEST] = (e: NetworkEvent): void => {
-    this.publicEmitter.emit('request', e)
+    this.deviceEvents.emit('request', e)
   }
 
   private constructor(
@@ -229,73 +117,36 @@ export class Device {
     readonly info: DeviceInfo,
     private readonly restore: RestoreRegistry
   ) {
-    this.treeCache = new TreeCache(grpc)
-    // The app under test from moblight.config (`app`) or MOBLIGHT_APP.
-    if (process.env.MOBLIGHT_APP) this.appPackages.add(process.env.MOBLIGHT_APP)
-    grpc.onTreeVersion = (version) => this.treeCache.requireVersion(version)
-    this.waiter = new Waiter(events, this.treeCache)
+    const treeCache = new TreeCache(grpc)
+    grpc.onTreeVersion = (version) => treeCache.requireVersion(version)
+    const waiter = new Waiter(events, treeCache)
     // The daemon may have restarted (versions reset) or missed updates meanwhile.
-    events.on('reconnected', () => this.treeCache.invalidate())
-    events.on('event', async (event: UIEvent) => {
-      this.treeCache.applyEvent(event)
-      for (const type of eventTypes(event)) this.publicEmitter.emit(type, event)
-      this.publicEmitter.emit('*', event)
-      if (event.app_failure && this.isAppUnderTest(event.app_failure.package_name)) {
-        const f = event.app_failure
-        const failure: AppFailure = {
-          kind: f.kind === 'CRASH' ? 'crash' : 'anr',
-          packageName: f.package_name,
-          pid: f.pid,
-          reason: f.reason,
-          stacktrace: f.stacktrace,
-          at: Date.now(),
-        }
-        this.waiter.recordAppFailure(failure)
-        this.publicEmitter.emit('appFailure', failure)
-        return
-      }
-      const permDialog = detectPermissionDialog(event, this.grpc, this.treeCache)
-      if (permDialog && !this._permissionDialogOpen) {
-        this._permissionDialogOpen = true
-        this.publicEmitter.emit('permission', permDialog)
-      }
-      const anrDialog = detectAnrDialog(event, this.grpc, this.treeCache)
-      if (anrDialog && !this._anrDialogOpen) {
-        this._anrDialogOpen = true
-        this.publicEmitter.emit('anr', anrDialog)
-      }
-
-      const prevHash = this.currentHash
-      const prevLabel = this._currentLabel
-      let tree: AccessibilityTree
-      try {
-        tree = await this.treeCache.get()
-      } catch {
-        // Daemon unreachable - waits and actions surface the error to the test.
-        return
-      }
-
-      if (this._permissionDialogOpen && !isPermissionDialogPresent(tree)) this._permissionDialogOpen = false
-      if (this._anrDialogOpen && !isAnrDialogPresent(tree)) this._anrDialogOpen = false
-
-      const hash = this.detector.hash(tree)
-      const label = event.destination || this.detector.label(tree)
-      this.currentHash = hash
-
-      if (!this.stateLabels.has(hash)) {
-        this.stateLabels.set(hash, label)
-      }
-      this._currentLabel = label
-
-      if (prevLabel !== null && label !== prevLabel) {
-        this.publicEmitter.emit('navigation', {
-          from: prevHash ?? hash,
-          to: hash,
-          fromLabel: prevLabel,
-          toLabel: label,
-        })
-      }
-    })
+    events.on('reconnected', () => treeCache.invalidate())
+    const deviceEvents = new DeviceEvents(events, grpc, treeCache, waiter, (p) => this.apps.isAppUnderTest(p))
+    const ctx: DeviceContext = {
+      grpc,
+      tunnel,
+      treeCache,
+      waiter,
+      restore,
+      info,
+      emitSystem: (action, detail, startedAt) => deviceEvents.emitSystem(action, detail, startedAt),
+    }
+    this.treeCache = treeCache
+    this.waiter = waiter
+    this.deviceEvents = deviceEvents
+    this.api = new ApiMocking(
+      ctx,
+      (p) => this.apps.isLaunched(p),
+      (e) => deviceEvents.emit('request', e)
+    )
+    this.apps = new Apps(ctx, this.api)
+    this.settings = new Settings(ctx)
+    this.telephony = new Telephony(ctx)
+    this.network = new Network(ctx, this.api)
+    this.notifications = new Notifications(ctx, this.apps)
+    this.push = new Push(ctx, this.api)
+    this.permissions = new Permissions(ctx)
   }
 
   /**
@@ -344,7 +195,7 @@ export class Device {
       )
     }
     const device = new Device(grpc, events, tunnel, info, new RestoreRegistry(resolvedSerial))
-    await device.permissionDialogsInEnglish()
+    await device.permissions.dialogsInEnglish()
     events.start()
 
     if (Diagnostics.enabled) {
@@ -389,26 +240,7 @@ export class Device {
    * if (!device.supports('push.fcm')) skip('FCM is not set up')
    */
   supports(feature: Feature): boolean {
-    return unavailableReason(feature, this.info) === null
-  }
-
-  /** Throws a readable UnsupportedError when `feature` is unavailable. */
-  private requireFeature(feature: Feature, method: string, needs: string, stack: string): void {
-    const reason = unavailableReason(feature, this.info)
-    if (!reason) return
-    throw unsupported(
-      `${method} needs ${needs}.\n  ${reason}.\n  Run this test elsewhere, or skip it:  if (!device.supports('${feature}')) skip()`,
-      stack
-    )
-  }
-
-  /** Records a device-level operation in the trace. */
-  private emitSystem(action: string, detail?: string, startedAt?: number): void {
-    this.publicEmitter.emit('system', {
-      action,
-      ...(detail !== undefined && { detail }),
-      ...(startedAt !== undefined && { durationMs: Date.now() - startedAt }),
-    } satisfies SystemEvent)
+    return supports(this.info, feature)
   }
 
   /**
@@ -416,10 +248,7 @@ export class Device {
    * when the app sent requests no route matched, so the test fails.
    */
   [CHECK_REQUESTS](): void {
-    const error = this.unmatchedRequestsError()
-    if (!error) return
-    this.reportedUnmatched = this.mock!.unmatched().length
-    throw error
+    this.api.checkRequests()
   }
 
   /**
@@ -429,17 +258,7 @@ export class Device {
    */
   async [END_TEST](): Promise<string[]> {
     const failed = await this.restore.runAll()
-    const warnings = failed.map((f) => `could not undo ${f.key}: ${f.error}`)
-    if (this.mock) {
-      const late = this.mock.unmatched().length > this.reportedUnmatched ? this.unmatchedRequestsError() : null
-      if (late) warnings.push(late.message)
-      this.mock.reset()
-    }
-    this[HOLD_REQUESTS](true)
-    this.reportedUnmatched = 0
-    this.apiEnabled = false
-    this.testProxy = null
-    return warnings
+    return [...failed.map((f) => `could not undo ${f.key}: ${f.error}`), ...this.api.endTest()]
   }
 
   /**
@@ -448,22 +267,7 @@ export class Device {
    * Launching an app lets them through too: from then on they are the test's.
    */
   [HOLD_REQUESTS](hold: boolean): void {
-    this.holdingRequests = hold
-    if (this.mock) this.mock.quarantined = hold
-  }
-
-  private unmatchedRequestsError(): Error | null {
-    const unmatched = this.mock?.unmatched() ?? []
-    if (unmatched.length === 0) return null
-    const error = new Error(
-      `${unmatched.length} request${unmatched.length > 1 ? 's' : ''} had no matching route:\n` +
-        unmatched.map((r) => `  ${r.method} ${requestTarget(r)}${queryString(r.query)}`).join('\n') +
-        `\n${this.describeRequests()}\n` +
-        `Add a route, e.g.:  await device.route('${unmatched[0]!.method} ${requestTarget(unmatched[0]!)}', { json: {} })`
-    )
-    error.name = 'MockServerError'
-    error.stack = `${error.name}: ${error.message}`
-    return error
+    this.api.hold(hold)
   }
 
   async waitFor(predicate: (tree: AccessibilityTree) => boolean, timeout = DEFAULT_TIMEOUT): Promise<void> {
@@ -473,22 +277,22 @@ export class Device {
 
   /** Low-level locator - compose any combination of query fields. */
   locator(query: LocatorQuery): Locator {
-    return new Locator(query, this.waiter, this.treeCache, this.grpc, undefined, this.emitAction)
+    return new Locator(query, this.waiter, this.treeCache, this.grpc, undefined, this.deviceEvents.emitAction)
   }
 
   /** Find by Compose testTag / Android resource ID (suffix match). */
   getById(resourceId: string): Locator {
-    return new Locator({ resourceId }, this.waiter, this.treeCache, this.grpc, undefined, this.emitAction)
+    return this.locator({ resourceId })
   }
 
   /** Find by visible text label. */
   getByText(text: string): Locator {
-    return new Locator({ text }, this.waiter, this.treeCache, this.grpc, undefined, this.emitAction)
+    return this.locator({ text })
   }
 
   /** Find by accessibility contentDescription. */
   getByContentDesc(contentDesc: string): Locator {
-    return new Locator({ contentDesc }, this.waiter, this.treeCache, this.grpc, undefined, this.emitAction)
+    return this.locator({ contentDesc })
   }
 
   /**
@@ -498,7 +302,7 @@ export class Device {
    * device.getByBounds({ left: 32, top: 540, right: 443, bottom: 596 })
    */
   getByBounds(bounds: BoundsQuery): Locator {
-    return new Locator({ bounds }, this.waiter, this.treeCache, this.grpc, undefined, this.emitAction)
+    return this.locator({ bounds })
   }
 
   /**
@@ -512,7 +316,7 @@ export class Device {
    *   .run()
    */
   batch(): BatchBuilder {
-    return new BatchBuilder(this.treeCache, this.waiter, this.grpc, this.emitAction)
+    return new BatchBuilder(this.treeCache, this.waiter, this.grpc, this.deviceEvents.emitAction)
   }
 
   // ── App lifecycle and interruptions ────────────────────────────────────────
@@ -526,17 +330,7 @@ export class Device {
    * await device.foreground('com.nova.testapp')
    */
   async background({ timeout = DEFAULT_TIMEOUT }: { timeout?: number } = {}): Promise<void> {
-    const stack = callerStack()
-    const startedAt = Date.now()
-    await this.tunnel.shell('input', 'keyevent', 'KEYCODE_HOME')
-    this.treeCache.invalidate()
-    await this.waiter.waitUntil(
-      (tree) => !tree.nodes.some((n) => this.appPackages.has(n.package_name ?? '')),
-      timeout,
-      'background() - waiting for the app to leave the screen',
-      stack
-    )
-    this.emitSystem('background', undefined, startedAt)
+    return this.apps.background(callerStack(), timeout)
   }
 
   /**
@@ -544,13 +338,7 @@ export class Device {
    * icon - the app resumes where it was, it does not cold-start.
    */
   async foreground(packageId: string, { timeout = LAUNCH_TIMEOUT_MS }: { timeout?: number } = {}): Promise<void> {
-    const stack = callerStack()
-    const startedAt = Date.now()
-    const label = `foreground(${packageId})`
-    this.appPackages.add(packageId)
-    await this.startLauncherActivity(packageId, label, stack)
-    await this.waitForForeground(packageId, timeout, label, stack)
-    this.emitSystem('foreground', packageId, startedAt)
+    return this.apps.foreground(callerStack(), packageId, timeout)
   }
 
   /**
@@ -568,36 +356,7 @@ export class Device {
     packageId: string,
     { timeout = LAUNCH_TIMEOUT_MS }: { timeout?: number } = {}
   ): Promise<void> {
-    const stack = callerStack()
-    const startedAt = Date.now()
-    const label = `simulateProcessDeath(${packageId})`
-    this.appPackages.add(packageId)
-    await this.tunnel.shell('input', 'keyevent', 'KEYCODE_HOME')
-    this.treeCache.invalidate()
-    await this.waiter.waitUntil(
-      (tree) => !tree.nodes.some((n) => n.package_name === packageId),
-      DEFAULT_TIMEOUT,
-      `${label} - waiting for the app to leave the screen`,
-      stack
-    )
-    // `am kill` only kills a process Android considers safe to kill, which an app
-    // just sent to the background becomes a moment later - so repeat it.
-    const until = Date.now() + PROCESS_KILL_WAIT_MS
-    for (;;) {
-      await this.tunnel.shell('am', 'kill', packageId)
-      if (!(await this.isProcessAlive(packageId))) break
-      if (Date.now() >= until) {
-        throw userError(
-          `${label}: the system did not kill the app's process. \`am kill\` only kills background processes, ` +
-            'and some vendor builds ignore it.',
-          stack
-        )
-      }
-      await new Promise((r) => setTimeout(r, 250))
-    }
-    await this.startLauncherActivity(packageId, label, stack)
-    await this.waitForForeground(packageId, timeout, label, stack)
-    this.emitSystem('simulateProcessDeath', packageId, startedAt)
+    return this.apps.simulateProcessDeath(callerStack(), packageId, timeout)
   }
 
   /**
@@ -608,30 +367,7 @@ export class Device {
    * await device.rotate('landscape')
    */
   async rotate(orientation: Orientation, { timeout = DEFAULT_TIMEOUT }: { timeout?: number } = {}): Promise<void> {
-    const stack = callerStack()
-    const startedAt = Date.now()
-    const rotation = ROTATION[orientation]
-    const [auto, user] = await Promise.all([
-      this.tunnel.shell('settings', 'get', 'system', 'accelerometer_rotation'),
-      this.tunnel.shell('settings', 'get', 'system', 'user_rotation'),
-    ])
-    await this.restore.register({
-      key: 'rotation',
-      undo: [
-        this.restoreSetting('system', 'user_rotation', settingValue(user)),
-        this.restoreSetting('system', 'accelerometer_rotation', settingValue(auto)),
-      ],
-    })
-    await this.tunnel.shell('settings', 'put', 'system', 'accelerometer_rotation', '0')
-    await this.tunnel.shell('settings', 'put', 'system', 'user_rotation', String(rotation))
-    await this.awaitConfiguration(
-      { rotation },
-      timeout,
-      `rotate('${orientation}'): the display did not rotate within ${timeout}ms - does the app lock its orientation?`,
-      stack
-    )
-    this.treeCache.invalidate()
-    this.emitSystem('rotate', orientation, startedAt)
+    return this.settings.rotate(callerStack(), orientation, timeout)
   }
 
   /**
@@ -639,40 +375,12 @@ export class Device {
    * without a secure lock - PIN, pattern, password). Restored after the test.
    */
   async lock({ timeout = DEFAULT_TIMEOUT }: { timeout?: number } = {}): Promise<void> {
-    const stack = callerStack()
-    const startedAt = Date.now()
-    await this.restore.register({
-      key: 'screen lock',
-      undo: [{ shell: ['input', 'keyevent', 'KEYCODE_WAKEUP'] }, { shell: ['wm', 'dismiss-keyguard'] }],
-    })
-    await this.tunnel.shell('input', 'keyevent', 'KEYCODE_SLEEP')
-    // The screen reports "Dozing" before the app is paused; wait until the top activity has left RESUMED too.
-    await this.pollShell(
-      'dumpsys power | grep mWakefulness=; dumpsys activity activities | grep -m1 " state="',
-      (out) => parseWakefulness(out) !== 'Awake' && parseTopActivityState(out) !== 'RESUMED',
-      timeout,
-      `lock(): the screen did not turn off within ${timeout}ms`,
-      stack
-    )
-    this.emitSystem('lock', undefined, startedAt)
+    return this.settings.lock(callerStack(), timeout)
   }
 
   /** Wakes the screen and dismisses the keyguard. Works only without a secure lock (PIN, pattern, password). */
   async unlock({ timeout = DEFAULT_TIMEOUT }: { timeout?: number } = {}): Promise<void> {
-    const stack = callerStack()
-    const startedAt = Date.now()
-    await this.tunnel.shell('input', 'keyevent', 'KEYCODE_WAKEUP')
-    await this.tunnel.shell('wm', 'dismiss-keyguard')
-    await this.pollShell(
-      'dumpsys power | grep mWakefulness=',
-      (out) => parseWakefulness(out) === 'Awake',
-      timeout,
-      `unlock(): the screen did not turn on within ${timeout}ms`,
-      stack
-    )
-    await this.restore.forget('screen lock')
-    this.treeCache.invalidate()
-    this.emitSystem('unlock', undefined, startedAt)
+    return this.settings.unlock(callerStack(), timeout)
   }
 
   /**
@@ -687,69 +395,19 @@ export class Device {
     packageId?: string,
     { timeout = LAUNCH_TIMEOUT_MS }: { timeout?: number } = {}
   ): Promise<void> {
-    const stack = callerStack()
-    const startedAt = Date.now()
-    const label = `openDeepLink(${url})`
-    if (packageId) this.relaunching(packageId)
-    const out = await this.tunnel.shell(
-      'am',
-      'start',
-      '-W',
-      '-a',
-      'android.intent.action.VIEW',
-      '-d',
-      url,
-      ...(packageId ? [packageId] : [])
-    )
-    if (/^Error|Exception/m.test(out)) throw userError(`${label} failed: ${out.trim()}`, stack)
-    if (packageId) await this.waitForForeground(packageId, timeout, label, stack)
-    this.emitSystem('openDeepLink', url, startedAt)
+    return this.apps.openDeepLink(callerStack(), url, packageId, timeout)
   }
 
   // ── Device settings (restored after each test) ─────────────────────────────
 
   /** Switches the system to dark (or light) mode. Restored after the test. */
   async setDarkMode(dark: boolean, { timeout = CONFIG_TIMEOUT_MS }: { timeout?: number } = {}): Promise<void> {
-    const stack = callerStack()
-    const startedAt = Date.now()
-    const current = parseNightMode(await this.tunnel.shell('cmd', 'uimode', 'night'))
-    await this.restore.register({
-      key: 'dark mode',
-      undo: [{ shell: ['cmd', 'uimode', 'night', current === 'yes' || current === 'auto' ? current : 'no'] }],
-    })
-    await this.tunnel.shell('cmd', 'uimode', 'night', dark ? 'yes' : 'no')
-    await this.awaitConfiguration(
-      { night: dark },
-      timeout,
-      `setDarkMode(${dark}): the device did not switch within ${timeout}ms`,
-      stack
-    )
-    this.treeCache.invalidate()
-    this.emitSystem('setDarkMode', String(dark), startedAt)
+    return this.settings.setDarkMode(callerStack(), dark, timeout)
   }
 
   /** Sets the system font size (1.0 is the default; Android offers up to 2.0). Restored after the test. */
   async setFontScale(scale: number, { timeout = CONFIG_TIMEOUT_MS }: { timeout?: number } = {}): Promise<void> {
-    const stack = callerStack()
-    const startedAt = Date.now()
-    const current = settingValue(await this.tunnel.shell('settings', 'get', 'system', 'font_scale'))
-    await this.restore.register({ key: 'font scale', undo: [this.restoreSetting('system', 'font_scale', current)] })
-    await this.tunnel.shell('settings', 'put', 'system', 'font_scale', String(scale))
-    await this.awaitConfiguration(
-      { font_scale: scale },
-      timeout,
-      `setFontScale(${scale}): the device did not apply it within ${timeout}ms`,
-      stack
-    )
-    this.treeCache.invalidate()
-    this.emitSystem('setFontScale', String(scale), startedAt)
-  }
-
-  /** Undo step that puts a setting back to `value`, or deletes it when it was unset. */
-  private restoreSetting(namespace: 'system' | 'global' | 'secure', name: string, value: string | null) {
-    return {
-      shell: value === null ? ['settings', 'delete', namespace, name] : ['settings', 'put', namespace, name, value],
-    }
+    return this.settings.setFontScale(callerStack(), scale, timeout)
   }
 
   // ── Emulator-only telephony ─────────────────────────────────────────────────
@@ -770,90 +428,22 @@ export class Device {
    * })
    */
   async simulateIncomingCall(number: string): Promise<void> {
-    const stack = callerStack()
-    this.requireFeature('emulator.console', 'simulateIncomingCall()', 'the Android Emulator console', stack)
-    const startedAt = Date.now()
-    await this.restore.register({ key: `call ${number}`, undo: [{ console: `gsm cancel ${number}` }] })
-    await this.emulatorConsole().run(`gsm call ${number}`)
-    // The radio reports the call ringing before Telecom has taken it - only then does the call button answer it.
-    await this.pollShell(
-      'dumpsys telecom | grep -m1 -E "Call id=[^,]*, state=RINGING"',
-      (out) => out.includes('state=RINGING'),
-      DEFAULT_TIMEOUT,
-      `simulateIncomingCall(${number}): the call did not ring`,
-      stack
-    )
-    this.emitSystem('simulateIncomingCall', number, startedAt)
+    return this.telephony.simulateIncomingCall(callerStack(), number)
   }
 
   /** Answers the ringing call, like pressing the call button, and resolves once it is connected. */
   async answerCall(): Promise<void> {
-    const stack = callerStack()
-    const startedAt = Date.now()
-    await this.tunnel.shell('input', 'keyevent', 'KEYCODE_CALL')
-    await this.waitForCallState(CALL_OFFHOOK, 'answerCall(): the call was not answered - is one ringing?', stack)
-    this.emitSystem('answerCall', undefined, startedAt)
+    return this.telephony.answerCall(callerStack())
   }
 
   /** Ends the call from `number` - ringing or answered - as if the caller hung up (emulator only). */
   async endCall(number: string): Promise<void> {
-    const stack = callerStack()
-    this.requireFeature('emulator.console', 'endCall()', 'the Android Emulator console', stack)
-    const startedAt = Date.now()
-    await this.emulatorConsole().run(`gsm cancel ${number}`)
-    await this.waitForCallState(CALL_IDLE, `endCall(${number}): the call did not end`, stack)
-    await this.restore.forget(`call ${number}`)
-    this.emitSystem('endCall', number, startedAt)
+    return this.telephony.endCall(callerStack(), number)
   }
 
   /** Delivers an SMS from `number` to the device (emulator only). */
   async simulateSms(number: string, text: string): Promise<void> {
-    const stack = callerStack()
-    this.requireFeature('emulator.console', 'simulateSms()', 'the Android Emulator console', stack)
-    const startedAt = Date.now()
-    await this.emulatorConsole().run(`sms send ${number} ${text}`)
-    this.emitSystem('simulateSms', `${number}: ${text}`, startedAt)
-  }
-
-  private waitForCallState(state: number, message: string, stack: string, timeout = DEFAULT_TIMEOUT): Promise<void> {
-    return this.pollShell(
-      'dumpsys telephony.registry | grep -m1 mCallState=',
-      (out) => parseCallState(out) === state,
-      timeout,
-      message,
-      stack
-    )
-  }
-
-  private emulatorConsole(): EmulatorConsole {
-    return new EmulatorConsole(consolePortOf(this.info.serial)!)
-  }
-
-  /** Resolves once the device configuration matches `query`: the daemon receives it as every app does. */
-  private async awaitConfiguration(
-    query: Omit<ConfigurationQuery, 'timeout_ms'>,
-    timeout: number,
-    message: string,
-    stack: string
-  ): Promise<void> {
-    if (!(await this.grpc.awaitConfiguration({ ...query, timeout_ms: timeout })).success)
-      throw userError(message, stack)
-  }
-
-  /** Re-runs a fixed shell script until `done(output)`, at most `timeout` ms. */
-  private async pollShell(
-    script: string,
-    done: (output: string) => boolean,
-    timeout: number,
-    message: string,
-    stack: string
-  ): Promise<void> {
-    const until = Date.now() + timeout
-    // The scripts end in `grep`, which exits 1 when nothing matches yet - that means "not yet", not an error.
-    while (!done(await this.tunnel.shellScript(`${script}; true`))) {
-      if (Date.now() >= until) throw userError(message, stack)
-      await new Promise((r) => setTimeout(r, SHELL_POLL_MS))
-    }
+    return this.telephony.simulateSms(callerStack(), number, text)
   }
 
   // ── Network conditions ─────────────────────────────────────────────────────
@@ -869,46 +459,12 @@ export class Device {
    * await device.goOnline()
    */
   async goOffline({ timeout = NETWORK_TIMEOUT_MS }: { timeout?: number } = {}): Promise<void> {
-    const stack = callerStack()
-    this.requireFeature('network.offline', 'goOffline()', 'a USB (or local emulator) connection', stack)
-    const startedAt = Date.now()
-    const [wifi, data] = await Promise.all([
-      this.tunnel.shell('settings', 'get', 'global', 'wifi_on'),
-      this.tunnel.shell('settings', 'get', 'global', 'mobile_data'),
-    ])
-    await this.restore.register({
-      key: 'network',
-      undo: [
-        { shell: ['svc', 'wifi', settingValue(wifi) === '0' ? 'disable' : 'enable'] },
-        { shell: ['svc', 'data', settingValue(data) === '0' ? 'disable' : 'enable'] },
-      ],
-    })
-    this.mock?.setConditions({ offline: true })
-    await this.tunnel.shellScript('svc wifi disable; svc data disable')
-    await this.pollShell(
-      'dumpsys connectivity | grep -m1 "Active default network"',
-      (out) => parseActiveNetwork(out) === null,
-      timeout,
-      `goOffline(): the device still had a network after ${timeout}ms`,
-      stack
-    )
-    this.emitSystem('goOffline', undefined, startedAt)
+    return this.network.goOffline(callerStack(), timeout)
   }
 
   /** Turns Wi-Fi and mobile data back on and waits until the device has a network again. */
   async goOnline({ timeout = NETWORK_TIMEOUT_MS }: { timeout?: number } = {}): Promise<void> {
-    const stack = callerStack()
-    const startedAt = Date.now()
-    this.mock?.setConditions({ offline: false })
-    await this.tunnel.shellScript('svc wifi enable; svc data enable')
-    await this.pollShell(
-      'dumpsys connectivity | grep -m1 "Active default network"',
-      (out) => parseActiveNetwork(out) !== null,
-      timeout,
-      `goOnline(): the device had no network after ${timeout}ms`,
-      stack
-    )
-    this.emitSystem('goOnline', undefined, startedAt)
+    return this.network.goOnline(callerStack(), timeout)
   }
 
   /**
@@ -923,32 +479,8 @@ export class Device {
    * @example
    * await device.setNetworkProfile('edge')
    */
-  async setNetworkProfile(
-    profile: NetworkProfile | { downKbps?: number; upKbps?: number; latencyMs?: number }
-  ): Promise<void> {
-    const stack = callerStack()
-    const shape = networkShape(profile)
-    if (!this.supports('network.throttle') && !this.apiEnabled) {
-      this.requireFeature(
-        'network.throttle',
-        'setNetworkProfile()',
-        'the Android Emulator console (or mock server traffic, see device.route())',
-        stack
-      )
-    }
-    const startedAt = Date.now()
-    if (this.supports('network.throttle')) {
-      await this.restore.register({
-        key: 'network profile',
-        undo: [{ console: 'network speed full' }, { console: 'network delay none' }],
-      })
-      await this.emulatorConsole().run(...consoleNetworkCommands(shape))
-    }
-    this.mock?.setConditions({
-      latencyMs: Math.round((shape.minLatencyMs + shape.maxLatencyMs) / 2),
-      downKbps: shape.downKbps,
-    })
-    this.emitSystem('setNetworkProfile', typeof profile === 'string' ? profile : JSON.stringify(profile), startedAt)
+  async setNetworkProfile(profile: NetworkShape): Promise<void> {
+    return this.network.setNetworkProfile(callerStack(), profile)
   }
 
   // ── API mocking ────────────────────────────────────────────────────────────
@@ -972,8 +504,7 @@ export class Device {
    * await device.route('POST /sync', { status: 409 }, { match: (req) => (req.json() as Sync).full })
    */
   async route(spec: string, response: RouteHandler, options?: RouteOptions): Promise<void> {
-    const mock = await this[ENABLE_API]()
-    mock.route(spec, response, options)
+    return this.api.route(spec, response, options)
   }
 
   /**
@@ -991,7 +522,7 @@ export class Device {
    * await device.waitForRequest('GET /search', { match: (req) => req.query.q === 'dune' })
    */
   async waitForRequest(spec: string, options: WaitForRequestOptions = {}): Promise<RecordedRequest> {
-    return this.awaitRequest(spec, options, callerStack(), (request) => request)
+    return this.api.waitForRequest(callerStack(), spec, options)
   }
 
   /**
@@ -1007,45 +538,12 @@ export class Device {
    * expect(res?.request.json()).toEqual({ email: 'user@nova.test', password: 'wrong' })
    */
   async waitForResponse(spec: string, options: WaitForRequestOptions = {}): Promise<RecordedResponse | null> {
-    return this.awaitRequest(spec, options, callerStack(), (request) => request.response)
-  }
-
-  private async awaitRequest<T>(
-    spec: string,
-    { timeout = DEFAULT_TIMEOUT, match }: WaitForRequestOptions,
-    stack: string,
-    then: (request: RecordedRequest) => T | Promise<T>
-  ): Promise<T> {
-    const mock = await this[ENABLE_API]()
-    const { promise, cancel } = mock.waitForRequest(spec, match)
-    let arrived: RecordedRequest | undefined
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const timedOut = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => {
-        cancel()
-        const message = arrived
-          ? `Timed out after ${timeout}ms waiting for the response to ${arrived.method} ${requestTarget(arrived)}: ` +
-            `the request arrived ${Date.now() - arrived.at}ms ago and has not been answered`
-          : `Timed out after ${timeout}ms waiting for request ${spec}\n${this.describeRequests()}`
-        reject(userError(message, stack))
-      }, timeout)
-    })
-    try {
-      return await Promise.race([
-        promise.then((request) => {
-          arrived = request
-          return then(request)
-        }),
-        timedOut,
-      ])
-    } finally {
-      clearTimeout(timer)
-    }
+    return this.api.waitForResponse(callerStack(), spec, options)
   }
 
   /** Every request the app sent to the mock server during this test, oldest first. */
   requests(): RecordedRequest[] {
-    return this.mock?.requests() ?? []
+    return this.api.requests()
   }
 
   /**
@@ -1054,59 +552,12 @@ export class Device {
    * `makeTest({ api: true })`; `route()` and `waitForRequest()` call it too.
    */
   async [ENABLE_API](proxy?: { hosts?: string[]; inspect?: string[] }): Promise<MockServer> {
-    if (proxy) this.testProxy = { hosts: lower(proxy.hosts), inspect: lower(proxy.inspect) }
-    if (!this.mock) {
-      const mock = await MockServer.start()
-      try {
-        await this.tunnel.adb('reverse', `tcp:${this.apiConfig.devicePort}`, `tcp:${mock.port}`)
-      } catch (err) {
-        await mock.close()
-        throw err
-      }
-      mock.onExchange = (event) => this.publicEmitter.emit('request', this.markOtherApps(event))
-      mock.quarantined = this.holdingRequests
-      this.mock = mock
-    }
-    const settings = this.proxySettings
-    this.mock.configureProxy(settings && { ...settings, ca: await this.certificateAuthority() })
-    if (settings) {
-      // Every app on the device uses the proxy: tell their requests apart.
-      this.mock.identifyApps(
-        new ConnectionOwners((script) => this.tunnel.shellScript(script), this.apiConfig.devicePort)
-      )
-      await pointProxyAt((...args) => this.tunnel.shell(...args), this.restore, this.apiConfig.devicePort)
-    }
-    this.apiEnabled = true
-    return this.mock
-  }
-
-  /** Flags a request another app sent - not one this session launched - so traces can set it apart. */
-  private markOtherApps(event: NetworkEvent): NetworkEvent {
-    if (!event.app || event.app.split(',').some((p) => this.appPackages.has(p))) return event
-    return { ...event, otherApp: true }
-  }
-
-  /** Proxy mode's hosts for this test - the test file's, else moblight.config's - or null without proxy mode. */
-  private get proxySettings(): { hosts: string[]; inspect: string[] } | null {
-    return this.testProxy ?? this.apiConfig.proxy
-  }
-
-  private certificateAuthority(): Promise<CertificateAuthority> {
-    this.ca ??= CertificateAuthority.load()
-    return this.ca
-  }
-
-  /** The requests received in this test, for error messages. */
-  private describeRequests(): string {
-    return describeRequests(this.mock?.requests() ?? [], {
-      proxy: this.mock?.proxyMode ?? false,
-      untrusted: this.mock?.untrustedHosts() ?? [],
-    })
+    return this.api.enable(proxy)
   }
 
   /** The base URL the app reaches the mock server on, e.g. `http://localhost:8765`. */
   get apiBaseUrl(): string {
-    return `http://localhost:${this.apiConfig.devicePort}`
+    return this.api.baseUrl
   }
 
   // ── Notifications ──────────────────────────────────────────────────────────
@@ -1128,27 +579,7 @@ export class Device {
     action: string,
     extras: Record<string, ExtraValue> = {}
   ): Promise<{ code: number; data: string | null }> {
-    const stack = callerStack()
-    const startedAt = Date.now()
-    const out = await this.tunnel.shell(
-      'am',
-      'broadcast',
-      '-f',
-      String(FLAG_INCLUDE_STOPPED_PACKAGES),
-      '-p',
-      packageId,
-      '-a',
-      action,
-      ...extraArgs(extras)
-    )
-    const result = parseBroadcastResult(out)
-    if (!result) throw userError(`broadcast(${action}) failed: ${out.trim()}`, stack)
-    this.emitSystem(
-      'broadcast',
-      `${action} → ${result.code}${result.data !== null ? ` "${result.data}"` : ''}`,
-      startedAt
-    )
-    return result
+    return this.notifications.broadcast(callerStack(), packageId, action, extras)
   }
 
   /**
@@ -1164,34 +595,12 @@ export class Device {
    * await device.getByText('Order shipped').tap()
    */
   async openNotifications({ timeout = DEFAULT_TIMEOUT }: { timeout?: number } = {}): Promise<void> {
-    const stack = callerStack()
-    const startedAt = Date.now()
-    await this.restore.register({ key: 'notification shade', undo: [{ shell: ['cmd', 'statusbar', 'collapse'] }] })
-    await this.tunnel.shell('cmd', 'statusbar', 'expand-notifications')
-    this.treeCache.invalidate()
-    await this.waiter.waitUntil(
-      (tree) => hasSystemUi(tree.nodes),
-      timeout,
-      'openNotifications() - waiting for the notification shade to open',
-      stack
-    )
-    this.emitSystem('openNotifications', undefined, startedAt)
+    return this.notifications.open(callerStack(), timeout)
   }
 
   /** Closes the notification shade and resolves once it is gone. */
   async closeNotifications({ timeout = DEFAULT_TIMEOUT }: { timeout?: number } = {}): Promise<void> {
-    const stack = callerStack()
-    const startedAt = Date.now()
-    await this.tunnel.shell('cmd', 'statusbar', 'collapse')
-    this.treeCache.invalidate()
-    await this.waiter.waitUntil(
-      (tree) => !hasSystemUi(tree.nodes),
-      timeout,
-      'closeNotifications() - waiting for the notification shade to close',
-      stack
-    )
-    await this.restore.forget('notification shade')
-    this.emitSystem('closeNotifications', undefined, startedAt)
+    return this.notifications.close(callerStack(), timeout)
   }
 
   /**
@@ -1204,8 +613,7 @@ export class Device {
    * expect(n).toMatchObject({ title: 'Order shipped', channel: 'orders', importance: 'high' })
    */
   async listNotifications(packageId?: string): Promise<NotificationInfo[]> {
-    const all = parseNotifications(await this.tunnel.shell('dumpsys', 'notification', '--noredact'))
-    return packageId ? all.filter((n) => n.packageName === packageId) : all
+    return this.notifications.list(packageId)
   }
 
   /**
@@ -1219,32 +627,10 @@ export class Device {
    */
   async waitForNotification(
     packageId: string,
-    match: string | RegExp | ((n: NotificationInfo) => boolean),
+    match: NotificationMatch,
     { timeout = DEFAULT_TIMEOUT }: { timeout?: number } = {}
   ): Promise<NotificationInfo> {
-    const stack = callerStack()
-    const test =
-      typeof match === 'function'
-        ? match
-        : (n: NotificationInfo) => (typeof match === 'string' ? n.title === match : match.test(n.title ?? ''))
-    const until = Date.now() + timeout
-    let seen = await this.notificationChanges(-1, NOTIFICATION_LISTENER_MS)
-    for (;;) {
-      const posted = await this.listNotifications(packageId)
-      const found = posted.find(test)
-      if (found) return found
-      if (Date.now() >= until) {
-        const list = posted.length
-          ? posted.map((n) => `    "${n.title ?? ''}"  ${n.text ?? ''}  (channel ${n.channel})`).join('\n')
-          : '    none'
-        const what = typeof match === 'function' ? 'the predicate' : String(match)
-        throw userError(
-          `Timed out after ${timeout}ms waiting for a notification from ${packageId} matching ${what}\n  Posted now:\n${list}`,
-          stack
-        )
-      }
-      seen = await this.nextNotificationChange(seen, until)
-    }
+    return this.notifications.waitFor(callerStack(), packageId, match, timeout)
   }
 
   /**
@@ -1253,19 +639,7 @@ export class Device {
    * system cancel them - call it before launching the app. Resolves once they are gone.
    */
   async clearNotifications(packageId: string, { timeout = DEFAULT_TIMEOUT }: { timeout?: number } = {}): Promise<void> {
-    const stack = callerStack()
-    const startedAt = Date.now()
-    this.relaunching(packageId)
-    const until = Date.now() + timeout
-    let seen = await this.notificationChanges(-1, NOTIFICATION_LISTENER_MS)
-    await this.forceStop(packageId)
-    while ((await this.listNotifications(packageId)).length > 0) {
-      if (Date.now() >= until) {
-        throw userError(`clearNotifications(${packageId}): notifications were still posted after ${timeout}ms`, stack)
-      }
-      seen = await this.nextNotificationChange(seen, until)
-    }
-    this.emitSystem('clearNotifications', packageId, startedAt)
+    return this.notifications.clear(callerStack(), packageId, timeout)
   }
 
   // ── Push messages (FCM) ────────────────────────────────────────────────────
@@ -1283,19 +657,7 @@ export class Device {
    * await device.sendPush({ token, data: { title: 'Flash sale', text: '20% off' } })                  // data message
    */
   async sendPush(message: PushMessage): Promise<string> {
-    const stack = callerStack()
-    this.requireFeature('push.fcm', 'sendPush()', 'Google Play services and a Firebase service account key', stack)
-    const startedAt = Date.now()
-    let name: string
-    try {
-      this.fcm ??= new FcmSender(loadServiceAccount(process.env[FCM_SERVICE_ACCOUNT_ENV]!))
-      name = await this.fcm.send(message)
-    } catch (err) {
-      throw userError(`sendPush(): ${(err as Error).message}`, stack)
-    }
-    const kind = message.title !== undefined || message.body !== undefined ? 'notification' : 'data'
-    this.emitSystem('sendPush', `${kind}: ${message.title ?? JSON.stringify(message.data ?? {})}`, startedAt)
-    return name
+    return this.push.send(callerStack(), message)
   }
 
   /**
@@ -1318,66 +680,7 @@ export class Device {
     logcat,
     timeout = PUSH_TIMEOUT_MS,
   }: { request?: string; logcat?: { packageId: string; tag: string }; timeout?: number } = {}): Promise<string> {
-    const stack = callerStack()
-    const startedAt = Date.now()
-    let token: string | null
-    if (logcat) {
-      token = await this.fcmTokenFromLogcat(logcat.packageId, logcat.tag, timeout, stack)
-    } else {
-      const req = await this.waitForRequest(request, { timeout })
-      token = tokenFromBody(req.body)
-      if (!token) {
-        throw userError(
-          `waitForFcmToken(): ${request} arrived but its body has no FCM token: ${req.body.slice(0, 200)}`,
-          stack
-        )
-      }
-    }
-    this.emitSystem('waitForFcmToken', `${token.slice(0, 12)}…`, startedAt)
-    return token
-  }
-
-  private async fcmTokenFromLogcat(packageId: string, tag: string, timeout: number, stack: string): Promise<string> {
-    const until = Date.now() + timeout
-    for (;;) {
-      const pid = (await this.tunnel.shell('pidof', packageId)).trim().split(/\s+/)[0]
-      if (pid) {
-        const log = await this.tunnel.shell('logcat', '-d', '-v', 'raw', `--pid=${pid}`, '-s', `${tag}:*`)
-        const tokens = log.match(new RegExp(FCM_TOKEN_PATTERN.source, 'g'))
-        if (tokens?.length) return tokens[tokens.length - 1]!
-      }
-      if (Date.now() >= until) {
-        throw userError(
-          `waitForFcmToken(): no FCM token in ${packageId}'s log (tag ${tag}) after ${timeout}ms` +
-            (pid ? '' : ` - ${packageId} is not running`),
-          stack
-        )
-      }
-      await new Promise((r) => setTimeout(r, NOTIFICATION_POLL_MS))
-    }
-  }
-
-  /**
-   * How often notifications changed so far, once the count exceeds `after` (-1:
-   * at once), as the daemon's notification listener reports them; null when the
-   * listener is unavailable or `timeout` passed.
-   */
-  private async notificationChanges(after: number, timeout: number): Promise<number | null> {
-    const res = await this.grpc.awaitNotificationChange({ after, timeout_ms: Math.max(0, timeout) })
-    return res.available ? res.changes : null
-  }
-
-  /**
-   * Waits for the next notification change after `seen` (at most until `until`)
-   * and returns the new count. Without a listener (`seen` null) - some vendor
-   * builds refuse it - it re-checks after NOTIFICATION_POLL_MS instead.
-   */
-  private async nextNotificationChange(seen: number | null, until: number): Promise<number | null> {
-    if (seen === null) {
-      await new Promise((r) => setTimeout(r, NOTIFICATION_POLL_MS))
-      return null
-    }
-    return (await this.notificationChanges(seen, until - Date.now())) ?? seen
+    return this.push.waitForToken(callerStack(), { request, logcat, timeout })
   }
 
   // ── Installing and updating the app ────────────────────────────────────────
@@ -1395,11 +698,7 @@ export class Device {
     apk: string | string[],
     { grantPermissions = false, timeout = INSTALL_TIMEOUT_MS }: { grantPermissions?: boolean; timeout?: number } = {}
   ): Promise<void> {
-    const stack = callerStack()
-    const startedAt = Date.now()
-    await this.uninstallApp(packageId)
-    await this.install(packageId, apk, [...(grantPermissions ? ['-g'] : [])], timeout, 'installApp', stack)
-    this.emitSystem('installApp', `${packageId} ← ${apkLabel(apk)}`, startedAt)
+    return this.apps.installApp(callerStack(), packageId, apk, { grantPermissions, timeout })
   }
 
   /**
@@ -1420,21 +719,12 @@ export class Device {
       timeout = INSTALL_TIMEOUT_MS,
     }: { downgrade?: boolean; grantPermissions?: boolean; timeout?: number } = {}
   ): Promise<void> {
-    const stack = callerStack()
-    const startedAt = Date.now()
-    const flags = ['-r', ...(downgrade ? ['-d'] : []), ...(grantPermissions ? ['-g'] : [])]
-    await this.install(packageId, apk, flags, timeout, 'updateApp', stack)
-    this.emitSystem('updateApp', `${packageId} ← ${apkLabel(apk)}`, startedAt)
+    return this.apps.updateApp(callerStack(), packageId, apk, { downgrade, grantPermissions, timeout })
   }
 
   /** Uninstalls `packageId` with its data; does nothing when it is not installed. */
   async uninstallApp(packageId: string): Promise<void> {
-    const startedAt = Date.now()
-    this.relaunching(packageId)
-    if (!(await this.appInfo(packageId))) return
-    await this.tunnel.shell('pm', 'uninstall', packageId)
-    this.treeCache.invalidate()
-    this.emitSystem('uninstallApp', packageId, startedAt)
+    return this.apps.uninstallApp(packageId)
   }
 
   /**
@@ -1444,58 +734,14 @@ export class Device {
    * const info = await device.appInfo(APP)   // { versionCode: 2, versionName: '2.0', debuggable: true, installer: null, … }
    */
   async appInfo(packageId: string): Promise<AppInfo | null> {
-    return parseAppInfo(packageId, await this.tunnel.shell('dumpsys', 'package', packageId))
-  }
-
-  private async install(
-    packageId: string,
-    apk: string | string[],
-    flags: string[],
-    timeout: number,
-    method: string,
-    stack: string
-  ): Promise<void> {
-    const apks = Array.isArray(apk) ? apk : [apk]
-    const label = `${method}(${packageId}, ${apkLabel(apk)})`
-    const missing = apks.filter((f) => !existsSync(f))
-    if (missing.length) throw userError(`${label}: ${missing.join(', ')} does not exist`, stack)
-    // Installing kills the app's process; that is not a crash.
-    this.relaunching(packageId)
-    const args = [
-      ...(this.tunnel.serial ? ['-s', this.tunnel.serial] : []),
-      apks.length > 1 ? 'install-multiple' : 'install',
-      ...flags,
-      ...apks.map((f) => path.resolve(f)),
-    ]
-    let output: string
-    try {
-      const { stdout, stderr } = await execAdb(args, { timeout })
-      output = `${stdout}\n${stderr}`
-    } catch (err) {
-      const e = err as { stdout?: string; stderr?: string; killed?: boolean; message: string }
-      if (e.killed) throw userError(`${label}: timed out after ${timeout}ms`, stack)
-      output = `${e.stdout ?? ''}\n${e.stderr ?? ''}\n${e.message}`
-    }
-    const result = parseInstallResult(output)
-    if (!result.ok) {
-      const why = explainInstallFailure(result.code)
-      throw userError(
-        `${label} failed: ${result.code}${result.detail ? ` (${result.detail})` : ''}${why ? `\n  ${why}` : ''}`,
-        stack
-      )
-    }
-    this.treeCache.invalidate()
-    this.waiter.clearAppFailure()
-    if (!(await this.appInfo(packageId))) {
-      throw userError(`${label}: the install succeeded but ${packageId} is not installed - is it the right APK?`, stack)
-    }
+    return this.apps.appInfo(packageId)
   }
 
   async goBack(): Promise<void> {
     const stack = callerStack()
     const res = await this.grpc.goBack()
     if (!res.success) throw userError('goBack(): the Back action was not delivered', stack)
-    this.emitAction({
+    this.deviceEvents.emitAction({
       action: 'goBack',
       durationMs: res.finished_at && res.started_at ? res.finished_at - res.started_at : undefined,
     })
@@ -1534,18 +780,7 @@ export class Device {
       timeout?: number
     } = {}
   ): Promise<void> {
-    const stack = callerStack()
-    this.relaunching(packageId)
-    await this.forceStop(packageId)
-    this[HOLD_REQUESTS](false)
-    if (clearData) await this.clearData(packageId)
-    for (const permission of permissions) {
-      if (!permissionExists(permission, this.info.sdkInt)) continue
-      const out = await this.tunnel.shell('pm', 'grant', packageId, permission)
-      if (out.trim()) throw userError(`resetApp(${packageId}): granting ${permission} failed: ${out.trim()}`, stack)
-    }
-    if (!launch) return
-    await this.launchAfterStop(packageId, timeout, `resetApp(${packageId})`, stack, this.launchExtras(extras))
+    return this.apps.resetApp(callerStack(), packageId, { clearData, permissions, launch, extras, timeout })
   }
 
   /**
@@ -1571,26 +806,7 @@ export class Device {
       timeout = LAUNCH_TIMEOUT_MS,
     }: { restart?: boolean; extras?: Record<string, ExtraValue>; timeout?: number } = {}
   ): Promise<void> {
-    const stack = callerStack()
-    this.relaunching(packageId)
-    const label = `launchApp(${packageId})`
-    const allExtras = this.launchExtras(extras)
-    if (restart || extras !== undefined) {
-      await this.forceStop(packageId)
-      this[HOLD_REQUESTS](false)
-      await this.launchAfterStop(packageId, timeout, label, stack, allExtras)
-      return
-    }
-    this[HOLD_REQUESTS](false)
-    // A launch that starts the process is a cold start: it needs the extras too.
-    if (Object.keys(allExtras).length && !(await this.isProcessAlive(packageId))) {
-      await this.launchAfterStop(packageId, timeout, label, stack, allExtras)
-      return
-    }
-    const startedAt = Date.now()
-    await this.startLauncherActivity(packageId, label, stack)
-    await this.waitForForeground(packageId, timeout, label, stack)
-    this.emitSystem('launch', packageId, startedAt)
+    return this.apps.launchApp(callerStack(), packageId, { restart, extras, timeout })
   }
 
   /**
@@ -1601,8 +817,7 @@ export class Device {
    * await device.stopApp('com.nova.testapp')
    */
   async stopApp(packageId: string): Promise<void> {
-    await this.forceStop(packageId)
-    this.treeCache.invalidate()
+    return this.apps.stopApp(packageId)
   }
 
   /**
@@ -1612,218 +827,7 @@ export class Device {
    * await device.launchActivity('com.example.app/.LoginActivity')
    */
   async launchActivity(component: string, { timeout = LAUNCH_TIMEOUT_MS }: { timeout?: number } = {}): Promise<void> {
-    const stack = callerStack()
-    const packageId = component.split('/')[0]!
-    this.relaunching(packageId)
-    this[HOLD_REQUESTS](false)
-    const startedAt = Date.now()
-    const out = await this.tunnel.shell('am', 'start', '-n', component)
-    if (out.includes('Error')) throw userError(`launchActivity(${component}) failed: ${out.trim()}`, stack)
-    await this.waitForForeground(packageId, timeout, `launchActivity(${component})`, stack)
-    this.emitSystem('launch', component, startedAt)
-  }
-
-  /** The caller's extras plus those moblight adds to every cold launch. */
-  private launchExtras(extras: Record<string, ExtraValue> = {}): Record<string, ExtraValue> {
-    // Proxy mode reaches the app through the device's proxy, not a URL of its own.
-    return this.apiEnabled && !this.proxySettings
-      ? { [this.apiConfig.extra]: this.apiBaseUrl, ...extras }
-      : { ...extras }
-  }
-
-  /** Marks `packageId` as an app under test and clears a crash/ANR recorded for the previous launch. */
-  private relaunching(packageId: string): void {
-    this.appPackages.add(packageId)
-    this.waiter.clearAppFailure()
-  }
-
-  /** A package this session launched, or one with nodes on screen right now. */
-  private isAppUnderTest(packageName: string): boolean {
-    if (this.appPackages.has(packageName)) return true
-    return this.treeCache.query({}).some((n) => n.package_name === packageName)
-  }
-
-  /**
-   * Resolves once `packageId` owns the foreground window - or a permission
-   * dialog is showing, since apps commonly request permissions on launch.
-   * Until then the tree still shows whatever was on screen before (launcher,
-   * previous app), so a non-empty tree is not enough.
-   */
-  private async startLauncherActivity(packageId: string, label: string, stack: string): Promise<void> {
-    const out = await this.tunnel.shell('monkey', '-p', packageId, '-c', 'android.intent.category.LAUNCHER', '1')
-    if (!out.includes('Events injected: 1')) throw userError(`${label} failed: ${out.trim()}`, stack)
-  }
-
-  /** Starts the launcher activity with `am start`, which - unlike `monkey` - can pass intent extras. */
-  private async startWithExtras(
-    packageId: string,
-    extras: Record<string, ExtraValue>,
-    label: string,
-    stack: string
-  ): Promise<void> {
-    const resolved = await this.tunnel.shell(
-      'cmd',
-      'package',
-      'resolve-activity',
-      '--brief',
-      '-a',
-      'android.intent.action.MAIN',
-      '-c',
-      'android.intent.category.LAUNCHER',
-      packageId
-    )
-    const component = parseResolvedActivity(resolved)
-    if (!component) throw userError(`${label} failed: ${packageId} has no launcher activity - is it installed?`, stack)
-    const out = await this.tunnel.shell('am', 'start', '-n', component, ...extraArgs(extras))
-    if (/^Error|Exception/m.test(out)) throw userError(`${label} failed: ${out.trim()}`, stack)
-  }
-
-  /** Starts the app's launcher activity - with `extras`, through `am start` - and waits for it on screen. */
-  private async launchAfterStop(
-    packageId: string,
-    timeout: number,
-    label: string,
-    stack: string,
-    extras: Record<string, ExtraValue> = {}
-  ): Promise<void> {
-    const startedAt = Date.now()
-    if (Object.keys(extras).length) await this.startWithExtras(packageId, extras, label, stack)
-    else await this.startLauncherActivity(packageId, label, stack)
-    await this.waitForForeground(packageId, timeout, label, stack)
-    this.emitSystem('launch', packageId, startedAt)
-  }
-
-  /**
-   * What to add to a launch timeout: a screen that is off (the app starts behind
-   * the lock screen, invisible), an "isn't responding" dialog over it, or else
-   * the window that is in front instead. The focus is read from `dumpsys window
-   * displays`: the full dump starts with the windows of the last ANR, long gone.
-   */
-  private async launchTimeoutHint(): Promise<string> {
-    const out = await this.tunnel
-      .shellScript('dumpsys power | grep mWakefulness=; dumpsys window displays | grep -m1 mCurrentFocus=; true')
-      .catch(() => '')
-    const state = parseWakefulness(out)
-    if (state && state !== 'Awake') {
-      return (
-        `\n\n  The device's screen is off (${state}), so the app started behind the lock screen.` +
-        `\n  Wake it first (device.unlock()), or keep it on while charging: adb shell svc power stayon true`
-      )
-    }
-    if (isAnrDialogPresent({ nodes: this.treeCache.query({}) })) {
-      return (
-        `\n\n  An "isn't responding" dialog covers the screen, and Android hides the windows behind it.` +
-        `\n  Dismiss such dialogs as they appear:  device.on('anr', (dialog) => dialog.close())`
-      )
-    }
-    const front = describeFrontWindow(this.treeCache.query({}))
-    const focus = /mCurrentFocus=(.*)/.exec(out)?.[1]?.trim()
-    const lines = [front && `In front instead: ${front}`, focus && focus !== 'null' && `Focused window: ${focus}`]
-    return lines
-      .filter(Boolean)
-      .map((l) => `\n\n  ${l}`)
-      .join('')
-  }
-
-  /**
-   * Shows the system permission dialogs in English for this session (Android 13+,
-   * per-app language of the permission controller), so `PermissionDialog` finds
-   * its buttons by their English labels and dialogs read the same on every
-   * device. Put back on disconnect.
-   */
-  private async permissionDialogsInEnglish(): Promise<void> {
-    if (this.info.sdkInt < 33) return
-    const pkg = parseResolvedActivity(
-      await this.tunnel
-        .shell('cmd', 'package', 'resolve-activity', '--brief', '-a', 'android.content.pm.action.REQUEST_PERMISSIONS')
-        .catch(() => '')
-    )?.split('/')[0]
-    if (!pkg) return
-    const previous = parseAppLocales(await this.tunnel.shell('cmd', 'locale', 'get-app-locales', pkg).catch(() => ''))
-    if (previous === null || previous.startsWith('en')) return
-    await this.tunnel.shell('cmd', 'locale', 'set-app-locales', pkg, '--locales', 'en-US')
-    this.permissionLocale = { packageName: pkg, previous }
-  }
-
-  /**
-   * `pm clear`. On Android 14+ clearing an app that still has a task removes the
-   * task at once but kills its process only when the removal's destroy timeout
-   * fires, ~1 s later - and that kill takes a process launched in between with
-   * it. So the clear returns once the system logs that timeout.
-   */
-  private async clearData(packageId: string): Promise<void> {
-    const hasTask = this.info.sdkInt >= 34 && (await this.tunnel.shell('am', 'stack', 'list')).includes(`${packageId}/`)
-    if (!hasTask) {
-      await this.tunnel.shell('pm', 'clear', packageId)
-      return
-    }
-    const removed = `Destroy timeout of remove-task.*A=[0-9]+:${packageId.replace(/\./g, '\\.')}}`
-    await this.tunnel.shellScript(
-      `t="$(date '+%m-%d %H:%M:%S.%3N')"; pm clear ${packageId} >/dev/null; ` +
-        `timeout ${REMOVE_TASK_WAIT_S} logcat -T "$t" -m 1 -s ActivityTaskManager:I -e '${removed}' >/dev/null; true`
-    )
-  }
-
-  private async forceStop(packageId: string): Promise<void> {
-    const windows = this.treeCache
-      .query({})
-      .filter((n) => n.package_name === packageId && n.window_id != null)
-      .map((n) => n.window_id!)
-    this.stoppedWindows.set(packageId, new Set(windows))
-    await this.tunnel.shell('am', 'force-stop', packageId)
-  }
-
-  /** True while `packageId` has a running process. `pidof` exits 1 when it has none - the usual case after a stop. */
-  private async isProcessAlive(packageId: string): Promise<boolean> {
-    try {
-      return (await this.tunnel.shell('pidof', packageId)).trim() !== ''
-    } catch (err) {
-      if ((err as { code?: unknown }).code === 1) return false
-      throw err
-    }
-  }
-
-  /**
-   * Waits until the app is on screen - or a permission dialog, which apps
-   * commonly show at launch. Android's "built for an older version of Android"
-   * warning is closed on the way: it is not part of the app.
-   */
-  private async waitForForeground(packageId: string, timeout: number, label: string, stack: string): Promise<void> {
-    this.treeCache.invalidate()
-    const stale = this.stoppedWindows.get(packageId)
-    const deadline = Date.now() + timeout
-    const waitLabel = `${label} - waiting for the app to reach the foreground`
-    try {
-      for (;;) {
-        await this.waiter.waitUntil(
-          (tree) =>
-            tree.nodes.some((n) => n.package_name === packageId && !stale?.has(n.window_id ?? -1)) ||
-            isPermissionDialogPresent(tree) ||
-            oldSdkWarningButton(tree.nodes) !== null,
-          Math.max(0, deadline - Date.now()),
-          waitLabel,
-          stack
-        )
-        const ok = oldSdkWarningButton(this.treeCache.query({}))
-        if (!ok) break
-        const startedAt = Date.now()
-        await this.grpc.tap({ x: (ok.bounds.left + ok.bounds.right) / 2, y: (ok.bounds.top + ok.bounds.bottom) / 2 })
-        await this.waiter.waitUntil(
-          (tree) => oldSdkWarningButton(tree.nodes) === null,
-          Math.max(0, deadline - Date.now()),
-          waitLabel,
-          stack
-        )
-        this.emitSystem('dismissDialog', '"built for an older version of Android"', startedAt)
-      }
-      this.stoppedWindows.delete(packageId)
-    } catch (err) {
-      if (!(err instanceof Error) || !err.message.startsWith('Timed out after')) throw err
-      throw userError(
-        `Timed out after ${timeout}ms\n\n  ${label} - waiting for the app to reach the foreground${await this.launchTimeoutHint()}`,
-        stack
-      )
-    }
+    return this.apps.launchActivity(callerStack(), component, timeout)
   }
 
   /**
@@ -1854,20 +858,7 @@ export class Device {
    * await device.waitForNavigation({ to: 'screen_dashboard' })
    */
   waitForNavigation({ to, timeout = DEFAULT_TIMEOUT }: { to: string; timeout?: number }): Promise<void> {
-    if (this._currentLabel === to) return Promise.resolve()
-    return new Promise<void>((resolve, reject) => {
-      const onNav = (event: NavigationEvent) => {
-        if (event.toLabel !== to) return
-        clearTimeout(timer)
-        this.publicEmitter.off('navigation', onNav)
-        resolve()
-      }
-      const timer = setTimeout(() => {
-        this.publicEmitter.off('navigation', onNav)
-        reject(new Error(`Timed out after ${timeout}ms waiting for navigation to "${to}"`))
-      }, timeout)
-      this.publicEmitter.on('navigation', onNav)
-    })
+    return this.deviceEvents.waitForNavigation(to, timeout)
   }
 
   /**
@@ -1978,17 +969,11 @@ export class Device {
   }
 
   async disconnect(): Promise<void> {
-    if (this.permissionLocale) {
-      const { packageName, previous } = this.permissionLocale
-      await this.tunnel.shell('cmd', 'locale', 'set-app-locales', packageName, '--locales', previous).catch(() => {})
-    }
+    await this.permissions.restoreDialogLanguage()
     this.diagnosticsStream?.stop()
     this.events.stop()
     this.grpc.close()
-    if (this.mock) {
-      await this.mock.close()
-      await this.tunnel.adb('reverse', '--remove', `tcp:${this.apiConfig.devicePort}`).catch(() => {})
-    }
+    await this.api.close()
     await this.tunnel.close()
   }
 
@@ -2003,14 +988,12 @@ export class Device {
    * device.on('permission', dialog => dialog.allow())
    */
   on<K extends keyof DeviceEventMap>(type: K, handler: DeviceEventMap[K]): void {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    this.publicEmitter.on(type, handler as any)
+    this.deviceEvents.on(type, handler)
   }
 
   /** Remove a listener registered with `on()`. */
   off<K extends keyof DeviceEventMap>(type: K, handler: DeviceEventMap[K]): void {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    this.publicEmitter.off(type, handler as any)
+    this.deviceEvents.off(type, handler)
   }
 
   /**
@@ -2029,35 +1012,7 @@ export class Device {
       | ((value: Parameters<DeviceEventMap[K]>[0]) => boolean | Promise<boolean>)
       | { predicate?: (value: Parameters<DeviceEventMap[K]>[0]) => boolean | Promise<boolean>; timeout?: number }
   ): Promise<Parameters<DeviceEventMap[K]>[0]> {
-    const { predicate, timeout = DEFAULT_TIMEOUT } =
-      typeof optionsOrPredicate === 'function'
-        ? { predicate: optionsOrPredicate, timeout: DEFAULT_TIMEOUT }
-        : (optionsOrPredicate ?? {})
-
-    const stack = callerStack()
-
-    return new Promise<Parameters<DeviceEventMap[K]>[0]>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.publicEmitter.off(event as string, handler)
-        reject(userError(`waitForEvent('${String(event)}') timed out after ${timeout}ms`, stack))
-      }, timeout)
-
-      const handler = async (value: Parameters<DeviceEventMap[K]>[0]) => {
-        try {
-          if (!predicate || (await predicate(value))) {
-            clearTimeout(timer)
-            this.publicEmitter.off(event as string, handler)
-            resolve(value)
-          }
-        } catch (err) {
-          clearTimeout(timer)
-          this.publicEmitter.off(event as string, handler)
-          reject(err)
-        }
-      }
-
-      this.publicEmitter.on(event as string, handler)
-    })
+    return this.deviceEvents.waitForEvent(callerStack(), event, optionsOrPredicate)
   }
 
   /**
@@ -2072,21 +1027,7 @@ export class Device {
    * await dialog.allowWhileUsing()
    */
   waitForPermission(permission?: AndroidPermission, timeout = 10_000): Promise<PermissionDialog> {
-    const stack = callerStack()
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.publicEmitter.off('permission', handler)
-        const what = permission ? `'${permission}' permission` : 'permission dialog'
-        reject(userError(`waitForPermission: no ${what} appeared within ${timeout}ms`, stack))
-      }, timeout)
-      const handler = (dialog: PermissionDialog) => {
-        if (permission && dialog.permission !== permission) return
-        clearTimeout(timer)
-        this.publicEmitter.off('permission', handler)
-        resolve(dialog)
-      }
-      this.publicEmitter.on('permission', handler)
-    })
+    return this.deviceEvents.waitForPermission(callerStack(), permission, timeout)
   }
 
   /**
@@ -2100,10 +1041,7 @@ export class Device {
    * await device.grantPermission('com.example.app', 'android.permission.CAMERA')
    */
   async grantPermission(packageId: string, permission: string): Promise<void> {
-    const stack = callerStack()
-    if (!permissionExists(permission, this.info.sdkInt)) return
-    const out = await this.tunnel.shell('pm', 'grant', packageId, permission)
-    if (out.trim()) throw userError(`grantPermission(${packageId}, ${permission}) failed: ${out.trim()}`, stack)
+    return this.permissions.grant(callerStack(), packageId, permission)
   }
 
   /**
@@ -2113,32 +1051,6 @@ export class Device {
    * await device.revokePermission('com.example.app', 'android.permission.CAMERA')
    */
   async revokePermission(packageId: string, permission: string): Promise<void> {
-    const stack = callerStack()
-    if (!permissionExists(permission, this.info.sdkInt)) {
-      const minSdk = permissionMinSdk(permission)
-      throw unsupported(
-        `revokePermission(${packageId}, ${permission}): the permission was added in API ${minSdk}; ` +
-          `on API ${this.info.sdkInt} what it guards is always allowed, so it cannot be revoked.\n` +
-          `  Skip this test there:  if (device.info.sdkInt < ${minSdk}) skip()`,
-        stack
-      )
-    }
-    const out = await this.tunnel.shell('pm', 'revoke', packageId, permission)
-    if (out.trim()) throw userError(`revokePermission(${packageId}, ${permission}) failed: ${out.trim()}`, stack)
+    return this.permissions.revoke(callerStack(), packageId, permission)
   }
-}
-
-/** True when a node of the notification shade (System UI) is in the tree. */
-function hasSystemUi(nodes: AccessibilityNode[]): boolean {
-  return nodes.some((n) => n.package_name === SYSTEM_UI || hasSystemUi(n.children))
-}
-
-/** The APK file name(s), for messages and the trace. */
-function apkLabel(apk: string | string[]): string {
-  return (Array.isArray(apk) ? apk : [apk]).map((f) => path.basename(f)).join(' + ')
-}
-
-/** Host names compare case-insensitively. */
-function lower(hosts: string[] = []): string[] {
-  return hosts.map((h) => h.toLowerCase())
 }

@@ -23,6 +23,7 @@ import {
 import type { NetworkEvent } from './api/MockServer.js'
 import { RequestClient } from './api/RequestClient.js'
 import { requestConfigFromEnv } from './api/config.js'
+import { slug } from './utils/slug.js'
 import type { DiagnosticEvent } from './generated/device.js'
 import AdmZip from 'adm-zip'
 
@@ -171,13 +172,6 @@ type TraceEntry =
   | SystemTraceEntry
   | NetworkTraceEntry
   | ScreenshotTraceEntry
-
-function slug(s: string): string {
-  return s
-    .replace(/[^a-z0-9]+/gi, '_')
-    .replace(/^_|_$/g, '')
-    .toLowerCase()
-}
 
 /**
  * The trace's file name. Built from Vitest's full name (file path, describe
@@ -1022,22 +1016,24 @@ function streamFailure(devices: Device[]): string | null {
   return null
 }
 
+/** A test body as Vitest calls it: the test's fixtures first. */
+type TestBody = (this: unknown, fixtures: object, ...rest: unknown[]) => unknown
+
+/** The devices a test body uses, and its `reset()` bound to them when one is configured. */
+type UsedDevices = { devices: Device[]; reset?: () => Promise<void> }
+
 /** Wrap a test body so it retries on transient errors. */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function makeRetryBody<F extends (this: unknown, ...args: any[]) => Promise<void>>(
-  fn: F,
+function makeRetryBody(
+  fn: TestBody,
   opts: {
     retries: number
     shouldRetry: (err: unknown) => boolean
     retryState: { count: number }
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    getDevices: (args: Parameters<F>) => { devices: Device[]; resetArg: any }
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    reset?: (arg: any) => Promise<void>
+    usedDevices: (fixtures: object) => UsedDevices
   }
-): F {
-  const wrapped = async function (this: unknown, ...args: Parameters<F>) {
-    const { devices, resetArg } = opts.getDevices(args)
+): TestBody {
+  const wrapped = async function (this: unknown, ...args: Parameters<TestBody>) {
+    const { devices, reset } = opts.usedDevices(args[0])
     for (let attempt = 0; ; attempt++) {
       const failure = streamFailure(devices)
       if (failure) throw new Error(failure)
@@ -1055,14 +1051,12 @@ function makeRetryBody<F extends (this: unknown, ...args: any[]) => Promise<void
         }
         if (attempt >= opts.retries || !opts.shouldRetry(err)) throw err
         const noReset =
-          opts.reset || devices.length === 0
-            ? ''
-            : ' (no reset() configured - it starts from the screen this attempt left)'
+          reset || devices.length === 0 ? '' : ' (no reset() configured - it starts from the screen this attempt left)'
         process.stderr.write(`[moblight] retry ${attempt + 1}/${opts.retries}${noReset} - ${(err as Error).message}\n`)
         // A test that never used a device has nothing to reset.
-        if (opts.reset && devices.length > 0) {
+        if (reset && devices.length > 0) {
           try {
-            await opts.reset(resetArg)
+            await reset()
           } catch (e) {
             throw new Error(`reset() failed during retry ${attempt + 1}: ${(e as Error).message}`)
           }
@@ -1072,7 +1066,7 @@ function makeRetryBody<F extends (this: unknown, ...args: any[]) => Promise<void
   }
   // Vitest reads the fixtures a test uses from its source (`({ device }) => …`), so show it the original.
   Object.defineProperty(wrapped, 'toString', { value: () => fn.toString() })
-  return wrapped as F
+  return wrapped
 }
 
 /**
@@ -1080,31 +1074,29 @@ function makeRetryBody<F extends (this: unknown, ...args: any[]) => Promise<void
  * wrapper (retries, end-of-test checks) around direct calls and named variants
  * (`.only`, `.skip`, …). `.extend` and `.each` are passed through unchanged.
  */
-function withRetryProxy<T extends object>(
+function withRetryProxy<T extends (...args: never[]) => unknown>(
   t: T,
   helpers: Record<string, unknown>,
-  retries: number,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  wrap: (fn: any) => any
+  wrap: (fn: TestBody) => TestBody
 ): T {
+  // `test(name, fn, options)` and its variants all take the body second.
+  const wrapBody = (args: unknown[]): unknown[] =>
+    typeof args[1] === 'function' ? [args[0], wrap(args[1] as TestBody), ...args.slice(2)] : args
   return new Proxy(t, {
-    apply(target, thisArg, [name, fn, opts]) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      return Reflect.apply(target as any, thisArg, [name, typeof fn === 'function' ? wrap(fn) : fn, opts])
+    apply(target, thisArg, args: unknown[]) {
+      return Reflect.apply(target, thisArg, wrapBody(args))
     },
-    get(target, prop: string) {
-      if (prop in helpers) return helpers[prop]
-      const val = Reflect.get(target, prop)
+    get(target, prop) {
+      if (typeof prop === 'string' && prop in helpers) return helpers[prop]
+      const val: unknown = Reflect.get(target, prop)
       if (typeof val !== 'function' || prop === 'extend' || prop === 'each') return val
       return new Proxy(val, {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        apply(subTarget, subThis, args: any[]) {
-          if (typeof args[1] === 'function') args[1] = wrap(args[1])
-          return Reflect.apply(subTarget, subThis, args)
+        apply(subTarget, subThis, args: unknown[]) {
+          return Reflect.apply(subTarget, subThis, wrapBody(args))
         },
       })
     },
-  }) as T
+  })
 }
 
 /**
@@ -1136,8 +1128,9 @@ export function makeTest<const Names extends readonly string[]>(
   options: MultiDeviceMakeTestOptions<Names>
 ): MultiDeviceTest<Names>
 export function makeTest(options?: MakeTestOptions): MoblightTest
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<readonly string[]> {
+export function makeTest(
+  options: MakeTestOptions | MultiDeviceMakeTestOptions<readonly string[]> = {}
+): MoblightTest | MultiDeviceTest<readonly string[]> {
   // Priority: explicit options > _globalDefaults > env vars > built-in defaults.
   const envTraceMode = process.env.MOBLIGHT_TRACE_MODE as TraceMode | undefined
   const envScreenshots = process.env.MOBLIGHT_SCREENSHOTS as 'off' | 'on-failure' | 'on-action' | undefined
@@ -1146,10 +1139,9 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
   const envVerbose =
     process.env.MOBLIGHT_VERBOSE === 'true' ? true : process.env.MOBLIGHT_VERBOSE === 'false' ? false : undefined
 
-  const merged = { ..._globalDefaults, ...options }
-
-  if (Array.isArray(merged.devices) && merged.devices.length >= 2) {
-    const deviceNames = merged.devices as readonly string[]
+  if (options.devices && options.devices.length >= 2) {
+    const merged = { ..._globalDefaults, ...options } as MultiDeviceMakeTestOptions<readonly string[]>
+    const deviceNames = merged.devices
     const {
       serials: serialsOption = {} as Record<string, string>,
       config = {},
@@ -1167,14 +1159,15 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
     } = merged
     const retryState = { count: 0 }
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const fixtureSpec: Record<string, any> = {}
+    // Built by name - one fixture per device - so Vitest's typed `extend()` cannot check it.
+    const fixtureSpec: Record<string, [(context: never, use: never) => Promise<void>, { auto?: true; scope: 'test' }]> =
+      {}
 
     const traceOptions: TraceOptions = { traceDir, traceMode, verbose, screenshots, retryState }
 
     fixtureSpec['_run'] = [
       async ({ task }: { task: TaskInfo }, use: (run: TestRun) => Promise<void>) => runTest(task, traceOptions, use),
-      { auto: true },
+      { auto: true, scope: 'test' },
     ]
 
     fixtureSpec['_needsDevice'] = [
@@ -1193,8 +1186,7 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
           runDeviceTest({
             devicesByName: devicesMap,
             guardArg: Object.fromEntries(devicesMap) as Record<string, Device>,
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            guards: { stateCheck, reset, skipResetIf } as any,
+            guards: { stateCheck, reset, skipResetIf },
             api,
             run: _run,
             task,
@@ -1223,8 +1215,7 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
       ]
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const mt = base.extend<MultiDeviceFixtures<readonly string[]>>(fixtureSpec as any)
+    const mt = base.extend<MultiDeviceFixtures<readonly string[]>>(fixtureSpec as never)
 
     const multiHelpers = {
       makeTest: (overrides: MakeTestOptions = {}) =>
@@ -1253,24 +1244,23 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
       ...vitestHooks,
     } as const
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const wrapMulti = (fn: (...args: any[]) => Promise<void>) =>
+    const wrapMulti = (fn: TestBody) =>
       makeRetryBody(fn, {
         retries,
         shouldRetry: retryOn ?? defaultShouldRetry,
         retryState,
-        getDevices: (args) => {
-          const { _devicesMap } = args[0] as { _devicesMap?: Map<string, Device> }
-          if (!_devicesMap) return { devices: [], resetArg: undefined }
-          return { devices: [..._devicesMap.values()], resetArg: Object.fromEntries(_devicesMap) }
+        usedDevices: (fixtures) => {
+          const { _devicesMap } = fixtures as { _devicesMap?: Map<string, Device> }
+          if (!_devicesMap) return { devices: [] }
+          const named = Object.fromEntries(_devicesMap)
+          return { devices: [..._devicesMap.values()], reset: reset && (() => reset(named)) }
         },
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        reset: reset as any,
       })
 
-    return withRetryProxy(mt, multiHelpers, retries, wrapMulti) as MultiDeviceTest<readonly string[]>
+    return withRetryProxy(mt, multiHelpers, wrapMulti) as MultiDeviceTest<readonly string[]>
   }
 
+  const merged: MakeTestOptions = { ..._globalDefaults, ...(options as MakeTestOptions) }
   const {
     serial,
     scope = 'test',
@@ -1359,20 +1349,18 @@ export function makeTest(options: any = {}): MoblightTest | MultiDeviceTest<read
     ...vitestHooks,
   } as const
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const wrapSingle = (fn: (...args: any[]) => Promise<void>) =>
+  const wrapSingle = (fn: TestBody) =>
     makeRetryBody(fn, {
       retries,
       shouldRetry: retryOn ?? defaultShouldRetry,
       retryState,
-      getDevices: (args) => {
-        const { device } = args[0] as { device?: Device }
-        return { devices: device ? [device] : [], resetArg: device }
+      usedDevices: (fixtures) => {
+        const { device } = fixtures as { device?: Device }
+        return device ? { devices: [device], reset: reset && (() => reset(device)) } : { devices: [] }
       },
-      reset,
     })
 
-  return withRetryProxy(t, helpers, retries, wrapSingle) as MoblightTest
+  return withRetryProxy(t, helpers, wrapSingle) as MoblightTest
 }
 
 /** Pre-built test with default settings (per-test device, first available serial). */

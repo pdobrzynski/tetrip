@@ -1,14 +1,10 @@
-async function loadInternal(): Promise<typeof import('@moblight/client/internal')> {
-  return await import('@moblight/client/internal')
-}
-
 /** Runs adb (resolved the same way as the client: ANDROID_HOME, default SDK paths, then PATH). */
 export async function execAdb(args: string[]): Promise<{ stdout: string; stderr: string }> {
-  return (await loadInternal()).execAdb(args)
+  return (await import('@moblight/client/internal')).execAdb(args)
 }
 
 export async function adbPath(): Promise<string> {
-  return (await loadInternal()).adbPath()
+  return (await import('@moblight/client/internal')).adbPath()
 }
 
 /** Lists devices in the `device` state. Exits with a clear message when adb itself is unavailable. */

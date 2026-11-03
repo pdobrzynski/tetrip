@@ -11,7 +11,7 @@ export interface ApiConfig {
 }
 
 export const DEFAULT_API_DEVICE_PORT = 8765
-export const DEFAULT_API_EXTRA = 'baseUrl'
+const DEFAULT_API_EXTRA = 'baseUrl'
 
 /** `api` settings from moblight.config, passed to the test workers by `moblight run`. */
 export function apiConfigFromEnv(): ApiConfig {

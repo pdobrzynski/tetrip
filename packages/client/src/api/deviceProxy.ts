@@ -2,7 +2,7 @@ import type { RestoreRegistry } from '../platform/Restore.js'
 import { settingValue } from '../platform/system.js'
 
 /** Restore key of the device's HTTP proxy. */
-export const HTTP_PROXY_KEY = 'http proxy'
+const HTTP_PROXY_KEY = 'http proxy'
 
 /**
  * Points the device's global HTTP proxy at `127.0.0.1:<port>` (the mock

@@ -1,48 +1,28 @@
 import { Command } from 'commander'
 import { createServer, IncomingMessage, ServerResponse } from 'http'
-import { readFileSync, readdirSync, existsSync, statSync } from 'fs'
-import { resolve, join, extname } from 'path'
-import { spawn } from 'child_process'
+import { readFileSync, readdirSync, existsSync } from 'fs'
+import { resolve, join } from 'path'
 import AdmZip from 'adm-zip'
 import { isLocalHost } from '../localGuard'
-
-const MIME: Record<string, string> = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'application/javascript',
-  '.css': 'text/css',
-  '.json': 'application/json',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.svg': 'image/svg+xml',
-  '.ico': 'image/x-icon',
-  '.woff2': 'font/woff2',
-}
+import { openInBrowser, requireViewerDist, serveStatic } from '../viewerAssets'
 
 export const showTraceCommand = new Command('show-trace')
   .description('Open the trace viewer in the default browser')
   .argument('[target]', 'Test name to open directly (optional - opens the index otherwise)')
   .option('-d, --dir <dir>', 'Trace output directory', 'results/traces')
   .option('-p, --port <port>', 'Viewer server port', '4444')
-  .action((target: string | undefined, opts: { dir: string; port: string }) => {
+  .action(async (target: string | undefined, opts: { dir: string; port: string }) => {
     const port = parseInt(opts.port, 10)
-    const traceDir = resolve(process.cwd(), opts.dir)
-    const dist = findViewerDist()
-
-    if (!dist) {
-      console.error(
-        'Trace viewer assets are missing from the moblight package - reinstall it.\n' +
-          '(Working in the moblight repo? Build them with: pnpm build)'
-      )
-      process.exit(1)
-    }
+    const { slug } = await import('@moblight/client/internal')
+    const traces: Traces = { dir: resolve(process.cwd(), opts.dir), slug }
+    const dist = requireViewerDist()
 
     const server = createServer((req, res) => {
       if (!isLocalHost(req.headers.host, port)) {
         res.writeHead(403).end()
         return
       }
-      handleRequest(req, res, traceDir, dist)
+      handleRequest(req, res, traces, dist)
     })
 
     server.listen(port, 'localhost', () => {
@@ -71,25 +51,28 @@ export const showTraceCommand = new Command('show-trace')
     })
   })
 
-function handleRequest(req: IncomingMessage, res: ServerResponse, traceDir: string, dist: string) {
+/** The trace directory, and how the fixtures name the trace zips in it. */
+type Traces = { dir: string; slug: (s: string) => string }
+
+function handleRequest(req: IncomingMessage, res: ServerResponse, traces: Traces, dist: string) {
   const url = new URL(req.url ?? '/', `http://localhost`)
   const pathname = url.pathname
 
   try {
     if (pathname === '/api/traces') {
-      return serveTraceIndex(res, traceDir)
+      return serveTraceIndex(res, traces.dir)
     }
     if (pathname.startsWith('/api/trace/')) {
       const name = decodeURIComponent(pathname.slice('/api/trace/'.length))
-      return serveTrace(res, traceDir, name)
+      return serveTrace(res, traces, name)
     }
     if (pathname.startsWith('/api/diagnostics/')) {
       const name = decodeURIComponent(pathname.slice('/api/diagnostics/'.length))
-      return serveDiagnostics(res, traceDir, name)
+      return serveDiagnostics(res, traces, name)
     }
     if (pathname.startsWith('/api/screenshot/')) {
       const rest = decodeURIComponent(pathname.slice('/api/screenshot/'.length))
-      return serveScreenshot(res, traceDir, rest)
+      return serveScreenshot(res, traces, rest)
     }
     return serveStatic(res, dist, pathname)
   } catch (err) {
@@ -123,18 +106,11 @@ function serveTraceIndex(res: ServerResponse, traceDir: string) {
   json(res, entries)
 }
 
-function slug(s: string): string {
-  return s
-    .replace(/[^a-z0-9]+/gi, '_')
-    .replace(/^_|_$/g, '')
-    .toLowerCase()
-}
-
 /**
  * The zip for a trace id (what the viewer sends) or, for `show-trace <test name>`,
  * the most recent trace of a test with that name.
  */
-function findZip(traceDir: string, key: string): string | null {
+function findZip({ dir: traceDir, slug }: Traces, key: string): string | null {
   const direct = join(traceDir, `${slug(key)}.zip`)
   if (existsSync(direct)) return direct
   const indexDir = join(traceDir, '.index')
@@ -156,8 +132,8 @@ function findZip(traceDir: string, key: string): string | null {
   return zip && existsSync(zip) ? zip : null
 }
 
-function serveTrace(res: ServerResponse, traceDir: string, name: string) {
-  const zipPath = findZip(traceDir, name)
+function serveTrace(res: ServerResponse, traces: Traces, name: string) {
+  const zipPath = findZip(traces, name)
 
   if (!zipPath) {
     res.writeHead(404).end('Trace not found')
@@ -174,8 +150,8 @@ function serveTrace(res: ServerResponse, traceDir: string, name: string) {
   res.end(entry.getData())
 }
 
-function serveDiagnostics(res: ServerResponse, traceDir: string, name: string) {
-  const zipPath = findZip(traceDir, name)
+function serveDiagnostics(res: ServerResponse, traces: Traces, name: string) {
+  const zipPath = findZip(traces, name)
 
   if (!zipPath) {
     res.writeHead(404).end('Trace not found')
@@ -195,7 +171,7 @@ function serveDiagnostics(res: ServerResponse, traceDir: string, name: string) {
   res.end(entry.getData())
 }
 
-function serveScreenshot(res: ServerResponse, traceDir: string, rest: string) {
+function serveScreenshot(res: ServerResponse, traces: Traces, rest: string) {
   const slash = rest.indexOf('/')
   if (slash === -1) {
     res.writeHead(400).end('Bad screenshot path')
@@ -203,7 +179,7 @@ function serveScreenshot(res: ServerResponse, traceDir: string, rest: string) {
   }
 
   const file = rest.slice(slash + 1)
-  const zipPath = findZip(traceDir, rest.slice(0, slash))
+  const zipPath = findZip(traces, rest.slice(0, slash))
 
   if (!zipPath) {
     res.writeHead(404).end('Trace not found')
@@ -220,36 +196,8 @@ function serveScreenshot(res: ServerResponse, traceDir: string, rest: string) {
   res.end(entry.getData())
 }
 
-function serveStatic(res: ServerResponse, dist: string, pathname: string) {
-  let filePath = join(dist, pathname === '/' ? 'index.html' : pathname)
-
-  if (!existsSync(filePath) || !statSync(filePath).isFile()) {
-    filePath = join(dist, 'index.html')
-  }
-
-  const mime = MIME[extname(filePath)] ?? 'application/octet-stream'
-  res.writeHead(200, { 'Content-Type': mime })
-  res.end(readFileSync(filePath))
-}
-
 function json(res: ServerResponse, data: unknown) {
   const body = JSON.stringify(data)
   res.writeHead(200, { 'Content-Type': 'application/json' })
   res.end(body)
-}
-
-function findViewerDist(): string | null {
-  const candidates = [join(__dirname, '../../../viewer/dist'), join(__dirname, '../../viewer-dist')]
-  return candidates.find((p) => existsSync(p) && existsSync(join(p, 'index.html'))) ?? null
-}
-
-function openInBrowser(url: string): void {
-  if (process.platform === 'win32') {
-    // cmd would cut the URL at `&` (a command separator).
-    spawn('cmd', ['/c', 'start', '', url.replace(/[&^|<>()]/g, '^$&')], { detached: true, stdio: 'ignore' }).unref()
-  } else if (process.platform === 'darwin') {
-    spawn('open', [url], { detached: true, stdio: 'ignore' }).unref()
-  } else {
-    spawn('xdg-open', [url], { detached: true, stdio: 'ignore' }).unref()
-  }
 }

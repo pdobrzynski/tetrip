@@ -2,10 +2,6 @@ import { Command } from 'commander'
 import { loadConfig } from '../config'
 import { detectDevices, execAdb } from '../adb'
 
-async function loadPool(): Promise<typeof import('@moblight/client/pool')> {
-  return await import('@moblight/client/pool')
-}
-
 export const connectCommand = new Command('connect')
   .description(
     'Start the moblight daemon on connected devices.\n' +
@@ -16,7 +12,7 @@ export const connectCommand = new Command('connect')
   .action(async (opts: { serial?: string; timeout: string }) => {
     const timeout = parseInt(opts.timeout, 10)
     const config = await loadConfig()
-    const { DEVICE_BASE_PORT } = await loadPool()
+    const { DEVICE_BASE_PORT } = await import('@moblight/client/pool')
     const localPortBase = config.daemon?.port ?? DEVICE_BASE_PORT
 
     let devices: Array<{ serial: string; name?: string }>
@@ -74,7 +70,7 @@ const READY_POLL_MS = 250
  * machine; the daemon rejects RPCs without it.
  */
 export async function connectDevice(serial: string, localPort: number, timeoutMs: number): Promise<void> {
-  const { DEVICE_BASE_PORT } = await loadPool()
+  const { DEVICE_BASE_PORT } = await import('@moblight/client/pool')
   const { generateToken, writeToken } = await import('@moblight/client/internal')
   const serialArgs = ['-s', serial]
   const token = generateToken()

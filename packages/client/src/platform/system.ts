@@ -48,7 +48,7 @@ export interface NetworkShape {
 
 export type NetworkProfile = 'gsm' | 'edge' | 'umts' | 'hsdpa' | 'lte' | 'full'
 
-export const NETWORK_PROFILES: Record<NetworkProfile, NetworkShape> = {
+const NETWORK_PROFILES: Record<NetworkProfile, NetworkShape> = {
   gsm: { downKbps: 14.4, upKbps: 14.4, minLatencyMs: 150, maxLatencyMs: 550 },
   edge: { downKbps: 473.6, upKbps: 473.6, minLatencyMs: 80, maxLatencyMs: 400 },
   umts: { downKbps: 384, upKbps: 384, minLatencyMs: 35, maxLatencyMs: 200 },

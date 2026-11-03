@@ -34,6 +34,9 @@ jobs:
       - name: Check formatting
         run: pnpm format:check
 
+      - name: Check the daemon's device.proto copy is in sync
+        run: pnpm proto:check
+
       - name: Run unit tests
         run: pnpm --filter @moblight/client test:unit && pnpm --filter moblight test
 
@@ -121,17 +124,11 @@ jobs:
       - name: Use the freshly built daemon APK
         run: cp daemon-apk/app-debug.apk packages/cli/apks/moblight-daemon.apk
 
-      # The emulator needs ~7.2 GB for userdata; a stock runner has ~6.5 GB free.
       - name: Free disk space
-        run: |
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/share/swift
-          df -h /
+        run: bash scripts/ci/free-disk-space.sh
 
       - name: Enable KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
+        run: bash scripts/ci/enable-kvm.sh
 
       - name: AVD cache
         uses: actions/cache@v4
@@ -169,30 +166,11 @@ jobs:
           disable-animations: true
           script: |
             set -e
+            bash scripts/ci/connect-daemon.sh
 
-            # Keep the screen on and unlocked: a fresh emulator turns it off after a minute, and an app
-            # launched behind the lock screen never shows up. stayon applies while charging (always, here).
-            adb shell svc power stayon true
-            adb shell input keyevent KEYCODE_WAKEUP
-            adb shell wm dismiss-keyguard
-
-            # Install the app under test
-            adb install -r apps/testapp/app/build/outputs/apk/debug/app-debug.apk
-
-            # Install the daemon APK
-            pnpm mob:install
-
-            # Start daemon and forward tcp:7777 - exits once gRPC is ready.
-            # On failure, dump whether the daemon process is alive and why it died, then fail.
-            pnpm mob:connect --timeout 30000 || { echo '--- daemon process ---'; adb shell ps -A | grep -i moblight; echo '--- listening on :7777 (0x1E61) ---'; adb shell cat /proc/net/tcp /proc/net/tcp6 | grep -i ':1E61'; echo '--- logcat ---'; adb logcat -d -s moblight:V AndroidRuntime:V ActivityManager:V TestRunner:V System.err:V | tail -n 300; exit 1; }
-
-            # Examples verified stable on an emulator: individual actions + assertions,
-            # read-after-action state, and daemon-resolved batches with a permission dialog.
-            # On API 34 also the device-level examples (lifecycle, calls/SMS, API mocking, API testing, network,
-            # notifications, app update) - not yet verified on API 28/30.
-            # Exits 1 on any test failure. One line: the emulator runner executes each line separately.
-            # On failure, dump what is on screen and why the app is not in front, then fail.
-            timeout 30m pnpm mob:run examples/individual/forms.individual.test.ts examples/individual/async.individual.test.ts examples/batch/e2e-flow.batch.test.ts $([ "${{ matrix.api-level }}" = "34" ] && echo examples/individual/lifecycle.individual.test.ts examples/individual/interruptions.individual.test.ts examples/individual/api.individual.test.ts examples/individual/api-request.individual.test.ts examples/individual/api-login.individual.test.ts examples/individual/network.individual.test.ts examples/individual/notifications.individual.test.ts examples/individual/update.individual.test.ts) || { echo '--- focus ---'; adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'; echo '--- testapp pid ---'; adb shell pidof com.nova.testapp; echo '--- logcat ---'; adb logcat -d -s moblight:V AndroidRuntime:V ActivityManager:V ActivityTaskManager:V | tail -n 300; mkdir -p results; adb exec-out screencap -p > results/failure-screen.png; touch results/.failed; }
+            # The emulator runner executes each line separately. A failed run is recorded in
+            # results/.failed so the emulator can still be stopped below before the step fails.
+            bash scripts/ci/run-examples.sh 30m $(bash scripts/ci/integration-examples.sh ${{ matrix.api-level }}) || touch results/.failed
 
             # The emulator can hang in its own shutdown after the runner's `emu kill` (seen on API 28),
             # keeping the step open long after the tests passed; stop it here, then report the result.
@@ -300,16 +278,11 @@ jobs:
 
       - name: Free disk space
         if: steps.fcm.outputs.enabled == 'true'
-        run: |
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/share/swift
-          df -h /
+        run: bash scripts/ci/free-disk-space.sh
 
       - name: Enable KVM
         if: steps.fcm.outputs.enabled == 'true'
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
+        run: bash scripts/ci/enable-kvm.sh
 
       - name: AVD cache
         if: steps.fcm.outputs.enabled == 'true'
@@ -349,14 +322,10 @@ jobs:
           disable-animations: true
           script: |
             set -e
-            adb shell svc power stayon true
             adb shell locksettings set-disabled true
-            adb shell input keyevent KEYCODE_WAKEUP
-            adb shell wm dismiss-keyguard
-            adb install -r apps/testapp/app/build/outputs/apk/debug/app-debug.apk
-            pnpm mob:install
-            pnpm mob:connect --timeout 30000 || { adb logcat -d -s moblight:V AndroidRuntime:V ActivityManager:V | tail -n 300; exit 1; }
-            timeout 15m pnpm mob:run examples/individual/push.individual.test.ts || { echo '--- focus ---'; adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'; adb shell dumpsys power | grep -E 'mWakefulness=|mHoldingDisplaySuspendBlocker'; echo '--- push log ---'; adb logcat -d -s NovaPush:V FirebaseMessaging:V AndroidRuntime:V ActivityTaskManager:I | tail -n 200; mkdir -p results; adb exec-out screencap -p > results/failure-screen.png; touch results/.failed; }
+            bash scripts/ci/connect-daemon.sh
+            bash scripts/ci/wait-fcm-ready.sh
+            bash scripts/ci/run-examples.sh 15m examples/individual/push.individual.test.ts || touch results/.failed
 
             # The emulator can hang in its own shutdown after the runner's `emu kill` (seen on API 28),
             # keeping the step open long after the tests passed; stop it here, then report the result.

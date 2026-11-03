@@ -324,6 +324,7 @@ jobs:
             set -e
             adb shell locksettings set-disabled true
             bash scripts/ci/connect-daemon.sh
+            bash scripts/ci/wait-fcm-ready.sh
             bash scripts/ci/run-examples.sh 15m examples/individual/push.individual.test.ts || touch results/.failed
 
             # The emulator can hang in its own shutdown after the runner's `emu kill` (seen on API 28),

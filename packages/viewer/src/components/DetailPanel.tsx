@@ -191,9 +191,7 @@ function StepFields({ step }: { step: Step }) {
         <Field
           k="response"
           v={
-            e.failure === 'untrusted'
-              ? "the app rejected tetrip's certificate"
-              : (e.failure ?? String(e.status ?? ''))
+            e.failure === 'untrusted' ? "the app rejected tetrip's certificate" : (e.failure ?? String(e.status ?? ''))
           }
         />
         {!e.matched && <Field k="route" v="none matched - the test fails" />}

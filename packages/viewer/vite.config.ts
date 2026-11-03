@@ -7,9 +7,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@tetrip/shared/roles': fileURLToPath(new URL('../client/src/state/roles.ts', import.meta.url)),
-      '@tetrip/shared/locatorSuggest': fileURLToPath(
-        new URL('../client/src/state/locatorSuggest.ts', import.meta.url)
-      ),
+      '@tetrip/shared/locatorSuggest': fileURLToPath(new URL('../client/src/state/locatorSuggest.ts', import.meta.url)),
     },
   },
   build: {

@@ -64,8 +64,7 @@ export const serveCommand = new Command('serve')
         session = await LiveSession.connect(grpcPort)
       } catch {
         console.error(
-          `Could not reach device at localhost:${grpcPort}.\n` +
-            `Run 'tetrip connect' first to set up the ADB tunnel.`
+          `Could not reach device at localhost:${grpcPort}.\n` + `Run 'tetrip connect' first to set up the ADB tunnel.`
         )
         process.exit(1)
       }

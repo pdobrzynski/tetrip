@@ -65,7 +65,9 @@ export default function TraceSidebar({ traces, selected, onSelect, error }: Prop
       <div style={{ padding: '16px 16px 12px', borderBottom: '1px solid var(--color-border)', flexShrink: 0 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
           <Logo size={18} />
-          <span style={{ fontWeight: 600, fontSize: 14, letterSpacing: '.02em', color: 'var(--color-text-strong)' }}>Tetrip</span>
+          <span style={{ fontWeight: 600, fontSize: 14, letterSpacing: '.02em', color: 'var(--color-text-strong)' }}>
+            Tetrip
+          </span>
         </div>
         {traces.length > 0 && (
           <div style={{ display: 'flex', gap: 12, fontSize: 11, marginBottom: 10 }}>

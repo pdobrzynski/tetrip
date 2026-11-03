@@ -405,10 +405,7 @@ export function configureTest(opts: GlobalTestOptions): void {
  * from a TetripConfig. `portOverride` lets pool mode supply the per-device
  * forwarded port without mutating the shared config.
  */
-function connectOptions(
-  config: TetripConfig | undefined,
-  portOverride?: number
-): { timeout?: number; port?: number } {
+function connectOptions(config: TetripConfig | undefined, portOverride?: number): { timeout?: number; port?: number } {
   return {
     ...(config?.daemon?.timeout !== undefined && { timeout: config.daemon.timeout }),
     ...(portOverride !== undefined

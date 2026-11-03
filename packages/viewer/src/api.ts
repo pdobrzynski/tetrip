@@ -13,7 +13,7 @@ export async function fetchTrace(name: string): Promise<TraceEntry[]> {
   return res.json() as Promise<TraceEntry[]>
 }
 
-export function screenshotUrl(traceName: string, file: string): string {
+function screenshotUrl(traceName: string, file: string): string {
   return `/api/screenshot/${encodeURIComponent(traceName)}/${file}`
 }
 

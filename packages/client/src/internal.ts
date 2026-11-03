@@ -15,6 +15,7 @@ export { LiveNetwork } from './api/LiveNetwork.js'
 export type { NetworkEvent } from './api/MockServer.js'
 export { serialForwardedTo } from './transport/token.js'
 export { DEFAULT_API_DEVICE_PORT } from './api/config.js'
+export { slug } from './utils/slug.js'
 export const RECORD_ACTION: unique symbol = Symbol('moblight.recordAction')
 export const WAIT_FOR_NODE: unique symbol = Symbol('moblight.waitForNode')
 export const CAPTURE_SCREEN: unique symbol = Symbol('moblight.captureScreen')

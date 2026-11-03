@@ -1115,7 +1115,7 @@ function deviceDuration(res: { started_at?: number; finished_at?: number }): num
 }
 
 /** The daemon-side form of a locator, or null when it can only be resolved on the client (bounds). */
-export function toQueryLocator(q: LocatorQuery, nthIndex?: number): QueryLocator | null {
+function toQueryLocator(q: LocatorQuery, nthIndex?: number): QueryLocator | null {
   if (q.bounds !== undefined) return null
   return {
     ...(nthIndex !== undefined && { index: nthIndex }),

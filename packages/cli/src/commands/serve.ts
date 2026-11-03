@@ -1,26 +1,10 @@
 import { Command } from 'commander'
 import { createServer, IncomingMessage, ServerResponse } from 'http'
-import { existsSync, readFileSync, statSync } from 'fs'
-import { join, extname } from 'path'
-import { spawn } from 'child_process'
 import { WebSocketServer, WebSocket } from 'ws'
 import type { LiveNetwork, LiveSession, NetworkEvent } from '@moblight/client/internal'
 import { loadConfig } from '../config'
 import { generateViewerToken, isLocalHost, isTrustedUpgrade } from '../localGuard'
-
-async function loadInternal(): Promise<typeof import('@moblight/client/internal')> {
-  return await import('@moblight/client/internal')
-}
-
-const MIME: Record<string, string> = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'application/javascript',
-  '.css': 'text/css',
-  '.json': 'application/json',
-  '.svg': 'image/svg+xml',
-  '.ico': 'image/x-icon',
-  '.woff2': 'font/woff2',
-}
+import { openInBrowser, requireViewerDist, serveStatic } from '../viewerAssets'
 
 /** A network exchange as the live viewer shows it. */
 type NetworkEntry = NetworkEvent & { id: number }
@@ -71,18 +55,10 @@ export const serveCommand = new Command('serve')
     }) => {
       const httpPort = parseInt(opts.port, 10)
       const grpcPort = parseInt(opts.grpcPort, 10)
-      const dist = findViewerDist()
-
-      if (!dist) {
-        console.error(
-          'Trace viewer assets are missing from the moblight package - reinstall it.\n' +
-            '(Working in the moblight repo? Build them with: pnpm build)'
-        )
-        process.exit(1)
-      }
+      const dist = requireViewerDist()
 
       console.log(`Connecting to device gRPC at localhost:${grpcPort}...`)
-      const { LiveSession } = await loadInternal()
+      const { LiveSession } = await import('@moblight/client/internal')
       let session: LiveSession
       try {
         session = await LiveSession.connect(grpcPort)
@@ -107,7 +83,7 @@ export const serveCommand = new Command('serve')
           res.writeHead(403).end()
           return
         }
-        serveStatic(req, res, dist)
+        serveStatic(res, dist, new URL(req.url ?? '/', 'http://localhost').pathname)
       })
 
       const wss = new WebSocketServer({
@@ -221,7 +197,7 @@ async function startNetwork(
   grpcPort: number,
   onEntry: (entry: NetworkEntry) => void
 ): Promise<{ live: LiveNetwork; inspect: string[]; app: string | null } | null> {
-  const { LiveNetwork, serialForwardedTo, DEFAULT_API_DEVICE_PORT } = await loadInternal()
+  const { LiveNetwork, serialForwardedTo, DEFAULT_API_DEVICE_PORT } = await import('@moblight/client/internal')
   const config = await loadConfig()
   const serial = opts.serial ?? (await serialForwardedTo(grpcPort))
   if (!serial) {
@@ -270,34 +246,5 @@ async function handleAction(session: LiveSession, msg: ClientMsg): Promise<void>
       return session.scroll(msg.nodeId, msg.direction)
     case 'goBack':
       return session.goBack()
-  }
-}
-
-function serveStatic(req: IncomingMessage, res: ServerResponse, dist: string): void {
-  const pathname = new URL(req.url ?? '/', 'http://localhost').pathname
-  let filePath = join(dist, pathname === '/' ? 'index.html' : pathname)
-
-  if (!existsSync(filePath) || !statSync(filePath).isFile()) {
-    filePath = join(dist, 'index.html')
-  }
-
-  const mime = MIME[extname(filePath)] ?? 'application/octet-stream'
-  res.writeHead(200, { 'Content-Type': mime })
-  res.end(readFileSync(filePath))
-}
-
-function findViewerDist(): string | null {
-  const candidates = [join(__dirname, '../../../viewer/dist'), join(__dirname, '../../viewer-dist')]
-  return candidates.find((p) => existsSync(p) && existsSync(join(p, 'index.html'))) ?? null
-}
-
-function openInBrowser(url: string): void {
-  if (process.platform === 'win32') {
-    // cmd would cut the URL at `&` (a command separator) - and drop the viewer token after it.
-    spawn('cmd', ['/c', 'start', '', url.replace(/[&^|<>()]/g, '^$&')], { detached: true, stdio: 'ignore' }).unref()
-  } else if (process.platform === 'darwin') {
-    spawn('open', [url], { detached: true, stdio: 'ignore' }).unref()
-  } else {
-    spawn('xdg-open', [url], { detached: true, stdio: 'ignore' }).unref()
   }
 }

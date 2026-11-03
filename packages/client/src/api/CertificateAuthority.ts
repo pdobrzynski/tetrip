@@ -12,7 +12,7 @@ const ALG = { name: 'ECDSA', namedCurve: 'P-256', hash: 'SHA-256' } as const
 const DAY_MS = 86_400_000
 
 /** Where this machine's CA lives: `~/.moblight`, or `MOBLIGHT_HOME`. */
-export function moblightHome(): string {
+function moblightHome(): string {
   return process.env.MOBLIGHT_HOME || join(homedir(), '.moblight')
 }
 

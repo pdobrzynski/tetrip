@@ -2,7 +2,7 @@ import { execAdb } from '../transport/adb.js'
 import { settingValue } from './system.js'
 
 /** The three Developer options animation scales. */
-export const ANIMATION_SETTINGS = ['window_animation_scale', 'transition_animation_scale', 'animator_duration_scale']
+const ANIMATION_SETTINGS = ['window_animation_scale', 'transition_animation_scale', 'animator_duration_scale']
 
 /**
  * Sets every animation scale on `serial` to 0 and returns a function that puts

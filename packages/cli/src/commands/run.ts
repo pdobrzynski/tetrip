@@ -1,14 +1,9 @@
 import { Command } from 'commander'
-import * as path from 'path'
 import * as grpc from '@grpc/grpc-js'
-import type { MoblightConfig } from '@moblight/client'
 import { loadConfig } from '../config'
 import { detectDevices, execAdb } from '../adb'
+import { buildOutputFile, buildReporters, configEnv, selectDevices } from '../runOptions'
 import { connectDevice } from './connect'
-
-async function loadPool(): Promise<typeof import('@moblight/client/pool')> {
-  return await import('@moblight/client/pool')
-}
 
 const SUPPORTED_VITEST = '^4 || ^5'
 
@@ -59,31 +54,18 @@ export const runCommand = new Command('run')
       }
     ) => {
       const config = await loadConfig()
-      const { AllocationServer, DEVICE_BASE_PORT } = await loadPool()
+      const { AllocationServer, DEVICE_BASE_PORT } = await import('@moblight/client/pool')
       const localPortBase = config.daemon?.port ?? DEVICE_BASE_PORT
 
       const noDevice = !opts.device
-      if (noDevice && opts.serial) {
-        console.error('--no-device and -s cannot be used together.')
+      const selected = selectDevices(opts, config)
+      if ('error' in selected) {
+        console.error(selected.error)
         process.exit(1)
       }
 
-      let devices: Array<{ serial: string; name?: string }>
-
-      if (noDevice) {
-        devices = []
-      } else if (opts.serial) {
-        devices = opts.serial
-          .split(',')
-          .map((s) => ({ serial: s.trim() }))
-          .filter((d) => d.serial)
-        if (devices.length === 0) {
-          console.error('-s needs at least one serial. To run without devices, use --no-device.')
-          process.exit(1)
-        }
-      } else if (config.devices?.length) {
-        devices = config.devices
-      } else {
+      let devices = 'devices' in selected ? selected.devices : []
+      if ('detect' in selected) {
         process.stdout.write('No devices configured - detecting via adb...\n')
         devices = await detectDevices()
       }
@@ -169,28 +151,7 @@ export const runCommand = new Command('run')
       if (noDevice) process.env.MOBLIGHT_NO_DEVICE = '1'
       else delete process.env.MOBLIGHT_NO_DEVICE
 
-      const outDir = config.outputDir ?? './results'
-      if (config.trace?.mode) process.env.MOBLIGHT_TRACE_MODE = config.trace.mode
-      if (config.trace?.screenshots) process.env.MOBLIGHT_SCREENSHOTS = config.trace.screenshots
-      process.env.MOBLIGHT_TRACE_DIR = config.trace?.outputDir ?? path.join(outDir, 'traces')
-      if (config.trace?.verbose != null) process.env.MOBLIGHT_VERBOSE = String(config.trace.verbose)
-      if (config.retries != null) process.env.MOBLIGHT_RETRIES = String(config.retries)
-      if (config.api?.devicePort != null) process.env.MOBLIGHT_API_PORT = String(config.api.devicePort)
-      if (config.api?.extra) process.env.MOBLIGHT_API_EXTRA = config.api.extra
-      if (config.api?.proxy) process.env.MOBLIGHT_API_PROXY = JSON.stringify(config.api.proxy)
-      if (config.api?.request) process.env.MOBLIGHT_API_REQUEST = JSON.stringify(config.api.request)
-      if (config.app && !process.env.MOBLIGHT_APP) process.env.MOBLIGHT_APP = config.app
-      if (config.push?.fcm?.serviceAccount && !process.env.MOBLIGHT_FCM_SERVICE_ACCOUNT)
-        process.env.MOBLIGHT_FCM_SERVICE_ACCOUNT = path.resolve(config.push.fcm.serviceAccount)
-      if (config.defaultTimeout?.actionTimeout != null)
-        process.env.MOBLIGHT_ACTION_TIMEOUT = String(config.defaultTimeout.actionTimeout)
-      if (config.defaultTimeout?.expectTimeout != null)
-        process.env.MOBLIGHT_EXPECT_TIMEOUT = String(config.defaultTimeout.expectTimeout)
-      if (config.defaultTimeout?.visualTimeout != null)
-        process.env.MOBLIGHT_VISUAL_TIMEOUT = String(config.defaultTimeout.visualTimeout)
-      if (config.visualTesting?.snapshotDir) process.env.MOBLIGHT_SNAPSHOT_DIR = config.visualTesting.snapshotDir
-      if (config.visualTesting?.threshold != null)
-        process.env.MOBLIGHT_VISUAL_THRESHOLD = String(config.visualTesting.threshold)
+      Object.assign(process.env, configEnv(config, process.env))
 
       // testMatch decides which files are tests (globs, as Vitest's `include`); paths
       // given on the command line then narrow that set (Vitest filters).
@@ -252,14 +213,6 @@ async function disableAnimations(serials: string[]): Promise<() => Promise<void>
   }
 }
 
-/** Reporters that only write files; without a console reporter among them, `default` is added. */
-const FILE_REPORTERS = ['html', 'json', 'junit', 'blob']
-
-function buildReporters(reporter: string | string[] | undefined): string[] {
-  const names = Array.isArray(reporter) ? reporter : reporter ? [reporter] : []
-  return names.some((r) => !FILE_REPORTERS.includes(r)) ? names : ['default', ...names]
-}
-
 /**
  * With --no-device, names the tests that were skipped and why: Vitest's
  * default reporter folds a file whose tests all passed or were skipped.
@@ -286,18 +239,9 @@ function reportSkippedForNoDevice(files: Array<{ tasks: unknown[] }>): void {
   if (skipped.length > 20) console.log(`  … and ${skipped.length - 20} more`)
 }
 
-function buildOutputFile(reporters: string[], config: MoblightConfig): Record<string, string> | undefined {
-  const outDir = config.outputDir ?? './results'
-  const files: Record<string, string> = {}
-  if (reporters.includes('json')) files.json = path.join(outDir, 'results.json')
-  if (reporters.includes('junit')) files.junit = path.join(outDir, 'results.xml')
-  if (reporters.includes('html')) files.html = path.join(outDir, 'index.html')
-  return Object.keys(files).length > 0 ? files : undefined
-}
-
 async function checkDaemon(serial: string, localPort: number, timeoutMs: number): Promise<boolean> {
   try {
-    const { DEVICE_BASE_PORT } = await loadPool()
+    const { DEVICE_BASE_PORT } = await import('@moblight/client/pool')
     await execAdb(['-s', serial, 'forward', `tcp:${localPort}`, `tcp:${DEVICE_BASE_PORT}`])
     return await probeGrpc(`localhost:${localPort}`, timeoutMs)
   } catch {

@@ -29,7 +29,7 @@ export function parseGetprop(output: string): Record<string, string> {
 }
 
 /** True for the Android Emulator and other qemu-based or VM devices - the same properties Android itself checks. */
-export function isVirtual(props: Record<string, string>): boolean {
+function isVirtual(props: Record<string, string>): boolean {
   return (
     props['ro.boot.qemu'] === '1' ||
     props['ro.kernel.qemu'] === '1' ||

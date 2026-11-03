@@ -11,7 +11,7 @@ export const APP = 'com.nova.testapp'
  * Dismisses a permission dialog left open by an earlier test. It belongs to the
  * system's permission controller, so it survives a force-stop of the app.
  */
-export async function dismissLeftoverDialog(device: Device): Promise<void> {
+async function dismissLeftoverDialog(device: Device): Promise<void> {
   const deny = device.getById('permission_deny_button')
   if (await deny.isVisible()) await deny.tap()
 }

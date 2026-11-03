@@ -1,4 +1,4 @@
-export const ROLE_MAP: Record<string, string> = {
+const ROLE_MAP: Record<string, string> = {
   'android.widget.Button': 'button',
   'android.widget.ImageButton': 'button',
   'android.widget.CheckBox': 'checkbox',

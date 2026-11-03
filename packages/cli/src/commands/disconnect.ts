@@ -3,16 +3,12 @@ import { loadConfig } from '../config'
 import { detectDevices, execAdb } from '../adb'
 import { undoLeftovers } from './connect'
 
-async function loadPool(): Promise<typeof import('@moblight/client/pool')> {
-  return await import('@moblight/client/pool')
-}
-
 export const disconnectCommand = new Command('disconnect')
   .description('Stop the moblight daemon and remove the ADB port forward')
   .option('-s, --serial <serial>', 'Target a specific device by serial')
   .action(async (opts: { serial?: string }) => {
     const config = await loadConfig()
-    const { DEVICE_BASE_PORT } = await loadPool()
+    const { DEVICE_BASE_PORT } = await import('@moblight/client/pool')
     const localPortBase = config.daemon?.port ?? DEVICE_BASE_PORT
 
     let devices: Array<{ serial: string; name?: string }>

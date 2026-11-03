@@ -3,7 +3,7 @@ import { TRACE_BODY_LIMIT, maskHeaders, type NetworkEvent } from './MockServer.j
 
 const DEFAULT_REQUEST_TIMEOUT = 30_000
 
-/** `api.request` in moblight.config: defaults for every request the test sends. */
+/** `api.request` in tetrip.config: defaults for every request the test sends. */
 export interface RequestConfig {
   /** Prepended to relative URLs: `request.get('/items')` -> `<baseUrl>/items`. */
   baseUrl?: string
@@ -211,7 +211,7 @@ export class RequestClient {
     } else {
       throw userError(
         `request: '${path}' is relative and no base URL is set - use a full URL, ` +
-          `set api.request.baseUrl in moblight.config.ts, or request.with({ baseUrl })`,
+          `set api.request.baseUrl in tetrip.config.ts, or request.with({ baseUrl })`,
         stack
       )
     }

@@ -50,10 +50,10 @@ export function transportOf(serial: string): 'usb' | 'tcp' {
   return /:\d+$/.test(serial) || serial.includes('._adb-tls-connect.') ? 'tcp' : 'usb'
 }
 
-const GMS_MARKER = '__moblight_gms__'
+const GMS_MARKER = '__tetrip_gms__'
 
 /**
- * Reads what moblight needs to know about the device in one shell call.
+ * Reads what tetrip needs to know about the device in one shell call.
  * `shell` runs a script on the device; `serial` is the adb serial.
  */
 export async function detectDeviceInfo(

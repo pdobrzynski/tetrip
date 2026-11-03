@@ -1,18 +1,18 @@
 {
-  "name": "moblight",
+  "name": "tetrip",
   "version": "0.0.1",
   "private": false,
   "description": "Event-driven Android UI test automation CLI - daemon, runner, live inspector, and trace viewer.",
   "license": "MIT",
   "author": "Patryk Dobrzyński <riadteddy@gmail.com>",
-  "homepage": "https://github.com/pdobrzynski/moblight#readme",
+  "homepage": "https://github.com/pdobrzynski/tetrip#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/pdobrzynski/moblight.git",
+    "url": "git+https://github.com/pdobrzynski/tetrip.git",
     "directory": "packages/cli"
   },
   "bugs": {
-    "url": "https://github.com/pdobrzynski/moblight/issues"
+    "url": "https://github.com/pdobrzynski/tetrip/issues"
   },
   "keywords": [
     "android",
@@ -33,7 +33,7 @@
     "access": "public"
   },
   "bin": {
-    "moblight": "dist/index.js"
+    "tetrip": "dist/index.js"
   },
   "files": [
     "dist/",
@@ -51,7 +51,7 @@
   },
   "dependencies": {
     "@grpc/grpc-js": "^1.10.0",
-    "@moblight/client": "workspace:*",
+    "@tetrip/client": "workspace:*",
     "adm-zip": "^0.5.17",
     "commander": "^12.0.0",
     "jiti": "^1.21.6",

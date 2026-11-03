@@ -4,7 +4,7 @@
 syntax = "proto3";
 package nova;
 
-option java_package = "com.moblight.daemon.proto";
+option java_package = "com.tetrip.daemon.proto";
 option java_multiple_files = true;
 
 service DeviceService {
@@ -27,7 +27,7 @@ service DeviceService {
   rpc ClearText    (ClearTextRequest)   returns (ActionResult);
   // The daemon owns the full loop - no client-side polling needed.
   rpc Interact     (InteractRequest)    returns (InteractResult);
-  // Low-overhead diagnostics stream (gated behind moblight.diag system property).
+  // Low-overhead diagnostics stream (gated behind tetrip.diag system property).
   // Carries a unified, monotonic-timestamped timeline of actions, a11y events,
   // tree invalidations/diffs, waits, locator resolutions, and batch steps.
   rpc StreamDiagnostics (DiagnosticsRequest) returns (stream DiagnosticEvent);
@@ -47,7 +47,7 @@ service DeviceService {
 // whenever a change would make an older client or daemon misbehave.
 message HelloRequest {
   uint32 protocol       = 1;  // client protocol version
-  string client_version = 2;  // @moblight/client package version, for messages
+  string client_version = 2;  // @tetrip/client package version, for messages
 }
 
 message HelloResponse {

@@ -2,7 +2,7 @@
  * App update - installing an older build, updating it, data migration, downgrade
  *
  * Run:  pnpm testapp:versions   (once: builds testapp 1.0 and 2.0)
- *       pnpm mob:run examples/individual/update.individual.test.ts
+ *       pnpm tetrip:run examples/individual/update.individual.test.ts
  * Prereq: mob connect
  *
  * testapp 1.0 stores favourites in one format; 2.0 migrates them on its first

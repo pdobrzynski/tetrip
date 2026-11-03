@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-156 -136 312 272">
+  <!--
+    Variant of logo.svg without the connecting bar (origin = logo centre):
+    - arrows keep the original shape (same slope dx/dy = 1.2, 72 wide, arms 96 / 80)
+    - the orange arrow sits 96 higher, so the top edge of the blue arrow is level with
+      the orange arrow's centre (tip height)
+    - the arrows are pulled together so the blue upper arm and the orange lower arm run
+      parallel with a 36 horizontal gap
+    - the orange arrow is the blue one rotated 180° about the origin (every point negated)
+  -->
+  <polygon points="-147.6,48 -32.4,-48 39.6,-48 -75.6,48 20.4,128 -51.6,128" fill="#2596be"/>
+  <polygon points="147.6,-48 32.4,48 -39.6,48 75.6,-48 -20.4,-128 51.6,-128" fill="#e0774f"/>
+</svg>

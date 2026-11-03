@@ -2,8 +2,8 @@
  * Tree debugger - logs every node in the accessibility tree so you can see
  * exactly what locator strategies are available.
  *
- * Run:  pnpm mob:run examples/debug-tree.test.ts
- * Prereq: pnpm mob:connect (daemon running, port 7777 forwarded)
+ * Run:  pnpm tetrip:run examples/debug-tree.test.ts
+ * Prereq: pnpm tetrip:connect (daemon running, port 7777 forwarded)
  */
 
 import { Device, type AccessibilityNode } from '../packages/client/src'

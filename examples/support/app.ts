@@ -23,7 +23,7 @@ async function dismissLeftoverDialog(device: Device): Promise<void> {
  */
 export async function closeSystemAnrs(device: Device): Promise<void> {
   device.on('anr', (dialog) => {
-    if (dialog.appLabel !== 'NovaTestApp') dialog.close().catch(() => {})
+    if (dialog.appLabel !== 'Tetrip Test App') dialog.close().catch(() => {})
   })
   const close = device.getById('aerr_close')
   if (await close.isVisible()) await close.tap()

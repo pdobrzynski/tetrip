@@ -1,7 +1,7 @@
 /**
  * Notifications - posting, the shade, channels, the notification permission
  *
- * Run:  pnpm mob:run examples/individual/notifications.individual.test.ts
+ * Run:  pnpm tetrip:run examples/individual/notifications.individual.test.ts
  * Prereq: mob connect, testapp debug build installed
  *
  * The testapp's debug build has a receiver that posts the app's own

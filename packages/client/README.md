@@ -1,19 +1,19 @@
-# @moblight/client
+# @tetrip/client
 
-TypeScript test client for **moblight** - event-driven Android UI test automation.
+TypeScript test client for **tetrip** - event-driven Android UI test automation.
 
-This package provides the in-test API: `Device`, `Locator`, Vitest fixtures, and assertions. It pairs with the [`moblight`](https://www.npmjs.com/package/moblight) CLI, which runs the daemon and the test runner.
+This package provides the in-test API: `Device`, `Locator`, Vitest fixtures, and assertions. It pairs with the [`tetrip`](https://www.npmjs.com/package/tetrip) CLI, which runs the daemon and the test runner.
 
 ## Install
 
 ```bash
-npm install --save-dev moblight @moblight/client
+npm install --save-dev tetrip @tetrip/client
 ```
 
 ## Quick example
 
 ```ts
-import { test, expect } from '@moblight/client/fixtures'
+import { test, expect } from '@tetrip/client/fixtures'
 
 test('user can log in', async ({ device }) => {
   await device.launchApp('com.example.app')
@@ -30,12 +30,12 @@ test('user can log in', async ({ device }) => {
 
 | Import | What it gives you |
 |---|---|
-| `@moblight/client` | `defineConfig`, `Device`, locator/event/assertion types |
-| `@moblight/client/fixtures` | `test`, `expect`, `makeTest`, `configureTest` |
-| `@moblight/client/pool` | Multi-device allocation (`AllocationServer`, `PoolClient`) |
+| `@tetrip/client` | `defineConfig`, `Device`, locator/event/assertion types |
+| `@tetrip/client/fixtures` | `test`, `expect`, `makeTest`, `configureTest` |
+| `@tetrip/client/pool` | Multi-device allocation (`AllocationServer`, `PoolClient`) |
 
-For the full quickstart, locator API, multi-device setup, and trace-viewer docs see the **[main README](https://github.com/pdobrzynski/moblight#readme)**.
+For the full quickstart, locator API, multi-device setup, and trace-viewer docs see the **[main README](https://github.com/pdobrzynski/tetrip#readme)**.
 
 ## License
 
-MIT - see [LICENSE](https://github.com/pdobrzynski/moblight/blob/main/LICENSE).
+MIT - see [LICENSE](https://github.com/pdobrzynski/tetrip/blob/main/LICENSE).

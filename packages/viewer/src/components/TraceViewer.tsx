@@ -106,11 +106,7 @@ export default function TraceViewer({ adapter }: Props) {
     if (steps[i]?.ssUrl) lastSsUrl = steps[i]!.ssUrl
   }
 
-  const statusColor = isFail
-    ? 'var(--color-fail)'
-    : meta?.status === 'pass'
-      ? 'var(--color-pass)'
-      : 'var(--color-muted)'
+  const status = isFail ? 'fail' : meta?.status === 'pass' ? 'pass' : 'muted'
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}>
@@ -118,7 +114,7 @@ export default function TraceViewer({ adapter }: Props) {
       <div
         style={{
           padding: '12px 16px 0',
-          background: 'linear-gradient(180deg, rgba(37,37,38,.95) 0%, transparent 100%)',
+          background: 'linear-gradient(180deg, rgba(var(--color-surface-rgb),.95) 0%, transparent 100%)',
           flexShrink: 0,
         }}
       >
@@ -144,9 +140,9 @@ export default function TraceViewer({ adapter }: Props) {
                   fontSize: 11,
                   fontWeight: 700,
                   letterSpacing: '.05em',
-                  background: `${statusColor}25`,
-                  color: statusColor,
-                  border: `1px solid ${statusColor}50`,
+                  background: `rgba(var(--color-${status}-rgb), .15)`,
+                  color: `var(--color-${status})`,
+                  border: `1px solid rgba(var(--color-${status}-rgb), .3)`,
                 }}
               >
                 {meta.status.toUpperCase()}
@@ -160,7 +156,7 @@ export default function TraceViewer({ adapter }: Props) {
             {(meta?.retries ?? 0) > 0 && (
               <span
                 style={{
-                  background: 'rgba(55,148,255,.15)',
+                  background: 'rgba(var(--color-accent-rgb),.15)',
                   color: 'var(--color-accent)',
                   padding: '1px 6px',
                   borderRadius: 3,

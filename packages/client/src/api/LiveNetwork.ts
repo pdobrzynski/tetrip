@@ -6,7 +6,7 @@ import { pointProxyAt } from './deviceProxy.js'
 import { ConnectionOwners } from './ConnectionOwners.js'
 
 /**
- * The device's network traffic, live - for `moblight serve`. The mock server
+ * The device's network traffic, live - for `tetrip serve`. The mock server
  * runs in proxy mode with no routes: `inspect` hosts are decrypted and
  * forwarded to the real servers (their requests and responses are reported in
  * full), every other host is tunnelled through and reported by host only.
@@ -53,7 +53,7 @@ export class LiveNetwork {
     return live
   }
 
-  /** Hosts the device refused moblight's certificate for. */
+  /** Hosts the device refused tetrip's certificate for. */
   untrustedHosts(): string[] {
     return this.mock.untrustedHosts()
   }

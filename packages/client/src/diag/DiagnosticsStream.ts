@@ -53,7 +53,7 @@ export class DiagnosticsStreamConsumer {
       // Any other error means the daemon's diagnostics stream died.
       // Don't crash the test - diagnostics are advisory. Log once.
       if (!this._stopped) {
-        process.stderr.write(`[moblight] diagnostics stream error: ${err.message}\n`)
+        process.stderr.write(`[tetrip] diagnostics stream error: ${err.message}\n`)
       }
     })
 

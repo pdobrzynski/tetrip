@@ -7,7 +7,7 @@ const NO = '\x1b[31m✗\x1b[0m'
 
 export const doctorCommand = new Command('doctor')
   .description(
-    'Show what moblight can do on each connected device: emulator or real device, API level,\n' +
+    'Show what tetrip can do on each connected device: emulator or real device, API level,\n' +
       'and which features (emulator controls, offline, network throttling, FCM push) work there.'
   )
   .option('-s, --serial <serial>', 'Check one device')
@@ -30,7 +30,7 @@ export const doctorCommand = new Command('doctor')
   })
 
 async function reportDevice(serial: string, app: string | undefined): Promise<void> {
-  const { detectDeviceInfo, FEATURES, unavailableReason, parseAppInfo } = await import('@moblight/client/internal')
+  const { detectDeviceInfo, FEATURES, unavailableReason, parseAppInfo } = await import('@tetrip/client/internal')
   const shell = async (script: string) => (await execAdb(['-s', serial, 'shell', script])).stdout
   const info = await detectDeviceInfo(serial, shell)
 

@@ -304,11 +304,11 @@ function TreeNode({
           height: 26,
           paddingLeft: 6 + depth * 14,
           paddingRight: 10,
-          background: active ? 'rgba(55,148,255,0.18)' : hovered ? 'var(--color-hover)' : 'transparent',
+          background: active ? 'rgba(var(--color-accent-rgb),0.18)' : hovered ? 'var(--color-hover)' : 'transparent',
           borderLeft: active
             ? '2px solid var(--color-accent)'
             : hovered
-              ? '2px solid rgba(55,148,255,0.4)'
+              ? '2px solid rgba(var(--color-accent-rgb),0.4)'
               : '2px solid transparent',
           cursor: 'pointer',
           userSelect: 'none',
@@ -336,7 +336,7 @@ function TreeNode({
             <span
               style={{
                 fontSize: 10,
-                color: active ? 'rgba(55,148,255,0.7)' : 'var(--color-accent)',
+                color: active ? 'rgba(var(--color-accent-rgb),0.7)' : 'var(--color-accent)',
                 marginLeft: 5,
                 fontFamily: 'monospace',
               }}
@@ -454,7 +454,7 @@ function NodeRow({
   onMouseEnter?: () => void
   onMouseLeave?: () => void
 }) {
-  const bg = active ? 'rgba(55,148,255,0.18)' : hovered ? 'var(--color-hover)' : 'transparent'
+  const bg = active ? 'rgba(var(--color-accent-rgb),0.18)' : hovered ? 'var(--color-hover)' : 'transparent'
   return (
     <button
       onClick={onClick}
@@ -470,7 +470,7 @@ function NodeRow({
         borderLeft: active
           ? '2px solid var(--color-accent)'
           : hovered
-            ? '2px solid rgba(55,148,255,0.4)'
+            ? '2px solid rgba(var(--color-accent-rgb),0.4)'
             : '2px solid transparent',
         cursor: 'pointer',
         color: 'inherit',
@@ -554,7 +554,7 @@ function NodeProperties({ node }: { node: UINode }) {
                 borderRadius: 3,
                 fontSize: 10,
                 fontWeight: 600,
-                background: f === 'disabled' ? 'rgba(244,135,113,.12)' : 'rgba(55,148,255,.12)',
+                background: f === 'disabled' ? 'rgba(var(--color-fail-rgb),.12)' : 'rgba(var(--color-accent-rgb),.12)',
                 color: f === 'disabled' ? 'var(--color-fail)' : 'var(--color-accent)',
               }}
             >
@@ -575,7 +575,7 @@ function NodeProperties({ node }: { node: UINode }) {
                   borderRadius: 3,
                   fontSize: 10,
                   fontFamily: 'monospace',
-                  background: 'rgba(78,201,176,.12)',
+                  background: 'rgba(var(--color-pass-rgb),.12)',
                   color: 'var(--color-pass)',
                 }}
               >
@@ -673,10 +673,10 @@ function shortClass(className: string): string {
 
 function eventColor(type: string): string {
   const t = type.toUpperCase()
-  if (t.includes('CLICK') || t.includes('TAP')) return '#4ec9b0'
-  if (t.includes('TEXT') || t.includes('CHANGED') || t.includes('TYPE')) return '#dcdcaa'
-  if (t.includes('ERROR')) return '#f48771'
-  if (t.includes('FOCUS')) return '#3794ff'
+  if (t.includes('CLICK') || t.includes('TAP')) return '#81c995'
+  if (t.includes('TEXT') || t.includes('CHANGED') || t.includes('TYPE')) return '#e0c04f'
+  if (t.includes('ERROR')) return '#f28b82'
+  if (t.includes('FOCUS')) return '#4fb8e0'
   return 'var(--color-text)'
 }
 
@@ -763,7 +763,7 @@ function Pill({ on, label }: { on: boolean | undefined; label: string }) {
         borderRadius: 2,
         fontSize: 9,
         fontWeight: 600,
-        background: on ? 'rgba(78,201,176,.15)' : 'rgba(244,135,113,.15)',
+        background: on ? 'rgba(var(--color-pass-rgb),.15)' : 'rgba(var(--color-fail-rgb),.15)',
         color: on ? 'var(--color-pass)' : 'var(--color-fail)',
       }}
     >
@@ -880,8 +880,8 @@ function Btn({
   accent?: boolean
   onClick: () => void
 }) {
-  const bg = accent ? '#0e639c' : 'var(--color-surface2)'
-  const bgHover = accent ? '#1177bb' : 'var(--color-border)'
+  const bg = accent ? 'var(--color-accent-dim)' : 'var(--color-surface2)'
+  const bgHover = accent ? 'var(--color-accent-dim-hover)' : 'var(--color-border)'
 
   return (
     <button

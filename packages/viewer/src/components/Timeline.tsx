@@ -2,12 +2,12 @@ import type { Step, StepType } from '../types'
 import { actionLabel, networkLabel } from '../api'
 
 const TYPE_COLOR: Record<StepType, string> = {
-  action: '#60a5fa',
-  nav: '#34d399',
-  perm: '#fbbf24',
-  system: '#c084fc',
-  net: '#7dd3fc',
-  failure: '#f87171',
+  action: '#4fb8e0',
+  nav: '#81c995',
+  perm: '#e0c04f',
+  system: '#c58af9',
+  net: '#8fd3f4',
+  failure: '#f28b82',
 }
 
 type Props = {

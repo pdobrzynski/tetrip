@@ -1,18 +1,18 @@
 {
-  "name": "@moblight/client",
+  "name": "@tetrip/client",
   "version": "0.0.1",
   "private": false,
-  "description": "TypeScript test client for moblight - Device, Locator, fixtures, and assertions for event-driven Android UI testing.",
+  "description": "TypeScript test client for tetrip - Device, Locator, fixtures, and assertions for event-driven Android UI testing.",
   "license": "MIT",
   "author": "Patryk Dobrzyński <riadteddy@gmail.com>",
-  "homepage": "https://github.com/pdobrzynski/moblight#readme",
+  "homepage": "https://github.com/pdobrzynski/tetrip#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/pdobrzynski/moblight.git",
+    "url": "git+https://github.com/pdobrzynski/tetrip.git",
     "directory": "packages/client"
   },
   "bugs": {
-    "url": "https://github.com/pdobrzynski/moblight/issues"
+    "url": "https://github.com/pdobrzynski/tetrip/issues"
   },
   "keywords": [
     "android",

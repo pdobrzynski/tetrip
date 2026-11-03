@@ -1,0 +1,50 @@
+{
+  "name": "create-tetrip",
+  "version": "0.0.1",
+  "private": false,
+  "description": "Scaffold a new tetrip project - Android UI test automation with Vitest.",
+  "license": "MIT",
+  "author": "Patryk Dobrzyński <riadteddy@gmail.com>",
+  "homepage": "https://github.com/pdobrzynski/tetrip#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pdobrzynski/tetrip.git",
+    "directory": "packages/create-tetrip"
+  },
+  "bugs": {
+    "url": "https://github.com/pdobrzynski/tetrip/issues"
+  },
+  "keywords": [
+    "tetrip",
+    "android",
+    "ui-testing",
+    "test-automation",
+    "vitest",
+    "create",
+    "scaffold"
+  ],
+  "engines": {
+    "node": ">=20.19"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "bin": {
+    "create-tetrip": "dist/index.js"
+  },
+  "files": [
+    "dist/",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "dev": "ts-node src/index.ts",
+    "prepublishOnly": "pnpm -w build"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.39",
+    "ts-node": "^10.9.0",
+    "typescript": "^5.4.0"
+  }
+}

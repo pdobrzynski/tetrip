@@ -2,22 +2,22 @@ import type { RequestConfig } from './api/RequestClient.js'
 
 export type TraceMode = 'off' | 'on' | 'on-failure' | 'on-retry'
 
-export interface MoblightConfig {
-  /** Devices to run on. If omitted, `moblight run` uses every device listed by `adb devices`, in parallel. */
+export interface TetripConfig {
+  /** Devices to run on. If omitted, `tetrip run` uses every device listed by `adb devices`, in parallel. */
   devices?: Array<{ serial: string; name?: string }>
 
   /**
    * Package name of the app under test. Its network requests are the ones
-   * `moblight serve` shows first and traces do not mark as another app's, and
+   * `tetrip serve` shows first and traces do not mark as another app's, and
    * its crashes fail the test even before a test launches it.
-   * `MOBLIGHT_APP` overrides it.
+   * `TETRIP_APP` overrides it.
    * @example 'com.example.app'
    */
   app?: string
 
   daemon?: {
     /** Absolute or project-relative path to a custom daemon APK.
-     *  Defaults to the APK bundled with the moblight CLI package. */
+     *  Defaults to the APK bundled with the tetrip CLI package. */
     apkPath?: string
     /**
      * Local TCP port baseline for the ADB forward. With multiple devices,
@@ -30,7 +30,7 @@ export interface MoblightConfig {
   }
 
   /**
-   * Device animations during `moblight run`. `false` sets the window, transition
+   * Device animations during `tetrip run`. `false` sets the window, transition
    * and animator scales to 0 on every device for the run and restores them after:
    * faster, steadier tests of the app's own features. Keep `true` to test the app
    * as users see it - taps then wait for screens to settle.
@@ -64,7 +64,7 @@ export interface MoblightConfig {
 
   /**
    * Glob patterns for test files, relative to the project root. Files given to
-   * `moblight run` on the command line narrow this set further.
+   * `tetrip run` on the command line narrow this set further.
    * @default Vitest's include (`**\/*.{test,spec}.?(c|m)[jt]s?(x)`)
    * @example ['tests/**\/*.test.ts']
    */
@@ -127,9 +127,9 @@ export interface MoblightConfig {
     /**
      * Proxy mode: no code change in the app. During each test the device's
      * HTTP proxy points at the mock server, which answers for `hosts` (and the
-     * hosts routes name), decrypting their HTTPS with moblight's CA - the
+     * hosts routes name), decrypting their HTTPS with tetrip's CA - the
      * app's debug build trusts it through its network security config
-     * (`moblight ca` prints the file and the entry). Other hosts reach the
+     * (`tetrip ca` prints the file and the entry). Other hosts reach the
      * real internet.
      *
      * @example
@@ -157,7 +157,7 @@ export interface MoblightConfig {
       /**
        * Path to the Firebase service account key (JSON), relative to the
        * project root. A secret: keep it out of the repository. The
-       * `MOBLIGHT_FCM_SERVICE_ACCOUNT` environment variable overrides it.
+       * `TETRIP_FCM_SERVICE_ACCOUNT` environment variable overrides it.
        * @example process.env.FCM_KEY_FILE
        */
       serviceAccount?: string
@@ -175,13 +175,13 @@ export interface MoblightConfig {
 type ReporterType = 'html' | 'json' | 'junit'
 
 /**
- * Define a typed moblight configuration. Use this in `moblight.config.ts`
+ * Define a typed tetrip configuration. Use this in `tetrip.config.ts`
  * at the root of your project.
  *
  * @example
  * ```ts
- * // moblight.config.ts
- * import { defineConfig } from '@moblight/client'
+ * // tetrip.config.ts
+ * import { defineConfig } from '@tetrip/client'
  *
  * export default defineConfig({
  *   devices: [{ serial: 'emulator-5554', name: 'Pixel 8 API 35' }],
@@ -189,6 +189,6 @@ type ReporterType = 'html' | 'json' | 'junit'
  * })
  * ```
  */
-export function defineConfig(config: MoblightConfig): MoblightConfig {
+export function defineConfig(config: TetripConfig): TetripConfig {
   return config
 }

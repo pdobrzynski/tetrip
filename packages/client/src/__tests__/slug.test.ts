@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { slug } from '../utils/slug.js'
 
-// Trace zips are named with slug(); `moblight show-trace` finds them with the same function.
+// Trace zips are named with slug(); `tetrip show-trace` finds them with the same function.
 describe('slug', () => {
   it('turns a Vitest full name into the trace file name', () => {
     expect(slug('examples/individual/forms.individual.test.ts > Login > shows an error')).toBe(

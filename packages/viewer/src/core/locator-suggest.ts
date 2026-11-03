@@ -1,1 +1,1 @@
-export { suggestLocators, type Suggestion } from '@moblight/shared/locatorSuggest'
+export { suggestLocators, type Suggestion } from '@tetrip/shared/locatorSuggest'

@@ -1,6 +1,6 @@
 import type { TraceAdapter, TraceMeta, UINode, ActionRequest } from './adapter'
 import type { NetworkTraceEntry, Step, TraceDiff, UITraceEntry } from '../types'
-import { deriveRole } from '@moblight/shared/roles'
+import { deriveRole } from '@tetrip/shared/roles'
 
 // Shape of messages sent by the serve command.
 /** A network exchange from serve's network panel: the trace entry's fields, with an id and a start time. */

@@ -64,7 +64,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         LifecycleLog.creates++
         LifecycleLog.restored = savedInstanceState != null
-        // Test builds only: the backend URL comes from the launch intent (moblight's mock server),
+        // Test builds only: the backend URL comes from the launch intent (tetrip's mock server),
         // and so can a session token from a login the test made through the API.
         val debuggable = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
         if (debuggable) {
@@ -77,7 +77,7 @@ class MainActivity : ComponentActivity() {
         // A fresh start only: a recreated activity (rotation, process death) keeps its screen.
         val launchLink = if (savedInstanceState == null) intent.data else null
         val loggedIn = debuggable && savedInstanceState == null && intent.hasExtra("authToken")
-        setContent { NovaTestApp(newIntent, launchLink, loggedIn) }
+        setContent { TetripTestApp(newIntent, launchLink, loggedIn) }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -111,7 +111,7 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun NovaTestApp(newIntent: Intent? = null, launchLink: Uri? = null, loggedIn: Boolean = false) {
+fun TetripTestApp(newIntent: Intent? = null, launchLink: Uri? = null, loggedIn: Boolean = false) {
     val navController = rememberNavController()
     LaunchedEffect(Unit) {
         // Started with a session: skip the login screen, as after a login.
@@ -187,14 +187,14 @@ fun LoginScreen(nav: NavHostController) {
         Modifier.fillMaxSize().padding(32.dp),
         verticalArrangement = Arrangement.Center
     ) {
-        Image(painterResource(R.drawable.logo), contentDescription = "moblight logo",
+        Image(painterResource(R.drawable.logo), contentDescription = "tetrip logo",
               modifier = Modifier.height(56.dp).testTag("app_logo"))
 
         Spacer(Modifier.height(24.dp))
 
-        Text("Nova Test App", fontSize = 22.sp, fontWeight = FontWeight.Medium,
+        Text("Tetrip Test App", fontSize = 22.sp, fontWeight = FontWeight.Medium,
              modifier = Modifier.testTag("screen_title")
-                 .semantics { contentDescription = "App title: Nova Test App" })
+                 .semantics { contentDescription = "App title: Tetrip Test App" })
 
         Spacer(Modifier.height(32.dp))
 

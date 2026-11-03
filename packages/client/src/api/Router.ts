@@ -74,7 +74,7 @@ export interface RecordedResponse {
 export type RouteHandler = MockResponse | ((request: RecordedRequest) => MockResponse | Promise<MockResponse>)
 
 export interface WaitForRequestOptions {
-  /** Milliseconds; defaults to `MOBLIGHT_ACTION_TIMEOUT` (5000). */
+  /** Milliseconds; defaults to `TETRIP_ACTION_TIMEOUT` (5000). */
   timeout?: number
   /** Only requests this returns true for, e.g. `(req) => req.query.q === 'dune'`. */
   match?: (request: RecordedRequest) => boolean

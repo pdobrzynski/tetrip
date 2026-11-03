@@ -1,11 +1,11 @@
 /**
  * Real push messages through Firebase Cloud Messaging
  *
- * Run:  MOBLIGHT_FCM_SERVICE_ACCOUNT=path/to/key.json pnpm mob:run examples/individual/push.individual.test.ts
+ * Run:  TETRIP_FCM_SERVICE_ACCOUNT=path/to/key.json pnpm tetrip:run examples/individual/push.individual.test.ts
  * Prereq: mob connect; an emulator image with Google Play services; testapp
  *         built with FCM (`gradlew assembleDebug -Pfcm=true`, needs app/google-services.json)
  *
- * The app sends its FCM token to its backend - here moblight's mock server -
+ * The app sends its FCM token to its backend - here tetrip's mock server -
  * like a real app would; the test reads it from there and sends real messages
  * to the device. Every test skips when FCM is not set up on this machine.
  */

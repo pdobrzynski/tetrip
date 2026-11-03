@@ -6,8 +6,8 @@
     <!-- Targets the test app - daemon instruments it to get UiAutomation access -->
     <instrumentation
         android:name=".DaemonInstrumentation"
-        android:targetPackage="com.moblight.daemon"
-        android:label="Moblight Daemon"/>
+        android:targetPackage="com.tetrip.daemon"
+        android:label="Tetrip Daemon"/>
 
     <application>
         <!-- Notification changes for device.waitForNotification(); access is granted by the daemon on start. -->

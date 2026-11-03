@@ -79,10 +79,10 @@ export type StreamFailure = 'crashed' | 'busy'
 /** User-facing explanation of a {@link StreamFailure}. */
 export function describeStreamFailure(failure: StreamFailure): string {
   return failure === 'busy'
-    ? "[moblight] Another client is connected to the daemon's event stream (only one is supported). " +
-        'Close it - for example a running `moblight serve` - and re-run.'
-    : '[moblight] The daemon stopped responding - the instrumentation process exited or the device ' +
-        'disconnected. Restart it with `npx moblight connect` and re-run.'
+    ? "[tetrip] Another client is connected to the daemon's event stream (only one is supported). " +
+        'Close it - for example a running `tetrip serve` - and re-run.'
+    : '[tetrip] The daemon stopped responding - the instrumentation process exited or the device ' +
+        'disconnected. Restart it with `npx tetrip connect` and re-run.'
 }
 
 // The daemon serves one event stream at a time. A previous session that is

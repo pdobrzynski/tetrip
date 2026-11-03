@@ -34,7 +34,7 @@ interface PoolEntry extends PoolDevice {
  * Protocol (all bodies are JSON):
  *   POST /claim      { timeout?: number }                 → 200 PoolDevice & { leaseId } | 503 { error }
  *
- * The pool may be empty (`moblight run` with no device connected): claims then
+ * The pool may be empty (`tetrip run` with no device connected): claims then
  * fail at once with NO_DEVICES_ERROR, so only the tests that use a device fail.
  *   POST /release    { serial: string, leaseId?: string } → 200 | 409 (the lease is no longer yours)
  *   POST /heartbeat  { serial: string, leaseId?: string } → 200 | 404 (lease lost)

@@ -11,17 +11,17 @@ x509.cryptoProvider.set(webcrypto as never)
 const ALG = { name: 'ECDSA', namedCurve: 'P-256', hash: 'SHA-256' } as const
 const DAY_MS = 86_400_000
 
-/** Where this machine's CA lives: `~/.moblight`, or `MOBLIGHT_HOME`. */
-function moblightHome(): string {
-  return process.env.MOBLIGHT_HOME || join(homedir(), '.moblight')
+/** Where this machine's CA lives: `~/.tetrip`, or `TETRIP_HOME`. */
+function tetripHome(): string {
+  return process.env.TETRIP_HOME || join(homedir(), '.tetrip')
 }
 
-/** File name the app bundles the CA under (`res/raw/moblight_ca.pem` → `@raw/moblight_ca`). */
-export const CA_FILE_NAME = 'moblight_ca.pem'
+/** File name the app bundles the CA under (`res/raw/tetrip_ca.pem` → `@raw/tetrip_ca`). */
+export const CA_FILE_NAME = 'tetrip_ca.pem'
 
 /**
  * The certificate authority behind proxy mode: one per machine, so one debug
- * build of an app (which bundles `moblight_ca.pem`) works with every test run
+ * build of an app (which bundles `tetrip_ca.pem`) works with every test run
  * here. It signs a certificate for each host the proxy decrypts.
  */
 export class CertificateAuthority {
@@ -37,14 +37,14 @@ export class CertificateAuthority {
 
   /** Path of the CA certificate (PEM) - what the app's debug build bundles. */
   static get certificatePath(): string {
-    return join(moblightHome(), CA_FILE_NAME)
+    return join(tetripHome(), CA_FILE_NAME)
   }
 
   /** Loads this machine's CA, creating it on first use. */
   static async load(): Promise<CertificateAuthority> {
-    const dir = moblightHome()
+    const dir = tetripHome()
     const certPath = join(dir, CA_FILE_NAME)
-    const keyPath = join(dir, 'moblight_ca.key.json')
+    const keyPath = join(dir, 'tetrip_ca.key.json')
     let keys: webcrypto.CryptoKeyPair
     let certificate: x509.X509Certificate
     if (existsSync(certPath) && existsSync(keyPath)) {
@@ -61,7 +61,7 @@ export class CertificateAuthority {
       keys = (await webcrypto.subtle.generateKey(ALG, true, ['sign', 'verify'])) as webcrypto.CryptoKeyPair
       certificate = await x509.X509CertificateGenerator.createSelfSigned({
         serialNumber: randomSerial(),
-        name: 'CN=moblight test CA, O=moblight',
+        name: 'CN=tetrip test CA, O=tetrip',
         notBefore: new Date(Date.now() - DAY_MS),
         notAfter: new Date(Date.now() + 10 * 365 * DAY_MS),
         keys,

@@ -5,6 +5,7 @@ import ScreenshotView from './ScreenshotView'
 import OverlayLayer from './OverlayLayer'
 import { AppSourcePanel, ElementInspector } from './Inspector'
 import NetworkPanel from './NetworkPanel'
+import { Logo } from './Logo'
 
 type NaturalSize = { w: number; h: number }
 
@@ -65,7 +66,7 @@ export default function LiveViewer({ adapter }: Props) {
       >
         <span style={{ color: 'var(--color-fail)', fontSize: 13 }}>{error}</span>
         <span style={{ color: 'var(--color-muted)', fontSize: 11 }}>
-          Make sure <code>moblight connect</code> has been run first.
+          Make sure <code>tetrip connect</code> has been run first.
         </span>
       </div>
     )
@@ -174,6 +175,8 @@ function DeviceToolbar({
         borderBottom: '1px solid var(--color-border)',
       }}
     >
+      <Logo size={18} />
+      <span style={{ fontWeight: 600, fontSize: 13, color: 'var(--color-text-strong)', marginRight: 6 }}>Tetrip</span>
       <span
         style={{
           width: 7,
@@ -181,7 +184,7 @@ function DeviceToolbar({
           borderRadius: '50%',
           flexShrink: 0,
           background: paused ? 'var(--color-warn)' : 'var(--color-pass)',
-          boxShadow: paused ? '0 0 6px rgba(220,220,170,.7)' : '0 0 6px rgba(78,201,176,.7)',
+          boxShadow: paused ? '0 0 6px rgba(var(--color-warn-rgb),.7)' : '0 0 6px rgba(var(--color-pass-rgb),.7)',
         }}
       />
       <span style={{ fontWeight: 600, fontSize: 13 }}>{paused ? 'Paused' : 'Live'}</span>
@@ -219,7 +222,7 @@ function ToolbarBtn({
       style={{
         fontSize: 11,
         padding: '3px 10px',
-        background: active ? 'rgba(55,148,255,.15)' : 'transparent',
+        background: active ? 'rgba(var(--color-accent-rgb),.15)' : 'transparent',
         color: active ? 'var(--color-accent)' : 'var(--color-muted)',
         border: `1px solid ${active ? 'var(--color-accent)' : 'var(--color-border)'}`,
         borderRadius: 3,

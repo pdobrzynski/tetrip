@@ -8,7 +8,7 @@ import { serveStatic } from '../viewerAssets'
 let dist: string
 
 beforeAll(() => {
-  dist = mkdtempSync(join(tmpdir(), 'moblight-viewer-'))
+  dist = mkdtempSync(join(tmpdir(), 'tetrip-viewer-'))
   writeFileSync(join(dist, 'index.html'), '<html>viewer</html>')
   mkdirSync(join(dist, 'assets'))
   writeFileSync(join(dist, 'assets', 'app.js'), 'console.log(1)')

@@ -1,6 +1,6 @@
 import { envNumber, green, red } from './utils/env.js'
 
-const DEFAULT_TIMEOUT = envNumber('MOBLIGHT_ACTION_TIMEOUT', 5000)
+const DEFAULT_TIMEOUT = envNumber('TETRIP_ACTION_TIMEOUT', 5000)
 
 import { Waiter } from './state/Waiter.js'
 import { TreeCache } from './state/TreeCache.js'

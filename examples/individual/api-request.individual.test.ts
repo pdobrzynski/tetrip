@@ -1,12 +1,12 @@
 /**
  * API testing - the test sends requests to the backend itself (`request` fixture)
  *
- * Run:  pnpm mob:run examples/individual/api-request.individual.test.ts
+ * Run:  pnpm tetrip:run examples/individual/api-request.individual.test.ts
  * Prereq: mob connect
  *
  * The backend here is a small in-memory items API started by this file
  * (examples/support/backend.ts); in a real project `api.request.baseUrl` in
- * moblight.config.ts points at your staging server. Requests the test sends
+ * tetrip.config.ts points at your staging server. Requests the test sends
  * appear in the trace next to the app's.
  */
 

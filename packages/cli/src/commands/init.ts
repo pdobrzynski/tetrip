@@ -4,24 +4,24 @@ import { dirname, join, relative } from 'path'
 
 const TEMPLATE_DIR_CANDIDATES = [
   // Workspace dev: packages/cli/dist/commands/../../templates
-  // Published:    node_modules/moblight/dist/commands/../../templates
+  // Published:    node_modules/tetrip/dist/commands/../../templates
   join(__dirname, '../../templates'),
   // Workspace dev (alt): packages/cli/templates relative to source tree
   join(__dirname, '../../../templates'),
 ]
 
 function findTemplatesDir(): string | null {
-  return TEMPLATE_DIR_CANDIDATES.find((p) => existsSync(p) && existsSync(join(p, 'moblight.config.ts'))) ?? null
+  return TEMPLATE_DIR_CANDIDATES.find((p) => existsSync(p) && existsSync(join(p, 'tetrip.config.ts'))) ?? null
 }
 
 export const initCommand = new Command('init')
-  .description('Scaffold moblight.config.ts and a starter test in the current directory')
+  .description('Scaffold tetrip.config.ts and a starter test in the current directory')
   .option('--examples', 'Also copy the bundled example tests into ./examples')
   .option('--force', 'Overwrite existing files')
   .action((opts: { examples?: boolean; force?: boolean }) => {
     const templates = findTemplatesDir()
     if (!templates) {
-      console.error('moblight templates directory not found. Reinstall the moblight package.')
+      console.error('tetrip templates directory not found. Reinstall the tetrip package.')
       process.exit(1)
     }
 
@@ -30,7 +30,7 @@ export const initCommand = new Command('init')
     let wrote = 0
     let skipped = 0
 
-    wrote += writeIfMissing(join(templates, 'moblight.config.ts'), join(cwd, 'moblight.config.ts'), force)
+    wrote += writeIfMissing(join(templates, 'tetrip.config.ts'), join(cwd, 'tetrip.config.ts'), force)
       ? 1
       : (skipped++, 0)
 
@@ -92,15 +92,15 @@ function countFiles(dir: string): number {
 function printNextSteps(includesExamples?: boolean): void {
   console.log('Next steps:')
   console.log('  1.  Install the daemon on connected devices:')
-  console.log('        npx moblight install')
+  console.log('        npx tetrip install')
   console.log('  2.  Start the daemon and open the ADB tunnel:')
-  console.log('        npx moblight connect')
+  console.log('        npx tetrip connect')
   console.log('  3.  Edit ./tests/example.test.ts - replace APP_ID and the locator IDs.')
   console.log('  4.  Run the suite:')
-  console.log('        npx moblight run')
+  console.log('        npx tetrip run')
   if (includesExamples) {
     console.log('')
-    console.log('The bundled examples target the moblight reference test app (com.nova.testapp).')
+    console.log('The bundled examples target the tetrip reference test app (com.nova.testapp).')
     console.log('See ./examples/README.md for setup details.')
   }
   console.log('')

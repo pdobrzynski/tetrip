@@ -1,7 +1,7 @@
 /**
- * API mocking - the app talks to moblight's mock server instead of a backend
+ * API mocking - the app talks to tetrip's mock server instead of a backend
  *
- * Run:  pnpm mob:run examples/individual/api.individual.test.ts
+ * Run:  pnpm tetrip:run examples/individual/api.individual.test.ts
  * Prereq: mob connect
  *
  * `api: true` launches the app with the mock server's URL (the `baseUrl`

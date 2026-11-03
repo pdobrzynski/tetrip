@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Debug builds only (src/debug). Release builds keep Android's defaults.
-  - Cleartext HTTP to localhost: moblight's mock server, reached through `adb reverse`.
+  - Cleartext HTTP to localhost: tetrip's mock server, reached through `adb reverse`.
     Android 9+ blocks cleartext traffic unless it is allowed here.
   - User-installed CAs: lets a proxy (mitmproxy, Charles) inspect HTTPS in debug builds.
-  - moblight's CA (copied in at build time, see build.gradle.kts): proxy-mode API tests.
+  - tetrip's CA (copied in at build time, see build.gradle.kts): proxy-mode API tests.
 -->
 <network-security-config>
     <domain-config cleartextTrafficPermitted="true">
@@ -15,7 +15,7 @@
         <trust-anchors>
             <certificates src="system" />
             <certificates src="user" />
-            <certificates src="@raw/moblight_ca" />
+            <certificates src="@raw/tetrip_ca" />
         </trust-anchors>
     </debug-overrides>
 </network-security-config>

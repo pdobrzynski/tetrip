@@ -10,9 +10,9 @@
     "skipLibCheck": true,
     "types": ["node"],
     "paths": {
-      "@moblight/client": ["../client/dist/index.d.ts"],
-      "@moblight/client/pool": ["../client/dist/pool/index.d.ts"],
-      "@moblight/client/internal": ["../client/dist/internal.d.ts"]
+      "@tetrip/client": ["../client/dist/index.d.ts"],
+      "@tetrip/client/pool": ["../client/dist/pool/index.d.ts"],
+      "@tetrip/client/internal": ["../client/dist/internal.d.ts"]
     }
   },
   "include": ["src/**/*"],

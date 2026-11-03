@@ -1,4 +1,4 @@
-import { test, expect } from '@moblight/client/fixtures'
+import { test, expect } from '@tetrip/client/fixtures'
 
 const APP_ID = 'com.example.app'
 

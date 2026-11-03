@@ -16,7 +16,7 @@ mkdir -p "$OUT_DIR"
 
 if [[ "$OSTYPE" == msys* || "$OSTYPE" == cygwin* ]]; then
   PLUGIN_JS="$(cygpath -w "$REPO_ROOT/packages/client/node_modules/ts-proto/build/plugin.js")"
-  WRAP_DIR="/c/Temp/moblight-proto-gen"
+  WRAP_DIR="/c/Temp/tetrip-proto-gen"
   mkdir -p "$WRAP_DIR"
   printf '@echo off\r\nnode "%s"\r\n' "$PLUGIN_JS" > "$WRAP_DIR/protoc-gen-ts_proto.cmd"
 

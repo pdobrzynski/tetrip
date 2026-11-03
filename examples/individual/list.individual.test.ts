@@ -15,7 +15,7 @@ const test = makeTest({
   reset: (device) => openAt(device, 'list', 'list_items'),
   beforeSession: async ({ device }) => {
     device.on('anr', (dialog) => {
-      if (dialog.appLabel !== 'Nova Test App') {
+      if (dialog.appLabel !== 'Tetrip Test App') {
         dialog.wait().catch(() => dialog.close().catch(() => {}))
       }
     })

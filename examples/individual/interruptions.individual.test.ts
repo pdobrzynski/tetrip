@@ -1,7 +1,7 @@
 /**
  * Interruptions - incoming call and SMS (Android Emulator only)
  *
- * Run:  pnpm mob:run examples/individual/interruptions.individual.test.ts
+ * Run:  pnpm tetrip:run examples/individual/interruptions.individual.test.ts
  * Prereq: mob connect, an emulator
  *
  * On a real device these tests are skipped: calls and SMS are simulated
@@ -43,7 +43,7 @@ test('the app keeps running while a call rings', async ({ device, skip }) => {
   await device.simulateIncomingCall(CALLER)
   await expect(device.getById('screen_lifecycle')).toBeVisible()
   await expect(device.getById('call_state')).toHaveText('Call: idle')
-  // No endCall(): moblight hangs up after the test.
+  // No endCall(): tetrip hangs up after the test.
 }, 30_000)
 
 test('the app keeps running while an SMS arrives', async ({ device, skip }) => {

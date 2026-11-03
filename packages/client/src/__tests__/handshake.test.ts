@@ -27,31 +27,31 @@ describe('handshake()', () => {
   })
 
   it('tells the user to reinstall an older daemon', async () => {
-    await expect(handshake(daemon({ protocol: PROTOCOL_VERSION - 1 }))).rejects.toThrow(/older.*moblight install/s)
+    await expect(handshake(daemon({ protocol: PROTOCOL_VERSION - 1 }))).rejects.toThrow(/older.*tetrip install/s)
   })
 
   it('tells the user to update the client for a newer daemon', async () => {
     await expect(handshake(daemon({ protocol: PROTOCOL_VERSION + 1 }))).rejects.toThrow(
-      /newer.*Update @moblight\/client/s
+      /newer.*Update @tetrip\/client/s
     )
   })
 
   it('tells the user to restart a daemon that lost UiAutomation', async () => {
-    await expect(handshake(daemon({ healthy: false }))).rejects.toThrow(/lost its connection.*moblight connect/s)
+    await expect(handshake(daemon({ healthy: false }))).rejects.toThrow(/lost its connection.*tetrip connect/s)
   })
 
   it('treats a daemon without the Hello RPC as outdated', async () => {
     const unimplemented = Object.assign(new Error('12 UNIMPLEMENTED: Method not found'), {
       code: grpc.status.UNIMPLEMENTED,
     })
-    await expect(handshake(daemon(unimplemented))).rejects.toThrow(/predates.*moblight install/s)
+    await expect(handshake(daemon(unimplemented))).rejects.toThrow(/predates.*tetrip install/s)
   })
 
   it('tells the user to reconnect when the daemon rejects the session token', async () => {
     const unauthenticated = Object.assign(new Error('16 UNAUTHENTICATED: missing or wrong session token'), {
       code: grpc.status.UNAUTHENTICATED,
     })
-    await expect(handshake(daemon(unauthenticated))).rejects.toThrow(/rejected this session.*moblight connect/s)
+    await expect(handshake(daemon(unauthenticated))).rejects.toThrow(/rejected this session.*tetrip connect/s)
   })
 
   it('passes other transport errors through unchanged', async () => {

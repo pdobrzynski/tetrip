@@ -16,7 +16,7 @@ export type Feature = 'emulator.console' | 'network.offline' | 'network.throttle
 export const FEATURES: readonly Feature[] = ['emulator.console', 'network.offline', 'network.throttle', 'push.fcm']
 
 /** Environment variable with the path to the Firebase service account key used by `sendPush()`. */
-export const FCM_SERVICE_ACCOUNT_ENV = 'MOBLIGHT_FCM_SERVICE_ACCOUNT'
+export const FCM_SERVICE_ACCOUNT_ENV = 'TETRIP_FCM_SERVICE_ACCOUNT'
 
 function fcmServiceAccount(): string | undefined {
   const file = process.env[FCM_SERVICE_ACCOUNT_ENV]

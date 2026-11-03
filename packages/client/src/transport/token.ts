@@ -5,19 +5,19 @@ import * as path from 'path'
 import { execAdb } from './adb.js'
 
 /**
- * Session tokens: `moblight connect` starts each daemon with a random token
+ * Session tokens: `tetrip connect` starts each daemon with a random token
  * and stores it here, one file per device serial. Every RPC carries it, so
  * other apps on the device cannot drive the daemon over its loopback port.
  */
 
 /** Metadata key the daemon checks. */
-export const TOKEN_HEADER = 'x-moblight-token'
+export const TOKEN_HEADER = 'x-tetrip-token'
 
-/** Overrides the stored token, e.g. when the daemon was started outside `moblight connect`. */
-const TOKEN_ENV = 'MOBLIGHT_TOKEN'
+/** Overrides the stored token, e.g. when the daemon was started outside `tetrip connect`. */
+const TOKEN_ENV = 'TETRIP_TOKEN'
 
 function tokenDir(): string {
-  return path.join(os.homedir(), '.moblight', 'tokens')
+  return path.join(os.homedir(), '.tetrip', 'tokens')
 }
 
 /** Serials of network devices contain ':', which Windows does not allow in file names. */

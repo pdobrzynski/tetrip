@@ -1,5 +1,5 @@
 // Lightweight mirror of the DiagnosticEvent wire shape produced by
-// @moblight/client. Defined locally so the viewer has no compile-time
+// @tetrip/client. Defined locally so the viewer has no compile-time
 // dependency on the client package (the JSONL is plain JSON over HTTP).
 
 export type DiagSource = 'daemon' | 'client'

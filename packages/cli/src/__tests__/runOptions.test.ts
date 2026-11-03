@@ -63,9 +63,9 @@ describe('buildOutputFile', () => {
 
 describe('configEnv', () => {
   it('always sets the trace directory', () => {
-    expect(configEnv({}, {})).toEqual({ MOBLIGHT_TRACE_DIR: path.join('./results', 'traces') })
-    expect(configEnv({ outputDir: 'out' }, {}).MOBLIGHT_TRACE_DIR).toBe(path.join('out', 'traces'))
-    expect(configEnv({ trace: { outputDir: 'tr' } }, {}).MOBLIGHT_TRACE_DIR).toBe('tr')
+    expect(configEnv({}, {})).toEqual({ TETRIP_TRACE_DIR: path.join('./results', 'traces') })
+    expect(configEnv({ outputDir: 'out' }, {}).TETRIP_TRACE_DIR).toBe(path.join('out', 'traces'))
+    expect(configEnv({ trace: { outputDir: 'tr' } }, {}).TETRIP_TRACE_DIR).toBe('tr')
   })
 
   it('passes the config to the workers as strings', () => {
@@ -80,29 +80,29 @@ describe('configEnv', () => {
       {}
     )
     expect(env).toMatchObject({
-      MOBLIGHT_TRACE_MODE: 'on',
-      MOBLIGHT_SCREENSHOTS: 'on-action',
-      MOBLIGHT_VERBOSE: 'false',
-      MOBLIGHT_RETRIES: '0',
-      MOBLIGHT_API_PORT: '9000',
-      MOBLIGHT_API_EXTRA: 'apiUrl',
-      MOBLIGHT_API_PROXY: '{"hosts":["api.example.com"]}',
-      MOBLIGHT_ACTION_TIMEOUT: '7000',
-      MOBLIGHT_EXPECT_TIMEOUT: '8000',
-      MOBLIGHT_VISUAL_TIMEOUT: '9000',
-      MOBLIGHT_SNAPSHOT_DIR: 'snaps',
-      MOBLIGHT_VISUAL_THRESHOLD: '0',
+      TETRIP_TRACE_MODE: 'on',
+      TETRIP_SCREENSHOTS: 'on-action',
+      TETRIP_VERBOSE: 'false',
+      TETRIP_RETRIES: '0',
+      TETRIP_API_PORT: '9000',
+      TETRIP_API_EXTRA: 'apiUrl',
+      TETRIP_API_PROXY: '{"hosts":["api.example.com"]}',
+      TETRIP_ACTION_TIMEOUT: '7000',
+      TETRIP_EXPECT_TIMEOUT: '8000',
+      TETRIP_VISUAL_TIMEOUT: '9000',
+      TETRIP_SNAPSHOT_DIR: 'snaps',
+      TETRIP_VISUAL_THRESHOLD: '0',
     })
   })
 
   it('leaves the app and the FCM key to the environment when it sets them', () => {
     const config = { app: 'com.nova.testapp', push: { fcm: { serviceAccount: 'key.json' } } }
     expect(configEnv(config, {})).toMatchObject({
-      MOBLIGHT_APP: 'com.nova.testapp',
-      MOBLIGHT_FCM_SERVICE_ACCOUNT: path.resolve('key.json'),
+      TETRIP_APP: 'com.nova.testapp',
+      TETRIP_FCM_SERVICE_ACCOUNT: path.resolve('key.json'),
     })
-    const env = configEnv(config, { MOBLIGHT_APP: 'com.other', MOBLIGHT_FCM_SERVICE_ACCOUNT: '/ci/key.json' })
-    expect(env.MOBLIGHT_APP).toBeUndefined()
-    expect(env.MOBLIGHT_FCM_SERVICE_ACCOUNT).toBeUndefined()
+    const env = configEnv(config, { TETRIP_APP: 'com.other', TETRIP_FCM_SERVICE_ACCOUNT: '/ci/key.json' })
+    expect(env.TETRIP_APP).toBeUndefined()
+    expect(env.TETRIP_FCM_SERVICE_ACCOUNT).toBeUndefined()
   })
 })

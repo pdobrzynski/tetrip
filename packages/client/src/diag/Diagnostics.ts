@@ -29,7 +29,7 @@ import type {
  *     offset is tracked separately and written as a header line in the JSONL
  *     artifact so the viewer can align timelines without lossy translation.
  *
- * Gating: enabled when MOBLIGHT_DIAG is set to a truthy value, or when
+ * Gating: enabled when TETRIP_DIAG is set to a truthy value, or when
  * `Diagnostics.setEnabled(true)` is called by a test/harness. Disabled by
  * default - emitters short-circuit on a single boolean read.
  */
@@ -57,7 +57,7 @@ export class DiagnosticsBus {
   private _daemonMonoOffsetNs: number | null = null
 
   private _enabled = (() => {
-    const v = process.env.MOBLIGHT_DIAG
+    const v = process.env.TETRIP_DIAG
     return v === '1' || v === 'true' || v === 'on'
   })()
 
@@ -81,7 +81,7 @@ export class DiagnosticsBus {
     return this._enabled
   }
 
-  /** Test/harness hook. Production code reads MOBLIGHT_DIAG once at startup. */
+  /** Test/harness hook. Production code reads TETRIP_DIAG once at startup. */
   setEnabled(value: boolean): void {
     this._enabled = value
   }

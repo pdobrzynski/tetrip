@@ -12,15 +12,15 @@ adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 
 adb install -r apps/testapp/app/build/outputs/apk/debug/app-debug.apk
-pnpm mob:install
+pnpm tetrip:install
 
 # Exits once gRPC is ready. On failure, show whether the daemon process is alive and why it died.
-if ! pnpm mob:connect --timeout 30000; then
+if ! pnpm tetrip:connect --timeout 30000; then
   echo '--- daemon process ---'
-  adb shell ps -A | grep -i moblight || true
+  adb shell ps -A | grep -i tetrip || true
   echo '--- listening on :7777 (0x1E61) ---'
   adb shell cat /proc/net/tcp /proc/net/tcp6 | grep -i ':1E61' || true
   echo '--- logcat ---'
-  adb logcat -d -s moblight:V AndroidRuntime:V ActivityManager:V TestRunner:V System.err:V | tail -n 300
+  adb logcat -d -s tetrip:V AndroidRuntime:V ActivityManager:V TestRunner:V System.err:V | tail -n 300
   exit 1
 fi

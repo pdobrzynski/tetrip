@@ -39,18 +39,18 @@ describe('MockServer in proxy mode', () => {
   let events: NetworkEvent[]
 
   beforeAll(async () => {
-    home = mkdtempSync(join(tmpdir(), 'moblight-ca-'))
-    process.env.MOBLIGHT_HOME = home
+    home = mkdtempSync(join(tmpdir(), 'tetrip-ca-'))
+    process.env.TETRIP_HOME = home
     ca = await CertificateAuthority.load()
     caPem = readFileSync(CertificateAuthority.certificatePath, 'utf8')
-    // A "real server" for the hosts moblight does not answer itself.
+    // A "real server" for the hosts tetrip does not answer itself.
     upstream = http.createServer((req, res) => res.end(`upstream ${req.method} ${req.url}`))
     await new Promise<void>((r) => upstream.listen(0, '127.0.0.1', r))
     upstreamHost = `127.0.0.1:${(upstream.address() as AddressInfo).port}`
   })
   afterAll(async () => {
     await new Promise<void>((r) => upstream.close(() => r()))
-    delete process.env.MOBLIGHT_HOME
+    delete process.env.TETRIP_HOME
     rmSync(home, { recursive: true, force: true })
   })
 

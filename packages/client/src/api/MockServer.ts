@@ -60,7 +60,7 @@ export interface NetworkEvent {
   /**
    * `'disconnect'` / `'hang'` / `'offline'` when no response was sent;
    * `'stray'` when it arrived between tests and was dropped (see `MockServer.quarantined`);
-   * `'untrusted'` when the app rejected moblight's certificate for the host.
+   * `'untrusted'` when the app rejected tetrip's certificate for the host.
    */
   failure?: string
 }
@@ -108,7 +108,7 @@ type Target =
  * per test - `reset()` clears them.
  *
  * With proxy mode it is also the device's HTTP(S) proxy: requests to the
- * mocked hosts are decrypted (with a certificate from moblight's CA) and
+ * mocked hosts are decrypted (with a certificate from tetrip's CA) and
  * answered by the routes, inspected hosts are decrypted and forwarded, and
  * everything else is tunnelled through unread.
  */
@@ -123,7 +123,7 @@ export class MockServer {
   private readonly consumed = new Set<RecordedRequest>()
   private waiters: Waiter[] = []
   private conditions: MockConditions = { ...NO_CONDITIONS }
-  /** Hosts whose decrypted connection the app broke off - it does not trust moblight's CA. */
+  /** Hosts whose decrypted connection the app broke off - it does not trust tetrip's CA. */
   private readonly untrusted = new Set<string>()
 
   /**
@@ -213,7 +213,7 @@ export class MockServer {
     return this.recorded.filter((r) => !r.matched)
   }
 
-  /** Hosts the app refused moblight's certificate for, in this test. */
+  /** Hosts the app refused tetrip's certificate for, in this test. */
   untrustedHosts(): string[] {
     return [...this.untrusted]
   }
@@ -301,7 +301,7 @@ export class MockServer {
     const owner = this.socketOwners.get(socket)
     if (owner) this.socketOwners.set(secure, owner)
     secure.on('error', (err: Error) => {
-      // The app broke off the handshake: it does not trust moblight's CA (or pins the real certificate).
+      // The app broke off the handshake: it does not trust tetrip's CA (or pins the real certificate).
       if (/certificate|unknown ca|alert/i.test(err.message) && !this.untrusted.has(host)) {
         this.untrusted.add(host)
         this.emit(
@@ -430,7 +430,7 @@ export class MockServer {
       ? typeof route.handler === 'function'
         ? await route.handler(recorded)
         : route.handler
-      : { status: 501, json: { error: `moblight: no route for ${method} ${target.host}${url.pathname}` } }
+      : { status: 501, json: { error: `tetrip: no route for ${method} ${target.host}${url.pathname}` } }
 
     const delay = (response.delayMs ?? 0) + conditions.latencyMs
     if (delay > 0) await new Promise((r) => setTimeout(r, delay))
@@ -503,7 +503,7 @@ export class MockServer {
     })
   }
 
-  /** A plain-HTTP request through the proxy to a host moblight does not mock: relayed unchanged. */
+  /** A plain-HTTP request through the proxy to a host tetrip does not mock: relayed unchanged. */
   private passthrough(
     req: http.IncomingMessage,
     res: http.ServerResponse,

@@ -76,11 +76,13 @@ describe('configEnv', () => {
         api: { devicePort: 9000, extra: 'apiUrl', proxy: { hosts: ['api.example.com'] } },
         defaultTimeout: { actionTimeout: 7000, expectTimeout: 8000, visualTimeout: 9000 },
         visualTesting: { snapshotDir: 'snaps', threshold: 0 },
+        keyboard: 'shown',
       },
       {}
     )
     expect(env).toMatchObject({
       TETRIP_TRACE_MODE: 'on',
+      TETRIP_KEYBOARD: 'shown',
       TETRIP_SCREENSHOTS: 'on-action',
       TETRIP_VERBOSE: 'false',
       TETRIP_RETRIES: '0',

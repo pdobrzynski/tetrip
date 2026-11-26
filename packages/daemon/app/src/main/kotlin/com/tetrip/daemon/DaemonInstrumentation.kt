@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.util.Log
 import android.app.UiAutomation
+import com.tetrip.daemon.bridge.KeyboardHider
 import com.tetrip.daemon.bridge.NotificationWatcher
 import com.tetrip.daemon.server.GrpcServer
 
@@ -26,7 +27,8 @@ class DaemonInstrumentation : Instrumentation() {
     }
 
     override fun onStart() {
-        val uiAuto = getUiAutomation()
+        // Other accessibility services stay connected - KeyboardHider among them.
+        val uiAuto = getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
         // Lets getWindows() report every interactive window (dialogs, popups, the
         // soft keyboard) - without it, it returns an empty list.
         uiAuto.serviceInfo = uiAuto.serviceInfo.apply {
@@ -36,6 +38,7 @@ class DaemonInstrumentation : Instrumentation() {
         ParcelFileDescriptor.AutoCloseInputStream(
             uiAuto.executeShellCommand("cmd notification allow_listener ${context.packageName}/${NotificationWatcher::class.java.name}")
         ).use { it.readBytes() }
+        KeyboardHider.enable(uiAuto, context.packageName)
         val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: ""
         val server = GrpcServer(uiAuto, targetContext.applicationContext, version, token!!)
         server.start(port = 7777)

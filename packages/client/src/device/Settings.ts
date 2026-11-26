@@ -3,6 +3,7 @@ import {
   ROTATION,
   parseNightMode,
   parseTopActivityState,
+  parseKeyguardShowing,
   parseWakefulness,
   settingValue,
 } from '../platform/system.js'
@@ -19,15 +20,28 @@ export class Settings {
     const { tunnel, restore } = this.ctx
     const startedAt = Date.now()
     const rotation = ROTATION[orientation]
-    const [auto, user] = await Promise.all([
+    const [auto, user, displays] = await Promise.all([
       tunnel.shell('settings', 'get', 'system', 'accelerometer_rotation'),
       tunnel.shell('settings', 'get', 'system', 'user_rotation'),
+      tunnel.shell('dumpsys', 'window', 'displays'),
     ])
+    const before = /mRotation=(\d)/.exec(displays)?.[1] ?? settingValue(user) ?? '0'
     await restore.register({
       key: 'rotation',
+      // Rotate back with auto-rotate still off, and turn it back on only once
+      // the display has turned: a phone lying flat reports no new orientation,
+      // so auto-rotate switched on first would keep the display where it is.
       undo: [
-        restoreSetting('system', 'user_rotation', settingValue(user)),
+        { shell: ['settings', 'put', 'system', 'user_rotation', before] },
+        {
+          shell: [
+            'sh',
+            '-c',
+            `i=0; while [ $i -lt 50 ]; do dumpsys window displays | grep "mRotation=${before}" >/dev/null && exit 0; sleep 0.1; i=$((i+1)); done`,
+          ],
+        },
         restoreSetting('system', 'accelerometer_rotation', settingValue(auto)),
+        restoreSetting('system', 'user_rotation', settingValue(user)),
       ],
     })
     await tunnel.shell('settings', 'put', 'system', 'accelerometer_rotation', '0')
@@ -56,7 +70,9 @@ export class Settings {
       'dumpsys power | grep mWakefulness=; dumpsys activity activities | grep -m1 " state="',
       (out) => parseWakefulness(out) !== 'Awake' && parseTopActivityState(out) !== 'RESUMED',
       timeout,
-      `lock(): the screen did not turn off within ${timeout}ms`,
+      (out) =>
+        `lock(): the screen did not turn off within ${timeout}ms ` +
+        `(screen: ${parseWakefulness(out) ?? 'unknown'}, top activity: ${parseTopActivityState(out) ?? 'unknown'})`,
       stack
     )
     this.ctx.emitSystem('lock', undefined, startedAt)
@@ -66,12 +82,22 @@ export class Settings {
     const startedAt = Date.now()
     await this.ctx.tunnel.shell('input', 'keyevent', 'KEYCODE_WAKEUP')
     await this.ctx.tunnel.shell('wm', 'dismiss-keyguard')
+    const until = Date.now() + timeout
     await pollShell(
       this.ctx,
       'dumpsys power | grep mWakefulness=',
       (out) => parseWakefulness(out) === 'Awake',
       timeout,
       `unlock(): the screen did not turn on within ${timeout}ms`,
+      stack
+    )
+    // The screen is on well before the lock screen has gone and the app is back in front.
+    await pollShell(
+      this.ctx,
+      'dumpsys activity activities | grep -E "mKeyguardShowing=|mKeyguardGoingAway="',
+      (out) => parseKeyguardShowing(out) !== true,
+      Math.max(0, until - Date.now()),
+      `unlock(): the lock screen was still showing after ${timeout}ms - unlock() works only without a secure lock (PIN, pattern, password)`,
       stack
     )
     await this.ctx.restore.forget('screen lock')

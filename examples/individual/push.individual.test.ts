@@ -2,7 +2,7 @@
  * Real push messages through Firebase Cloud Messaging
  *
  * Run:  TETRIP_FCM_SERVICE_ACCOUNT=path/to/key.json pnpm tetrip:run examples/individual/push.individual.test.ts
- * Prereq: mob connect; an emulator image with Google Play services; testapp
+ * Prereq: pnpm tetrip:connect; an emulator image with Google Play services; testapp
  *         built with FCM (`gradlew assembleDebug -Pfcm=true`, needs app/google-services.json)
  *
  * The app sends its FCM token to its backend - here tetrip's mock server -

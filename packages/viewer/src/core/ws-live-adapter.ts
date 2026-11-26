@@ -35,6 +35,7 @@ type RawNode = {
   checkable?: boolean
   checked?: boolean
   enabled?: boolean
+  editable?: boolean
   scrollable?: boolean
   password?: boolean
   actions?: string[]
@@ -208,6 +209,7 @@ function toUINode(n: RawNode, depth = 0, parentId: string | undefined = undefine
     checkable: n.checkable,
     checked: n.checked,
     enabled: n.enabled,
+    editable: n.editable,
     scrollable: n.scrollable,
     password: n.password,
     actions: n.actions?.length ? n.actions : undefined,

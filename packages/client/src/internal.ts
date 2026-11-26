@@ -2,7 +2,7 @@
 
 export { LiveSession } from './LiveSession.js'
 export { adbPath, execAdb, ADB_NOT_FOUND_MESSAGE } from './transport/adb.js'
-export { checkDaemonAt } from './transport/handshake.js'
+export { checkDaemonAt, DaemonRejectedError } from './transport/handshake.js'
 export { generateToken, writeToken, removeToken } from './transport/token.js'
 export { replayRestoreFile } from './platform/Restore.js'
 export { detectDeviceInfo, describeDevice } from './platform/DeviceInfo.js'
@@ -23,6 +23,7 @@ export const CAPTURE_VIEW: unique symbol = Symbol('tetrip.captureView')
 export const END_TEST: unique symbol = Symbol('tetrip.endTest')
 export const ENABLE_API: unique symbol = Symbol('tetrip.enableApi')
 export const CHECK_REQUESTS: unique symbol = Symbol('tetrip.checkRequests')
+export const TAKE_LISTENER_ERROR: unique symbol = Symbol('tetrip.takeListenerError')
 export const HOLD_REQUESTS: unique symbol = Symbol('tetrip.holdRequests')
 export const RECORD_REQUEST: unique symbol = Symbol('tetrip.recordRequest')
 export const LOCATOR_NTH: unique symbol = Symbol('tetrip.locatorNth')

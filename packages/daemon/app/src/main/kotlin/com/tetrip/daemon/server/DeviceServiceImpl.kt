@@ -7,6 +7,7 @@ import com.tetrip.daemon.bridge.AccessibilityStream
 import com.tetrip.daemon.bridge.AppFailureWatcher
 import com.tetrip.daemon.bridge.ConfigurationWatcher
 import com.tetrip.daemon.bridge.GestureExecutor
+import com.tetrip.daemon.bridge.KeyboardHider
 import com.tetrip.daemon.bridge.NotificationWatcher
 import com.tetrip.daemon.bridge.TreeCache
 import com.tetrip.daemon.bridge.UiAutomationBridge
@@ -50,20 +51,24 @@ class DeviceServiceImpl(
     private val daemonVersion: String,
 ) : DeviceServiceGrpcKt.DeviceServiceCoroutineImplBase() {
 
-    private val bridge       = UiAutomationBridge(uiAuto)
+    private val bridge       = UiAutomationBridge(uiAuto, context) { onUiActivity() }
     private val gestures     = GestureExecutor(uiAuto, bridge)
     private val cache        = TreeCache(bridge)
     private val capture      = ScreenCapture(uiAuto, context)
     private val configuration = ConfigurationWatcher(context)
     // Signals executeWait to re-check immediately instead of sleeping through its poll interval.
     private val eventSignal  = MutableSharedFlow<Unit>(extraBufferCapacity = 64)
-    // When the last accessibility event arrived (uptime ms) - see STABLE_MS.
+    // When the UI last changed (uptime ms): an accessibility event, or a target or
+    // window found moved without one (UiAutomationBridge.movedSinceWalk,
+    // UiAutomationBridge.windowRoots) - see STABLE_MS.
     @Volatile private var lastUiEventAt = 0L
     init {
-        AccessibilityStream.install(uiAuto) {
-            lastUiEventAt = SystemClock.uptimeMillis()
-            eventSignal.tryEmit(Unit)
-        }
+        AccessibilityStream.install(uiAuto) { onUiActivity() }
+    }
+
+    private fun onUiActivity() {
+        lastUiEventAt = SystemClock.uptimeMillis()
+        eventSignal.tryEmit(Unit)
     }
 
     // One input-injecting action at a time, across every caller (parallel taps
@@ -74,6 +79,12 @@ class DeviceServiceImpl(
 
     // The client's event stream, while one is attached.
     @Volatile private var stream: AccessibilityStream.Handle? = null
+
+    // Whether the client holding the event stream wants the soft keyboard kept hidden.
+    @Volatile private var keepKeyboardHidden = false
+
+    /** The keyboard is kept hidden only while a client holds the event stream and asks for it. */
+    private fun applyKeyboardMode() = KeyboardHider.keepHidden(stream != null && keepKeyboardHidden)
 
     // Where app crashes/ANRs go, while a client holds the event stream.
     @Volatile private var onAppFailure: ((AppFailure) -> Unit)? = null
@@ -182,8 +193,18 @@ class DeviceServiceImpl(
             false
         }
 
-    override suspend fun getKeyboard(request: Empty): KeyboardState =
-        KeyboardState.newBuilder().setVisible(gestures.isKeyboardShown()).build()
+    override suspend fun getKeyboard(request: Empty): KeyboardState = keyboardState()
+
+    override suspend fun setKeyboard(request: KeyboardMode): KeyboardState {
+        keepKeyboardHidden = request.keepHidden
+        applyKeyboardMode()
+        return keyboardState()
+    }
+
+    private fun keyboardState(): KeyboardState = KeyboardState.newBuilder()
+        .setVisible(gestures.isKeyboardShown())
+        .setKeptHidden(KeyboardHider.isHiding())
+        .build()
 
     override suspend fun awaitConfiguration(request: ConfigurationQuery): ActionResult {
         val timeoutMs = if (request.timeoutMs > 0) request.timeoutMs.toLong() else 5_000L
@@ -578,6 +599,10 @@ class DeviceServiceImpl(
                         continue
                     }
                 }
+                if (bridge.movedSinceWalk(node)) {
+                    onUiActivity()
+                    continue
+                }
                 val now = SystemClock.uptimeMillis()
                 val stableFor = if (scrolled) SCROLL_STABLE_MS else STABLE_MS
                 if (!scrolled && now - lastUiEventAt >= STABLE_MS) return node to tree
@@ -745,7 +770,8 @@ class DeviceServiceImpl(
      * Find a node by key. Resolution order:
      *  1. Synthetic @desc:<value> - match by contentDesc (set when client locator
      *     used getByContentDesc and the node wasn't in the snapshot at batch-build time).
-     *  2. Synthetic @text:<value> - match by text (same situation for getByText).
+     *  2. Synthetic @text:<value> - match by text, as QueryMatcher.hasText does
+     *     (same situation for getByText).
      *  3. Exact nodeKey match.
      *  4. Resource ID match - the client passes the locator's resourceId (e.g.
      *     "spinner_login") when the node wasn't in the snapshot at batch-build
@@ -759,7 +785,7 @@ class DeviceServiceImpl(
             }
             key.startsWith("@text:") -> {
                 val text = key.removePrefix("@text:")
-                tree.nodesList.find { it.text == text }
+                tree.nodesList.find { QueryMatcher.hasText(it, text) }
             }
             else ->
                 tree.nodesList.find { it.nodeKey == key }
@@ -769,7 +795,7 @@ class DeviceServiceImpl(
     override fun streamDiagnostics(request: DiagnosticsRequest): Flow<DiagnosticEvent> =
         DiagnosticsStream.stream(request)
 
-    override fun streamEvents(request: Empty): Flow<UIEvent> = callbackFlow {
+    override fun streamEvents(request: StreamRequest): Flow<UIEvent> = callbackFlow {
         val streamHandle = try {
             AccessibilityStream.attach(
                 uiAuto,
@@ -786,6 +812,8 @@ class DeviceServiceImpl(
             throw StatusException(Status.FAILED_PRECONDITION.withDescription(e.message))
         }
         stream = streamHandle
+        keepKeyboardHidden = request.keepKeyboardHidden
+        applyKeyboardMode()
 
         val sendFailure: (AppFailure) -> Unit = { failure ->
             trySend(
@@ -801,7 +829,10 @@ class DeviceServiceImpl(
         onAppFailure = sendFailure
 
         awaitClose {
-            if (stream === streamHandle) stream = null
+            if (stream === streamHandle) {
+                stream = null
+                applyKeyboardMode()
+            }
             if (onAppFailure === sendFailure) onAppFailure = null
             streamHandle.close()
         }

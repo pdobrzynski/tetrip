@@ -2,7 +2,7 @@
  * API mocking - the app talks to tetrip's mock server instead of a backend
  *
  * Run:  pnpm tetrip:run examples/individual/api.individual.test.ts
- * Prereq: mob connect
+ * Prereq: pnpm tetrip:connect
  *
  * `api: true` launches the app with the mock server's URL (the `baseUrl`
  * launch extra, which testapp's debug build reads). Each test declares the

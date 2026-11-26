@@ -32,3 +32,18 @@ export function describeFrontWindow(nodes: AccessibilityNode[]): string | null {
     .map((n) => `"${n.text.length > 60 ? `${n.text.slice(0, 60)}…` : n.text}"`)
   return `${front.package_name}${texts.length ? ` - ${texts.join(', ')}` : ''}`
 }
+
+/** Where Google Play Protect asks about an app being installed ("Send app for a security check?"). */
+const PLAY_PROTECT_PACKAGES = ['com.google.android.gms', 'com.android.vending']
+
+/**
+ * The first texts of a Google Play Protect prompt when one is on screen, else
+ * null. An install over adb waits until someone answers it.
+ */
+export function playProtectPrompt(nodes: AccessibilityNode[]): string | null {
+  const texts = nodes
+    .filter((n) => PLAY_PROTECT_PACKAGES.includes(n.package_name ?? '') && n.visible && n.text.trim())
+    .slice(0, 3)
+    .map((n) => `"${n.text.length > 60 ? `${n.text.slice(0, 60)}…` : n.text}"`)
+  return texts.length ? texts.join(', ') : null
+}

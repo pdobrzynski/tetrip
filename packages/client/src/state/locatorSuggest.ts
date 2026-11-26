@@ -7,6 +7,13 @@ export interface SuggestNode {
   text?: string
   contentDesc?: string
   className?: string
+  hint?: string
+  editable?: boolean
+}
+
+/** Whether `n` shows `text`, as getByText() matches it: its own text, or an input's hint. */
+function showsText(n: SuggestNode, text: string): boolean {
+  return n.text === text || (!!n.editable && n.hint === text)
 }
 
 export type Suggestion = {
@@ -47,10 +54,12 @@ export function suggestLocators(node: SuggestNode, allNodes: SuggestNode[]): Sug
   }
 
   // ── text → getByText ─────────────────────────────────────────────────────
-  if (node.text) {
-    const matches = allNodes.filter((n) => n.text === node.text).length
+  // An input goes by its hint: its text is whatever was typed into it.
+  const label = node.editable && node.hint ? node.hint : node.text
+  if (label) {
+    const matches = allNodes.filter((n) => showsText(n, label)).length
     suggestions.push({
-      code: `getByText('${escape(node.text)}')`,
+      code: `getByText('${escape(label)}')`,
       field: 'text',
       unique: matches === 1,
       matches,
@@ -58,7 +67,7 @@ export function suggestLocators(node: SuggestNode, allNodes: SuggestNode[]): Sug
   }
 
   // ── contentDesc → getByContentDesc (only if distinct from text) ──────────
-  if (node.contentDesc && node.contentDesc !== node.text) {
+  if (node.contentDesc && node.contentDesc !== label) {
     const matches = allNodes.filter((n) => n.contentDesc === node.contentDesc).length
     suggestions.push({
       code: `getByContentDesc('${escape(node.contentDesc)}')`,
@@ -69,13 +78,13 @@ export function suggestLocators(node: SuggestNode, allNodes: SuggestNode[]): Sug
   }
 
   // ── className + text combo → locator() (when text alone is ambiguous) ────
-  if (node.text && node.className) {
+  if (label && node.className) {
     const textSuggestion = suggestions.find((s) => s.field === 'text')
     if (textSuggestion && !textSuggestion.unique) {
       const shortCls = node.className.split('.').pop() ?? node.className
-      const matches = allNodes.filter((n) => n.text === node.text && n.className?.endsWith(shortCls)).length
+      const matches = allNodes.filter((n) => showsText(n, label) && n.className?.endsWith(shortCls)).length
       suggestions.push({
-        code: `locator({ text: '${escape(node.text)}', className: '${shortCls}' })`,
+        code: `locator({ text: '${escape(label)}', className: '${shortCls}' })`,
         field: 'className+text',
         unique: matches === 1,
         matches,

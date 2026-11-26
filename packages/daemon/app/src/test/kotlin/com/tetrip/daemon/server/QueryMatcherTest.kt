@@ -37,6 +37,24 @@ class QueryMatcherTest {
     }
 
     @Test
+    fun `text matches an input's hint, but not a hint on anything else`() {
+        val search = AccessibilityNode.newBuilder()
+            .setNodeKey("search").setClassName("android.widget.EditText")
+            .setEditable(true).setHint("Search…").build()
+        val inner = AccessibilityNode.newBuilder()
+            .setNodeKey("inner").setClassName("android.widget.TextView").setHint("Search…").build()
+        val filled = AccessibilityNode.newBuilder()
+            .setNodeKey("email").setClassName("android.widget.EditText")
+            .setEditable(true).setText("a@b.c").setHint("Email").build()
+        val all = nodes + search + inner + filled
+        fun keysIn(query: QueryLocator.Builder) = QueryMatcher.matches(all, query.build()).map { it.nodeKey }
+
+        assertEquals(listOf("search"), keysIn(QueryLocator.newBuilder().setText("Search…")))
+        assertEquals(listOf("email"), keysIn(QueryLocator.newBuilder().setText("Email")))
+        assertEquals(listOf("email"), keysIn(QueryLocator.newBuilder().setText("a@b.c")))
+    }
+
+    @Test
     fun `class name is a case-insensitive partial match`() {
         assertEquals(listOf("save", "opt_a"), keys(QueryLocator.newBuilder().setClassName("button")))
     }

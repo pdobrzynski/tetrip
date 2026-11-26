@@ -3,11 +3,11 @@ import type { TestAPI } from 'vitest'
 import { writeFileSync, mkdirSync } from 'fs'
 import { join } from 'path'
 import { performance } from 'perf_hooks'
-import { Device, NavigationEvent, SystemEvent } from './Device.js'
+import { DaemonUnreachableError, Device, NavigationEvent, SystemEvent } from './Device.js'
 import { UIEvent } from './session/EventStream.js'
 import { PermissionDialog } from './session/PermissionDialog.js'
 import { ActionEvent } from './Locator.js'
-import { TetripConfig, TraceMode } from './config.js'
+import { KeyboardSetting, TetripConfig, TraceMode } from './config.js'
 import { PoolClient } from './pool/PoolClient.js'
 import { NO_DEVICES_ERROR } from './pool/AllocationServer.js'
 import { Diagnostics } from './diag/Diagnostics.js'
@@ -18,6 +18,7 @@ import {
   END_TEST,
   HOLD_REQUESTS,
   RECORD_REQUEST,
+  TAKE_LISTENER_ERROR,
   setTestFilepath,
 } from './internal.js'
 import type { NetworkEvent } from './api/MockServer.js'
@@ -401,13 +402,17 @@ export function configureTest(opts: GlobalTestOptions): void {
 // ── Internal helpers shared between single- and multi-device branches ────────
 
 /**
- * Extract the flat `{ timeout, port }` options that `Device.connect` accepts
+ * Extract the flat `{ timeout, port, keyboard }` options that `Device.connect` accepts
  * from a TetripConfig. `portOverride` lets pool mode supply the per-device
  * forwarded port without mutating the shared config.
  */
-function connectOptions(config: TetripConfig | undefined, portOverride?: number): { timeout?: number; port?: number } {
+function connectOptions(
+  config: TetripConfig | undefined,
+  portOverride?: number
+): { timeout?: number; port?: number; keyboard?: KeyboardSetting } {
   return {
     ...(config?.daemon?.timeout !== undefined && { timeout: config.daemon.timeout }),
+    ...(config?.keyboard !== undefined && { keyboard: config.keyboard }),
     ...(portOverride !== undefined
       ? { port: portOverride }
       : config?.daemon?.port !== undefined
@@ -649,6 +654,31 @@ async function finalizeTrace(
 }
 
 /**
+ * Connects to a device claimed from the pool. A daemon that stopped during the
+ * run (killed, or the app under test took the device down with it) is started
+ * again by `tetrip run`, so one lost daemon fails one test, not the rest.
+ */
+async function connectClaimed(
+  client: PoolClient,
+  claimed: { serial: string; port: number },
+  config: TetripConfig | undefined
+): Promise<Device> {
+  try {
+    return await Device.connect(claimed.serial, connectOptions(config, claimed.port))
+  } catch (err) {
+    if (!(err instanceof DaemonUnreachableError)) throw err
+    try {
+      await client.restartDaemon(claimed.serial)
+    } catch (restartErr) {
+      if ((restartErr as { status?: number }).status === 501) throw err
+      throw new Error(`${err.message}\nRestarting it failed: ${(restartErr as Error).message}`, { cause: err })
+    }
+    process.stderr.write(`[tetrip] ${claimed.serial}: the daemon had stopped - restarted it\n`)
+    return Device.connect(claimed.serial, connectOptions(config, claimed.port))
+  }
+}
+
+/**
  * Connect a single device, attach listeners, run the test body, then detach
  * + disconnect (and release back to the pool if claimed). Covers all four
  * paths the `device` fixture used to inline: { pool | direct } × { session | not }.
@@ -680,7 +710,7 @@ async function withSingleDevice(
       if (err.message === NO_DEVICES_ERROR) err.stack = err.message
       throw err
     })
-    device = await Device.connect(claimed.serial, connectOptions(opts.config, claimed.port))
+    device = await connectClaimed(client, claimed, opts.config)
     releasePool = () => client.release(claimed.serial)
   } else {
     device = await Device.connect(opts.serial, connectOptions(opts.config))
@@ -717,6 +747,9 @@ async function withDevicesMap(
     serialsOption: Record<string, string>
     config?: TetripConfig
     listeners?: DeviceListeners
+    /** Skips the test - when the run has fewer devices than it names. */
+    skip: (note?: string) => never
+    task: { meta: object }
   },
   use: (devicesMap: Map<string, Device>) => Promise<void>
 ): Promise<void> {
@@ -734,18 +767,16 @@ async function withDevicesMap(
   if (poolPortEnv) {
     const client = new PoolClient(parseInt(poolPortEnv, 10))
     const poolStatus = await client.status()
-    if (poolStatus.length < opts.deviceNames.length) {
-      const err = new Error(
-        `[tetrip] Multi-device test needs ${opts.deviceNames.length} devices but the pool only has ` +
-          `${poolStatus.length} registered. Add more devices to your setup.`
-      )
-      err.stack = err.message
-      throw err
+    // With no device at all it fails like every test that needs one (NO_DEVICES_ERROR).
+    if (poolStatus.length > 0 && poolStatus.length < opts.deviceNames.length) {
+      const reason = `needs ${opts.deviceNames.length} devices, the run has ${poolStatus.length}`
+      Object.assign(opts.task.meta, { skipReason: reason })
+      opts.skip(reason)
     }
     const claimed = await client.claimBatch(opts.deviceNames.length)
     for (let i = 0; i < opts.deviceNames.length; i++) {
       const c = claimed[i]!
-      const d = await Device.connect(c.serial, connectOptions(opts.config, c.port))
+      const d = await connectClaimed(client, c, opts.config)
       devicesMap.set(opts.deviceNames[i]!, d)
     }
     releasePool = async () => {
@@ -1035,12 +1066,22 @@ function makeRetryBody(
       const failure = streamFailure(devices)
       if (failure) throw new Error(failure)
       opts.retryState.count = attempt
+      for (const device of devices) device[TAKE_LISTENER_ERROR]()
       try {
         await fn.apply(this, args)
         // A request the mock server had no route for fails the test.
         for (const device of devices) device[CHECK_REQUESTS]()
+        // So does a device.on() listener that threw, e.g. `dialog => dialog.allow()`.
+        for (const device of devices) {
+          const listenerError = device[TAKE_LISTENER_ERROR]()
+          if (listenerError) throw listenerError
+        }
         return
       } catch (err) {
+        for (const device of devices) {
+          const listenerError = device[TAKE_LISTENER_ERROR]()
+          if (listenerError && listenerError !== err) process.stderr.write(`[tetrip] ${listenerError.message}\n`)
+        }
         const failureAfter = streamFailure(devices)
         if (failureAfter) {
           process.stderr.write(`${failureAfter}\n`)
@@ -1176,10 +1217,15 @@ export function makeTest(
     // Claims all named devices when the test uses any of them.
     fixtureSpec['_devicesMap'] = [
       async (
-        { _needsDevice, _run, task }: { _needsDevice: void; _run: TestRun; task: TaskInfo },
+        {
+          _needsDevice,
+          _run,
+          task,
+          skip,
+        }: { _needsDevice: void; _run: TestRun; task: TaskInfo & { meta: object }; skip: (note?: string) => never },
         use: (m: Map<string, Device>) => Promise<void>
       ) =>
-        withDevicesMap({ deviceNames, serialsOption, config, listeners }, (devicesMap) =>
+        withDevicesMap({ deviceNames, serialsOption, config, listeners, skip, task }, (devicesMap) =>
           runDeviceTest({
             devicesByName: devicesMap,
             guardArg: Object.fromEntries(devicesMap) as Record<string, Device>,

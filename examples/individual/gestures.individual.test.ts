@@ -1,8 +1,8 @@
 /**
  * Gestures screen - longPress, dragTo, swipe (individual edition)
  *
- * Run:  npx vitest run examples/individual/gestures.individual.test.ts
- * Prereq: mob connect
+ * Run:  pnpm tetrip:run examples/individual/gestures.individual.test.ts
+ * Prereq: pnpm tetrip:connect
  */
 
 import { makeTest, expect } from '../../packages/client/src/fixtures'

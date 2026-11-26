@@ -8,12 +8,21 @@ import org.junit.Test
 
 class ScrollTargetsTest {
 
-    private fun node(key: String, bounds: Rect, scrollable: Boolean = false, visible: Boolean = true) =
+    private fun node(
+        key: String,
+        bounds: Rect,
+        scrollable: Boolean = false,
+        visible: Boolean = true,
+        actions: List<String> = emptyList(),
+        className: String = "",
+    ) =
         AccessibilityNode.newBuilder()
             .setNodeKey(key)
             .setBounds(bounds)
             .setScrollable(scrollable)
             .setVisible(visible)
+            .addAllActions(actions)
+            .setClassName(className)
             .build()
 
     private fun rect(left: Int, top: Int, right: Int, bottom: Int) =
@@ -38,8 +47,65 @@ class ScrollTargetsTest {
     }
 
     @Test
+    fun `a row scrolled out of sight scrolls the list around it first`() {
+        val hiddenRow = node("hscroll:w1/1/9", rect(0, 2100, 1080, 2400), scrollable = true, visible = false)
+        val chip = node("android.view.View:w1/1/9/3", rect(800, 2100, 1000, 2400), visible = false)
+        assertEquals("list:w1/1", ScrollTargets.containerFor(nodes + hiddenRow + chip, chip)?.nodeKey)
+    }
+
+    @Test
+    fun `nothing to scroll while every container is off screen`() {
+        val offScreen = nodes.map { it.toBuilder().setVisible(false).build() }
+        assertNull(ScrollTargets.containerFor(offScreen, offScreen[3]))
+    }
+
+    @Test
     fun `without a target, scrolls the largest visible scrollable`() {
         assertEquals("list:w1/1", ScrollTargets.containerFor(nodes, null)?.nodeKey)
+    }
+
+    // A HorizontalPager whose page is a grid of the same size (Sunflower's plant list).
+    private val screen = rect(0, 300, 1080, 2000)
+    private val pager = node(
+        "android.view.View:w1/0", screen, scrollable = true,
+        actions = listOf("scrollForward", "scrollBackward", "scrollLeft", "pageRight"),
+    )
+    private val grid = node(
+        "android.view.View:w1/0/0", screen, scrollable = true,
+        actions = listOf("scrollForward", "scrollDown"),
+    )
+
+    @Test
+    fun `without a target, scrolls the grid inside a pager of the same size, not the pager`() {
+        assertEquals("android.view.View:w1/0/0", ScrollTargets.containerFor(listOf(pager, grid), null)?.nodeKey)
+        assertEquals("android.view.View:w1/0/0", ScrollTargets.containerFor(listOf(grid, pager), null)?.nodeKey)
+    }
+
+    @Test
+    fun `a larger pager loses to a vertical list it wraps`() {
+        val bigPager = pager.toBuilder().setBounds(rect(0, 200, 1080, 2000)).build()
+        assertEquals("android.view.View:w1/0/0", ScrollTargets.containerFor(listOf(bigPager, grid), null)?.nodeKey)
+    }
+
+    @Test
+    fun `a ViewPager offers only forward and backward but still counts as sideways`() {
+        val viewPager = node(
+            "androidx.viewpager.widget.ViewPager:w1/0", rect(0, 0, 1080, 2000), scrollable = true,
+            actions = listOf("scrollForward"), className = "androidx.viewpager.widget.ViewPager",
+        )
+        assertEquals("list:w1/1", ScrollTargets.containerFor(listOf(viewPager, list), null)?.nodeKey)
+    }
+
+    @Test
+    fun `with only a pager on screen, scrolls the pager`() {
+        assertEquals("android.view.View:w1/0", ScrollTargets.containerFor(listOf(pager), null)?.nodeKey)
+    }
+
+    @Test
+    fun `equal scrollables without direction hints resolve to the innermost`() {
+        val outer = node("android.view.View:w1/0", screen, scrollable = true)
+        val inner = node("android.view.View:w1/0/0/1", screen, scrollable = true)
+        assertEquals("android.view.View:w1/0/0/1", ScrollTargets.containerFor(listOf(outer, inner), null)?.nodeKey)
     }
 
     @Test

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { EventEmitter } from 'events'
 import * as grpc from '@grpc/grpc-js'
-import { EventStream } from '../session/EventStream.js'
+import { DaemonGoneError, EventStream } from '../session/EventStream.js'
 import type { GrpcClient } from '../transport/GrpcClient.js'
 
 /** Fake GrpcClient whose streamEvents() hands out controllable streams. */
@@ -61,6 +61,19 @@ describe('EventStream reconnect', () => {
     await vi.advanceTimersByTimeAsync(10_000)
     expect(stream.failure).toBe('crashed')
     expect(streams).toHaveLength(1)
+  })
+
+  it('reports the daemon crashed at once when recovery finds it is not running', async () => {
+    vi.useFakeTimers()
+    const { grpcClient, streams } = fakeGrpc()
+    const recover = vi.fn().mockRejectedValue(new DaemonGoneError())
+    const stream = new EventStream(grpcClient, recover)
+    stream.start()
+
+    streams[0]!.emit('error', unavailable())
+    await vi.advanceTimersByTimeAsync(300)
+    expect(stream.failure).toBe('crashed')
+    expect(recover).toHaveBeenCalledTimes(1)
   })
 
   it('without a recovery hook reports a drop as crashed straight away', () => {

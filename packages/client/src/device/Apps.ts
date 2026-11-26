@@ -3,7 +3,7 @@ import path from 'path'
 import { execAdb } from '../transport/adb.js'
 import { isPermissionDialogPresent } from '../session/PermissionDialog.js'
 import { isAnrDialogPresent } from '../session/AnrDialog.js'
-import { describeFrontWindow, oldSdkWarningButton } from '../session/SystemWarnings.js'
+import { describeFrontWindow, oldSdkWarningButton, playProtectPrompt } from '../session/SystemWarnings.js'
 import { AppInfo, parseAppInfo } from '../platform/appInfo.js'
 import { explainInstallFailure, parseInstallResult } from '../platform/install.js'
 import { ExtraValue, extraArgs, parseResolvedActivity, permissionExists } from '../platform/launch.js'
@@ -271,15 +271,30 @@ export class Apps {
       ...flags,
       ...apks.map((f) => path.resolve(f)),
     ]
-    let output: string
+    const installing = new AbortController()
+    let output = ''
+    let prompt: string | undefined
     try {
-      const { stdout, stderr } = await execAdb(args, { timeout })
-      output = `${stdout}\n${stderr}`
+      const done = await Promise.race([
+        execAdb(args, { timeout, signal: installing.signal }),
+        this.playProtectPrompt(installing.signal),
+      ])
+      if (typeof done === 'string') prompt = done
+      else output = `${done.stdout}\n${done.stderr}`
     } catch (err) {
       const e = err as { stdout?: string; stderr?: string; killed?: boolean; message: string }
       if (e.killed) throw userError(`${label}: timed out after ${timeout}ms`, stack)
       output = `${e.stdout ?? ''}\n${e.stderr ?? ''}\n${e.message}`
+    } finally {
+      installing.abort()
     }
+    if (prompt !== undefined)
+      throw userError(
+        `${label}: Google Play Protect holds the install until its prompt on the device is answered: ${prompt}\n` +
+          '  Answer it on the device, or stop these prompts for installs over adb: turn off "Verify apps over USB"\n' +
+          '  in Developer options (adb shell settings put global verifier_verify_adb_installs 0).',
+        stack
+      )
     const result = parseInstallResult(output)
     if (!result.ok) {
       const why = explainInstallFailure(result.code)
@@ -293,6 +308,20 @@ export class Apps {
     if (!(await this.appInfo(packageId))) {
       throw userError(`${label}: the install succeeded but ${packageId} is not installed - is it the right APK?`, stack)
     }
+  }
+
+  /** Resolves with the texts of a Google Play Protect prompt once one shows; stops looking when `signal` aborts. */
+  private playProtectPrompt(signal: AbortSignal): Promise<string> {
+    return new Promise((resolve) => {
+      const look = async () => {
+        while (!signal.aborted) {
+          const prompt = playProtectPrompt((await this.ctx.treeCache.get()).nodes)
+          if (prompt) return resolve(prompt)
+          await this.ctx.waiter.nextChange(1_000)
+        }
+      }
+      look().catch(() => {})
+    })
   }
 
   private async startLauncherActivity(packageId: string, label: string, stack: string): Promise<void> {

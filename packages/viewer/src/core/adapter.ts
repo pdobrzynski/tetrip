@@ -22,6 +22,7 @@ export type UINode = {
   checkable?: boolean
   checked?: boolean
   enabled?: boolean
+  editable?: boolean
   scrollable?: boolean
   password?: boolean
   actions?: string[]

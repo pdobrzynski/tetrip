@@ -3,6 +3,7 @@ import * as grpc from '@grpc/grpc-js'
 import { loadConfig } from '../config'
 import { detectDevices, execAdb } from '../adb'
 import { buildOutputFile, buildReporters, configEnv, selectDevices } from '../runOptions'
+import { localPortsFor } from '../ports'
 import { connectDevice } from './connect'
 
 const SUPPORTED_VITEST = '^4 || ^5'
@@ -70,7 +71,11 @@ export const runCommand = new Command('run')
         devices = await detectDevices()
       }
 
-      const pool = devices.map((d, i) => ({ ...d, localPort: localPortBase + i }))
+      const ports = await localPortsFor(
+        devices.map((d) => d.serial),
+        localPortBase
+      )
+      const pool = devices.map((d, i) => ({ ...d, localPort: ports[i]! }))
 
       if (noDevice) {
         console.log('\nNo devices (--no-device) - tests that use a device are skipped.')
@@ -141,6 +146,9 @@ export const runCommand = new Command('run')
       const poolDevices = pool.map((d) => ({ serial: d.serial, port: d.localPort, name: d.name }))
 
       const server = new AllocationServer()
+      // A daemon that stops mid-run is started again for the next test (see the device fixture).
+      const restartTimeout = Math.max(config.daemon?.timeout ?? 15_000, 1_000)
+      server.setDaemonRestarter((d) => connectDevice(d.serial, d.port, restartTimeout))
       await server.start(poolDevices, envPoolPort)
       process.env.TETRIP_POOL_PORT = String(server.port)
 

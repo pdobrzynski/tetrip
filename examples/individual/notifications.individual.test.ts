@@ -2,7 +2,7 @@
  * Notifications - posting, the shade, channels, the notification permission
  *
  * Run:  pnpm tetrip:run examples/individual/notifications.individual.test.ts
- * Prereq: mob connect, testapp debug build installed
+ * Prereq: pnpm tetrip:connect, testapp debug build installed
  *
  * The testapp's debug build has a receiver that posts the app's own
  * notifications on request (`device.broadcast()`); the open shade is part of

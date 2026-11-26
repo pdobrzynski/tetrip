@@ -1,7 +1,10 @@
-import { describe, it, expect } from 'vitest'
-import { detectPermissionDialog } from '../session/PermissionDialog.js'
+import { describe, it, expect, vi } from 'vitest'
+import { detectPermissionDialog, PermissionDialog } from '../session/PermissionDialog.js'
+import { DeviceEvents } from '../device/DeviceEvents.js'
+import type { EventStream } from '../session/EventStream.js'
+import type { Waiter } from '../state/Waiter.js'
 import { detectAnrDialog } from '../session/AnrDialog.js'
-import { describeFrontWindow, oldSdkWarningButton } from '../session/SystemWarnings.js'
+import { describeFrontWindow, oldSdkWarningButton, playProtectPrompt } from '../session/SystemWarnings.js'
 import type { UIEvent, NodeDiff } from '../session/EventStream.js'
 import type { AccessibilityNode } from '../state/StateDetector.js'
 import type { GrpcClient } from '../transport/GrpcClient.js'
@@ -92,6 +95,68 @@ describe('detectPermissionDialog()', () => {
   })
 })
 
+// ── PermissionDialog taps ─────────────────────────────────────────────────────
+
+describe('PermissionDialog.allow()', () => {
+  /** A tree holding `before` until the click, `after` from then on. */
+  function dialogWith(result: { success: boolean; error?: string }, after: AccessibilityNode[]) {
+    let nodes = [grantButton, cameraMessage]
+    const treeCache = {
+      get: async () => ({ nodes }),
+      query: (q: { resourceId?: string }) => nodes.filter((n) => q.resourceId && n.resource_id.endsWith(q.resourceId)),
+    } as unknown as TreeCache
+    const client = {
+      interact: async () => {
+        nodes = after
+        return { error: '', ...result }
+      },
+    } as unknown as GrpcClient
+    return new PermissionDialog(client, treeCache, 'camera')
+  }
+
+  it('resolves when the click reads as failed but the dialog closed', async () => {
+    await expect(dialogWith({ success: false }, []).allow()).resolves.toBeUndefined()
+  })
+
+  it("fails with the daemon's reason while the dialog is still up", async () => {
+    const dialog = dialogWith({ success: false, error: 'Timed out after 5000ms' }, [grantButton])
+    await expect(dialog.allow()).rejects.toThrow(/permission_allow_button.*failed - Timed out after 5000ms/)
+  })
+})
+
+// ── listener errors ───────────────────────────────────────────────────────────
+
+describe('DeviceEvents listener errors', () => {
+  function events() {
+    const stream = { on: () => {} } as unknown as EventStream
+    return new DeviceEvents(stream, grpc, cache, {} as Waiter, () => true)
+  }
+
+  it('keeps a rejected async listener for the test instead of an unhandled rejection', async () => {
+    const e = events()
+    const other = vi.fn()
+    e.on('system', async () => {
+      throw new Error('tapping was not delivered')
+    })
+    e.on('system', other)
+    e.emit('system', { action: 'launch' })
+    await new Promise((r) => setImmediate(r))
+    expect(other).toHaveBeenCalled()
+    expect(e.takeListenerError()?.message).toBe("device.on('system') listener failed: tapping was not delivered")
+    expect(e.takeListenerError()).toBeUndefined()
+  })
+
+  it('keeps a listener that throws, and only the first error', () => {
+    const e = events()
+    e.on('system', () => {
+      throw new Error('first')
+    })
+    e.emit('system', { action: 'a' })
+    e.emit('system', { action: 'b' })
+    expect(e.takeListenerError()?.message).toMatch(/first$/)
+  })
+})
+
 // ── detectAnrDialog ───────────────────────────────────────────────────────────
 
 describe('detectAnrDialog()', () => {
@@ -141,6 +206,23 @@ describe('oldSdkWarningButton()', () => {
 
   it("ignores the app's own dialogs", () => {
     expect(oldSdkWarningButton([appOk])).toBeNull()
+  })
+})
+
+describe('playProtectPrompt()', () => {
+  it("returns the texts of Google Play Protect's prompt", () => {
+    const nodes = [
+      node({ node_key: 'a:w3/0', package_name: 'com.google.android.gms', text: 'Send app for a security check?' }),
+      node({ node_key: 'b:w3/1', package_name: 'com.google.android.gms', text: "Don't send" }),
+      node({ node_key: 'c:w1/0', package_name: 'com.example.app', text: 'Welcome' }),
+    ]
+    expect(playProtectPrompt(nodes)).toBe(`"Send app for a security check?", "Don't send"`)
+  })
+
+  it('is null without one', () => {
+    expect(
+      playProtectPrompt([node({ node_key: 'c:w1/0', package_name: 'com.example.app', text: 'Welcome' })])
+    ).toBeNull()
   })
 })
 

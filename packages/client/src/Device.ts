@@ -3,7 +3,7 @@ import { execAdb } from './transport/adb.js'
 import { GrpcClient } from './transport/GrpcClient.js'
 import { handshake } from './transport/handshake.js'
 import { tokenFor, serialForwardedTo } from './transport/token.js'
-import { EventStream, describeStreamFailure } from './session/EventStream.js'
+import { DaemonGoneError, EventStream, describeStreamFailure } from './session/EventStream.js'
 import type { PermissionDialog, AndroidPermission } from './session/PermissionDialog.js'
 import type { AccessibilityTree } from './state/StateDetector.js'
 import { TreeCache } from './state/TreeCache.js'
@@ -22,6 +22,7 @@ import {
   HOLD_REQUESTS,
   RECORD_ACTION,
   RECORD_REQUEST,
+  TAKE_LISTENER_ERROR,
 } from './internal.js'
 import type { MockServer, NetworkEvent } from './api/MockServer.js'
 import type {
@@ -33,8 +34,10 @@ import type {
 } from './api/Router.js'
 import { DeviceInfo, detectDeviceInfo } from './platform/DeviceInfo.js'
 import type { Feature } from './platform/Capabilities.js'
+import type { KeyboardSetting } from './config.js'
 import { RestoreRegistry, replayRestoreFile } from './platform/Restore.js'
 import type { ExtraValue } from './platform/launch.js'
+import { parseListening } from './platform/system.js'
 import type { Orientation } from './platform/system.js'
 import type { Rect } from './generated/device.js'
 import type { NotificationInfo } from './platform/notifications.js'
@@ -78,6 +81,35 @@ const KEYBOARD_POLL_MS = 100
 /** How long one reconnect attempt waits for the daemon's channel. */
 const RECONNECT_READY_MS = 2_000
 
+/** How long connect() waits for the daemon before checking it runs at all. */
+const FIRST_READY_MS = 1_000
+
+/** The keyboard setting of this run (`keyboard` in tetrip.config.ts, passed on by `tetrip run`). */
+function configuredKeyboard(): KeyboardSetting {
+  return process.env.TETRIP_KEYBOARD === 'shown' ? 'shown' : 'hidden'
+}
+
+/** The soft keyboard mode of a session: the configured one, and the one a test switched to. */
+interface KeyboardModes {
+  configured: KeyboardSetting
+  current: KeyboardSetting
+  /** The daemon can keep the keyboard hidden (an older one cannot). */
+  supported: boolean
+}
+
+/** connect() found no daemon to talk to: none is running, or it does not answer. */
+export class DaemonUnreachableError extends Error {}
+
+/**
+ * Whether the daemon's server listens on the device; null when the device does
+ * not say. Its package's process is no sign: Android starts it again on its own
+ * after the daemon is killed.
+ */
+async function daemonListening(tunnel: AdbTunnel): Promise<boolean | null> {
+  const tables = await tunnel.shellScript('cat /proc/net/tcp /proc/net/tcp6 2>/dev/null; true')
+  return parseListening(tables, tunnel.remotePort)
+}
+
 /**
  * A session with one Android device. The features live in `device/` modules;
  * each public method here captures the caller's stack (for error messages that
@@ -115,7 +147,8 @@ export class Device {
     private readonly tunnel: AdbTunnel,
     /** What this device is: emulator or real device, API level, transport. Read once on connect. */
     readonly info: DeviceInfo,
-    private readonly restore: RestoreRegistry
+    private readonly restore: RestoreRegistry,
+    private readonly keyboard: KeyboardModes
   ) {
     const treeCache = new TreeCache(grpc)
     grpc.onTreeVersion = (version) => treeCache.requireVersion(version)
@@ -158,35 +191,60 @@ export class Device {
    *                 connections, in ms. Default 15000.
    * @param port     Local TCP port the gRPC client connects to. Must match
    *                 the ADB forward set up by `tetrip connect`. Default 7777.
+   * @param keyboard Whether the soft keyboard may show. Default: `keyboard` in
+   *                 tetrip.config.ts, else `'hidden'`.
    */
   static async connect(
     serial?: string,
-    { timeout = 15_000, port = 7777 }: { timeout?: number; port?: number } = {}
+    {
+      timeout = 15_000,
+      port = 7777,
+      keyboard = configuredKeyboard(),
+    }: { timeout?: number; port?: number; keyboard?: KeyboardSetting } = {}
   ): Promise<Device> {
     const resolvedSerial = serial ?? (await serialForwardedTo(port)) ?? (await execAdb(['get-serialno'])).stdout.trim()
     const tunnel = await AdbTunnel.open(resolvedSerial, port)
     const grpc = new GrpcClient(`localhost:${port}`, await tokenFor(port, resolvedSerial))
-    try {
-      await grpc.waitReady(timeout)
-    } catch {
-      throw new Error(
-        `Could not connect to the tetrip daemon on localhost:${port} within ${timeout}ms.\n` +
-          `Make sure you ran: tetrip connect`
+    const unreachable = (why: string) =>
+      new DaemonUnreachableError(
+        `Could not connect to the tetrip daemon on localhost:${port}: ${why}.\nMake sure you ran: tetrip connect`
       )
-    }
     try {
-      await handshake(grpc)
+      await grpc.waitReady(Math.min(timeout, FIRST_READY_MS))
+    } catch {
+      // A daemon that is not running will not come up by waiting for it.
+      if ((await daemonListening(tunnel)) === false) throw unreachable(`no daemon is running on ${resolvedSerial}`)
+      try {
+        await grpc.waitReady(Math.max(1, timeout - FIRST_READY_MS))
+      } catch {
+        throw unreachable(`it did not answer within ${timeout}ms`)
+      }
+    }
+    let daemon
+    try {
+      daemon = await handshake(grpc)
     } catch (err) {
       grpc.close()
       throw err
     }
+    const keyboardModes: KeyboardModes = {
+      configured: keyboard,
+      current: keyboard,
+      supported: daemon.capabilities.includes('keep_keyboard_hidden'),
+    }
     // Recovery after a dropped stream: an adb server restart removes the port
     // forward, so re-create it, then make sure the daemon still answers.
-    const events = new EventStream(grpc, async () => {
-      await AdbTunnel.open(resolvedSerial, port)
-      await grpc.waitReady(RECONNECT_READY_MS)
-      await handshake(grpc)
-    })
+    const events = new EventStream(
+      grpc,
+      async () => {
+        await AdbTunnel.open(resolvedSerial, port)
+        // The device answers but runs no daemon: nothing left to reconnect to.
+        if ((await daemonListening(tunnel)) === false) throw new DaemonGoneError()
+        await grpc.waitReady(RECONNECT_READY_MS)
+        await handshake(grpc)
+      },
+      () => keyboardModes.current === 'hidden'
+    )
     const info = await detectDeviceInfo(resolvedSerial, (script) => tunnel.shellScript(script))
     const leftovers = await replayRestoreFile(resolvedSerial)
     if (leftovers.length) {
@@ -194,7 +252,7 @@ export class Device {
         `[tetrip] ${resolvedSerial}: undid changes left by an earlier run: ${leftovers.join(', ')}\n`
       )
     }
-    const device = new Device(grpc, events, tunnel, info, new RestoreRegistry(resolvedSerial))
+    const device = new Device(grpc, events, tunnel, info, new RestoreRegistry(resolvedSerial), keyboardModes)
     await device.permissions.dialogsInEnglish()
     events.start()
 
@@ -252,13 +310,29 @@ export class Device {
   }
 
   /**
+   * @internal - the first error a `device.on()` listener threw or rejected with
+   * since the last call, cleared by reading it. The fixtures fail the test with it.
+   */
+  [TAKE_LISTENER_ERROR](): Error | undefined {
+    return this.deviceEvents.takeListenerError()
+  }
+
+  /**
    * @internal - called by the fixtures after every test: undoes the device-wide
    * changes the test made and clears the mock server. Returns problems to
    * report as warnings - it never throws, so the other fixtures still clean up.
    */
   async [END_TEST](): Promise<string[]> {
     const failed = await this.restore.runAll()
-    return [...failed.map((f) => `could not undo ${f.key}: ${f.error}`), ...this.api.endTest()]
+    const warnings = failed.map((f) => `could not undo ${f.key}: ${f.error}`)
+    const { configured, current } = this.keyboard
+    if (current !== configured) {
+      await this.grpc
+        .setKeyboard({ keep_hidden: configured === 'hidden' })
+        .then(() => (this.keyboard.current = configured))
+        .catch((err: Error) => warnings.push(`could not set the keyboard back to '${configured}': ${err.message}`))
+    }
+    return [...warnings, ...this.api.endTest()]
   }
 
   /**
@@ -285,7 +359,12 @@ export class Device {
     return this.locator({ resourceId })
   }
 
-  /** Find by visible text label. */
+  /**
+   * Find by visible text: a label, or the hint shown in an input field.
+   *
+   * @example
+   * await device.getByText('Search emails').tap()
+   */
   getByText(text: string): Locator {
     return this.locator({ text })
   }
@@ -882,11 +961,51 @@ export class Device {
   }: { visible?: boolean; timeout?: number } = {}): Promise<void> {
     const stack = callerStack()
     const deadline = Date.now() + timeout
-    while ((await this.grpc.getKeyboard()).visible !== visible) {
+    for (;;) {
+      const state = await this.grpc.getKeyboard()
+      if (state.visible === visible) return
+      if (visible && state.kept_hidden) {
+        throw userError(
+          "waitForKeyboard(): tetrip keeps the soft keyboard hidden (`keyboard: 'hidden'` in tetrip.config.ts, " +
+            "the default). Call device.setKeyboard('shown') first in a test that needs it.",
+          stack
+        )
+      }
       if (Date.now() >= deadline) {
         throw userError(`waitForKeyboard(): keyboard still ${visible ? 'hidden' : 'shown'} after ${timeout}ms`, stack)
       }
       await this.waiter.nextChange(KEYBOARD_POLL_MS)
+    }
+  }
+
+  /**
+   * Lets the soft keyboard show (`'shown'`) or keeps it from showing (`'hidden'`)
+   * for the rest of the test; the next test starts with `keyboard` from
+   * tetrip.config.ts again. Hidden is the default: text still reaches fields,
+   * and nothing slides in and moves the screen. Show it to test the keyboard
+   * itself, or how a screen makes room for it.
+   *
+   * @example
+   * await device.setKeyboard('shown')
+   * await device.getById('input_email').tap()
+   * await device.waitForKeyboard()
+   */
+  async setKeyboard(mode: KeyboardSetting): Promise<void> {
+    const stack = callerStack()
+    if (!this.keyboard.supported) {
+      throw userError(
+        'setKeyboard(): the daemon on the device is too old. Reinstall it with `npx tetrip install`, then `npx tetrip connect`.',
+        stack
+      )
+    }
+    const state = await this.grpc.setKeyboard({ keep_hidden: mode === 'hidden' })
+    this.keyboard.current = mode
+    if (mode === 'hidden' && !state.kept_hidden) {
+      throw userError(
+        "setKeyboard('hidden'): Android did not connect tetrip's accessibility service (Tetrip keyboard hider), " +
+          'so the keyboard can still show. A device policy may block accessibility services.',
+        stack
+      )
     }
   }
 
@@ -982,6 +1101,9 @@ export class Device {
    *
    * `NODE_APPEARED` / `NODE_DISAPPEARED` fire for every event whose diffs add /
    * remove a node, whatever its `type` - one screen change can fire both.
+   *
+   * A listener may be async. When it throws or its promise rejects, the test
+   * fails with that error once its body finishes.
    *
    * @example
    * device.on('NODE_APPEARED', event => console.log(event.diffs))

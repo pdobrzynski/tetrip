@@ -16,7 +16,7 @@ service DeviceService {
   rpc GoBack       (Empty)            returns (ActionResult);
   rpc Screenshot   (Empty)            returns (ScreenshotResult);
   rpc GetTree      (Empty)            returns (AccessibilityTree);
-  rpc StreamEvents    (Empty)            returns (stream UIEvent);
+  rpc StreamEvents    (StreamRequest)    returns (stream UIEvent);
   rpc HideKeyboard    (Empty)            returns (ActionResult);
   rpc BatchActions (BatchRequest)       returns (BatchResult);
   // Scrolls a container by one page using AccessibilityNodeInfo.ACTION_SCROLL_FORWARD/BACKWARD.
@@ -35,6 +35,8 @@ service DeviceService {
   rpc Hello             (HelloRequest)       returns (HelloResponse);
   // Whether the soft keyboard (an input-method window) is on screen.
   rpc GetKeyboard       (Empty)              returns (KeyboardState);
+  // Whether the soft keyboard is kept from showing while this client holds the event stream.
+  rpc SetKeyboard       (KeyboardMode)       returns (KeyboardState);
   // Resolves once the device configuration matches the query - as delivered to every process, no polling.
   rpc AwaitConfiguration (ConfigurationQuery) returns (ActionResult);
   // Resolves once notifications changed (posted, updated, removed) more often than `after` - pushed by a notification listener.
@@ -83,7 +85,14 @@ message ScreenshotResult {
   repeated Rect system_bars = 4;  // status and navigation bars: not the app's, and they change (clock, gesture handle)
 }
 
-message KeyboardState { bool visible = 1; }
+message KeyboardState {
+  bool visible     = 1;
+  bool kept_hidden = 2;  // the soft keyboard is kept from showing (KeyboardMode)
+}
+message KeyboardMode { bool keep_hidden = 1; }
+
+// Opens the event stream. The keyboard mode lasts while the stream is open.
+message StreamRequest { bool keep_keyboard_hidden = 1; }
 
 message AccessibilityTree {
   repeated AccessibilityNode nodes = 1;

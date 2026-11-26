@@ -2,7 +2,7 @@
  * Network conditions - offline, recovering, slow connections
  *
  * Run:  pnpm tetrip:run examples/individual/network.individual.test.ts
- * Prereq: mob connect (over USB or a local emulator - going offline over adb Wi-Fi would cut the session)
+ * Prereq: pnpm tetrip:connect (over USB or a local emulator - going offline over adb Wi-Fi would cut the session)
  *
  * goOffline() turns Wi-Fi and mobile data off and makes the mock server refuse
  * requests; setNetworkProfile() slows mock responses down (and, on an emulator,
@@ -25,7 +25,8 @@ async function logIn(device: Device): Promise<void> {
   await device.getByContentDesc('Dashboard screen').waitFor({ timeout: 10_000 })
 }
 
-test('the offline banner follows the connection', async ({ device }) => {
+test('the offline banner follows the connection', async ({ device, skip }) => {
+  if (!device.supports('network.offline')) skip('going offline would cut the session to this device')
   await device.goOffline()
   await expect(device.getById('network_banner')).toHaveText("You're offline")
 
@@ -33,7 +34,8 @@ test('the offline banner follows the connection', async ({ device }) => {
   await expect(device.getById('network_banner')).toBeHidden()
 }, 60_000)
 
-test('a list opened offline shows the error and loads after retrying online', async ({ device }) => {
+test('a list opened offline shows the error and loads after retrying online', async ({ device, skip }) => {
+  if (!device.supports('network.offline')) skip('going offline would cut the session to this device')
   await logIn(device)
   await device.route('GET /items', { json: ITEMS })
 

@@ -21,6 +21,8 @@ import type {
   HelloRequest,
   HelloResponse,
   KeyboardState,
+  KeyboardMode,
+  StreamRequest,
   ConfigurationQuery,
   NotificationChangeQuery,
   NotificationChangeResult,
@@ -107,6 +109,11 @@ export class GrpcClient {
     return this._unary((m, o, cb) => this._client.getKeyboard({}, m, o, cb))
   }
 
+  /** Keeps the soft keyboard hidden (or lets it show) while this client holds the event stream. */
+  setKeyboard(req: KeyboardMode): Promise<KeyboardState> {
+    return this._unary((m, o, cb) => this._client.setKeyboard(req, m, o, cb))
+  }
+
   /** Resolves once the device configuration matches `req` - the daemon waits up to `req.timeout_ms`. */
   awaitConfiguration(req: ConfigurationQuery): Promise<ActionResult> {
     return this._unary(
@@ -141,8 +148,9 @@ export class GrpcClient {
     )
   }
 
-  streamEvents(): grpc.ClientReadableStream<UIEvent> {
-    return this._client.streamEvents({}, this._metadata())
+  /** Opens the event stream; the daemon serves one at a time. Its keyboard mode lasts while it is open. */
+  streamEvents(req: StreamRequest = { keep_keyboard_hidden: false }): grpc.ClientReadableStream<UIEvent> {
+    return this._client.streamEvents(req, this._metadata())
   }
 
   streamDiagnostics(req: DiagnosticsRequest): grpc.ClientReadableStream<DiagnosticEvent> {

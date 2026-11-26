@@ -2,7 +2,7 @@
  * API mocking in proxy mode - the app keeps its real HTTPS URLs
  *
  * Run:  pnpm tetrip:run examples/individual/proxy.individual.test.ts
- * Prereq: mob connect; testapp's debug build installed (it bundles this
+ * Prereq: pnpm tetrip:connect; testapp's debug build installed (it bundles this
  * machine's CA - `tetrip ca` - when it is built).
  *
  * During each test the device's HTTP proxy points at tetrip. Requests to

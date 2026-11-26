@@ -1,4 +1,12 @@
 import { execAdb } from './adb.js'
+import { envNumber } from '../utils/env.js'
+
+/**
+ * Upper bound for one adb command against the device. None of tetrip's takes
+ * near this long; one that does is stuck (a wedged `pm`, a device gone quiet)
+ * and would otherwise hang the test until the test runner gives up on it.
+ */
+const ADB_COMMAND_TIMEOUT_MS = envNumber('TETRIP_ADB_TIMEOUT', 60_000)
 
 const SAFE_ARG = /^[A-Za-z0-9_./:@%+=-]+$/
 /** Quotes `s` as one argument for the device's shell. */
@@ -35,9 +43,7 @@ export class AdbTunnel {
    */
   async shell(...argv: string[]): Promise<string> {
     const command = argv.map(quoteShellArg).join(' ')
-    const args = [...(this.serial ? ['-s', this.serial] : []), 'shell', command]
-    const { stdout } = await execAdb(args)
-    return stdout
+    return this.run(['shell', command])
   }
 
   /**
@@ -45,15 +51,28 @@ export class AdbTunnel {
    * redirection or `;`. Never pass user input here unquoted - use {@link quoteShellArg}.
    */
   async shellScript(script: string): Promise<string> {
-    const args = [...(this.serial ? ['-s', this.serial] : []), 'shell', script]
-    const { stdout } = await execAdb(args)
-    return stdout
+    return this.run(['shell', script])
   }
 
   /** Runs an adb command (not a shell command) against this device, e.g. `install` or `reverse`. */
   async adb(...args: string[]): Promise<string> {
-    const { stdout } = await execAdb([...(this.serial ? ['-s', this.serial] : []), ...args])
-    return stdout
+    return this.run(args)
+  }
+
+  private async run(args: string[]): Promise<string> {
+    try {
+      const { stdout } = await execAdb([...(this.serial ? ['-s', this.serial] : []), ...args], {
+        timeout: ADB_COMMAND_TIMEOUT_MS,
+      })
+      return stdout
+    } catch (err) {
+      if ((err as { killed?: boolean }).killed)
+        throw new Error(
+          `[tetrip] adb ${args.join(' ')} did not finish within ${ADB_COMMAND_TIMEOUT_MS}ms - ` +
+            'the device stopped answering (set TETRIP_ADB_TIMEOUT to change the limit)'
+        )
+      throw err
+    }
   }
 
   async close(): Promise<void> {

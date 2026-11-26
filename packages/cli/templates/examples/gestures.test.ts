@@ -1,25 +1,25 @@
-// Gestures screen - longPress, dragTo, swipe.
+// Gestures screen - longPress, dragTo.
 // Targets the tetrip reference test app (com.nova.testapp).
 
 import { makeTest, expect } from '@tetrip/client/fixtures'
+import type { Device } from '@tetrip/client'
 
-const test = makeTest({ scope: 'file' })
+const APP = 'com.nova.testapp'
 
-async function login(device: any) {
-  await device.getById('input_email').type('user@nova.test')
-  await device.getById('input_password').type('password123')
-  await device.getById('btn_login').tap()
-  await device.getByContentDesc('Dashboard screen').waitFor({ state: 'visible', timeout: 10_000 })
-}
+// Every test starts from a cold start on the dashboard - its deep link opens
+// it logged in - so no test depends on another one having run first.
+const test = makeTest({
+  reset: async (device) => {
+    await device.stopApp(APP)
+    await device.openDeepLink('nova://open/dashboard', APP)
+    await device.getById('screen_dashboard').waitFor({ timeout: 15_000 })
+  },
+})
 
-async function goToGestures(device: any) {
+async function goToGestures(device: Device) {
   await device.getByContentDesc('Go to Gestures screen').tap()
-  await device.getById('screen_gestures').waitFor({ state: 'visible', timeout: 5_000 })
+  await device.getById('screen_gestures').waitFor()
 }
-
-test('login to reach the dashboard', async ({ device }) => {
-  await login(device)
-}, 20_000)
 
 test('longPress activates the hold-me button', async ({ device }) => {
   await goToGestures(device)
@@ -27,19 +27,12 @@ test('longPress activates the hold-me button', async ({ device }) => {
   await expect(device.getById('label_long_press_state')).toHaveText('Hold me')
   await device.getById('btn_long_press').longPress()
   await expect(device.getById('label_long_press_state')).toHaveText('Long pressed!', { timeout: 3_000 })
-
-  await device.goBack()
-  await device.getByContentDesc('Dashboard screen').waitFor()
-}, 20_000)
+}, 30_000)
 
 test('dragTo drops a box in the drop zone', async ({ device }) => {
   await goToGestures(device)
 
-  const dragBox = device.getById('draggable_box')
-  const dropZone = device.getById('drop_zone')
+  await device.getById('draggable_box').dragTo(device.getById('drop_zone'))
 
-  await dragBox.waitFor({ state: 'visible', timeout: 5_000 })
-  await dragBox.dragTo(dropZone)
-
-  await expect(device.getById('label_drop_state')).toHaveText('Dropped!', { timeout: 3_000 })
-}, 20_000)
+  await expect(device.getById('label_dropped')).toBeVisible({ timeout: 5_000 })
+}, 30_000)

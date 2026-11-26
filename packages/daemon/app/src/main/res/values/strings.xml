@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="keyboard_hider_label">Tetrip keyboard hider</string>
+    <string name="keyboard_hider_description">Keeps the on-screen keyboard hidden while tetrip tests run. Turned off when the tetrip daemon stops.</string>
+</resources>

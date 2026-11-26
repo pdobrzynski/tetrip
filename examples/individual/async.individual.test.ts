@@ -1,8 +1,8 @@
 /**
  * Async screen - waiter, spinner, state machine, auto-wait (individual edition)
  *
- * Run:  npx vitest run examples/individual/async.individual.test.ts
- * Prereq: mob connect
+ * Run:  pnpm tetrip:run examples/individual/async.individual.test.ts
+ * Prereq: pnpm tetrip:connect
  */
 
 import { makeTest, expect } from '../../packages/client/src/fixtures'

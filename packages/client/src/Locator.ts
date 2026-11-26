@@ -49,7 +49,7 @@ export function normaliseBounds(q: BoundsQuery): {
 }
 
 export interface LocatorQuery {
-  /** Exact match on node.text (visible label) */
+  /** Exact match on node.text (visible label), or on an input field's hint */
   text?: string
   /** Exact match on node.content_desc */
   contentDesc?: string
@@ -344,7 +344,7 @@ export class Locator {
     return this.locator({ resourceId })
   }
 
-  /** Finds elements inside this one by visible text. */
+  /** Finds elements inside this one by visible text: a label, or an input field's hint. */
   getByText(text: string): Locator {
     return this.locator({ text })
   }
@@ -434,10 +434,7 @@ export class Locator {
       return
     }
     const node = await this.waitForActionable(['attached', 'visible', 'enabled'], timeout)
-    const res = await this.grpc.tap({
-      x: (node.bounds.left + node.bounds.right) / 2,
-      y: (node.bounds.top + node.bounds.bottom) / 2,
-    })
+    const res = await this.pressResolved(node, 'tap', timeout - (Date.now() - startedAt))
     if (!res.success)
       throw (
         this.appFailureSince(startedAt, stack) ??
@@ -542,10 +539,7 @@ export class Locator {
       return
     }
     const node = await this.waitForActionable(['attached', 'visible', 'enabled'], timeout)
-    const res = await this.grpc.longPress({
-      x: (node.bounds.left + node.bounds.right) / 2,
-      y: (node.bounds.top + node.bounds.bottom) / 2,
-    })
+    const res = await this.pressResolved(node, 'longPress', timeout - (Date.now() - startedAt))
     if (!res.success) {
       throw (
         this.appFailureSince(startedAt, stack) ??
@@ -557,6 +551,28 @@ export class Locator {
       target: this.description,
       ...(options.scrollIntoView && { scrollIntoView: true }),
       durationMs: deviceDuration(res),
+    })
+  }
+
+  /**
+   * Taps or long-presses a node the client resolved. By its key, so the daemon
+   * acts once the node is settled where it is now (the client's tree can lag a
+   * window that is still animating in); at its center when it has no key.
+   */
+  private async pressResolved(
+    node: AccessibilityNode,
+    action: 'tap' | 'longPress',
+    timeout: number
+  ): Promise<{ success: boolean; error: string; started_at: number; finished_at: number }> {
+    if (!node.node_key) {
+      const center = { x: (node.bounds.left + node.bounds.right) / 2, y: (node.bounds.top + node.bounds.bottom) / 2 }
+      return action === 'tap' ? this.grpc.tap(center) : this.grpc.longPress(center)
+    }
+    return this.grpc.interact({
+      node_key: node.node_key,
+      ...(action === 'tap' ? { tap: true } : { long_press: true }),
+      scroll_into_view: false,
+      wait: { timeout_ms: Math.max(1, Math.round(timeout)), quiet_window_ms: 0, conditions: [] },
     })
   }
 
@@ -865,7 +881,15 @@ ${stack}`
     label: string,
     stack?: string
   ): Promise<void> {
-    return this.waiter.waitUntil((_tree) => predicate(this.resolveNode()), timeout, label, stack)
+    return this.waiter
+      .waitUntil((_tree) => predicate(this.resolveNode()), timeout, label, stack)
+      .catch((err: unknown) => {
+        if (err instanceof Error && err.message.startsWith('Timed out')) {
+          err.message += `\n  Received: ${describeReceived(this.resolveNode())}`
+          if (stack) err.stack = `${err.message}\n${stack}`
+        }
+        throw err
+      })
   }
 
   /**
@@ -1002,7 +1026,7 @@ ${stack}`
             duration_ns: Diagnostics.monoNs() - waitT0,
           })
         }
-        const lines = results.map((r) => `  ${r.passed ? green(r.check) : red(r.check)}`).join('\n')
+        const lines = results.map((r) => `  ${r.passed ? green(`✓ ${r.check}`) : red(`✗ ${r.check}`)}`).join('\n')
         const err = new Error(`${this.description} not actionable after ${timeout}ms\n${lines}`)
         Error.captureStackTrace(err, this.waitForActionable)
         throw err
@@ -1073,7 +1097,14 @@ function asCode(description: string): string {
 }
 
 function toSuggestNode(n: AccessibilityNode) {
-  return { resourceId: n.resource_id, text: n.text, contentDesc: n.content_desc, className: n.class_name }
+  return {
+    resourceId: n.resource_id,
+    text: n.text,
+    contentDesc: n.content_desc,
+    className: n.class_name,
+    hint: n.hint,
+    editable: n.editable,
+  }
 }
 
 function summarize(n: AccessibilityNode): string {
@@ -1124,6 +1155,19 @@ function toQueryLocator(q: LocatorQuery, nthIndex?: number): QueryLocator | null
     ...(q.contentDesc !== undefined && { content_desc: q.contentDesc }),
     ...(q.className !== undefined && { class_name: q.className }),
   }
+}
+
+/** What an assertion that timed out last saw: the element's text and state, or that none matched. */
+function describeReceived(node: AccessibilityNode | undefined): string {
+  if (!node) return 'no element matches'
+  const states = [
+    node.visible ? 'visible' : 'not visible',
+    node.enabled ? 'enabled' : 'disabled',
+    ...(node.checked ? ['checked'] : []),
+    ...(node.selected ? ['selected'] : []),
+  ]
+  const text = node.password ? MASKED_TEXT : node.text
+  return `text ${JSON.stringify(text)}, content description ${JSON.stringify(node.content_desc)} (${states.join(', ')})`
 }
 
 export function describeQuery(query: LocatorQuery): string {

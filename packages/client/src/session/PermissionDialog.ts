@@ -159,8 +159,9 @@ export class PermissionDialog {
     for (const query of queries) {
       const node = this.treeCache.query(query)[0]
       if (node) {
-        if (await this.tap(node)) return true
-        if (throws) throw userError(`PermissionDialog: tapping ${JSON.stringify(query)} was not delivered`, stack)
+        const error = await this.tap(node)
+        if (error === null) return true
+        if (throws) throw userError(`PermissionDialog: tapping ${JSON.stringify(query)} failed - ${error}`, stack)
         return false
       }
     }
@@ -177,15 +178,21 @@ export class PermissionDialog {
    * Clicks `node` through accessibility rather than with a touch: the dialog's
    * window animates in (scales, or slides up on Samsung) while the tree already
    * reports its final bounds, so a touch there lands on another button.
+   *
+   * Returns null once the click is done, else the daemon's error. A click that
+   * closes the dialog can take its window away before Android reports the
+   * result, which then reads as failed: the dialog being gone counts as done.
    */
-  private async tap(node: AccessibilityNode): Promise<boolean> {
+  private async tap(node: AccessibilityNode): Promise<string | null> {
     const res = await this.grpc.interact({
       node_key: node.node_key,
       click: true,
       scroll_into_view: false,
       wait: undefined,
     })
-    return res.success
+    if (res.success) return null
+    if (!isPermissionDialogPresent(await this.treeCache.get())) return null
+    return res.error || 'the click was not delivered'
   }
 }
 

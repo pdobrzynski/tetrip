@@ -2,7 +2,7 @@
  * API testing - the test sends requests to the backend itself (`request` fixture)
  *
  * Run:  pnpm tetrip:run examples/individual/api-request.individual.test.ts
- * Prereq: mob connect
+ * Prereq: pnpm tetrip:connect
  *
  * The backend here is a small in-memory items API started by this file
  * (examples/support/backend.ts); in a real project `api.request.baseUrl` in

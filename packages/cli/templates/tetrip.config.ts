@@ -18,6 +18,10 @@ export default defineConfig({
     screenshots: 'on-action',
   },
 
+  // The on-screen keyboard stays hidden during tests - text still reaches
+  // fields. 'shown' lets it show as it does for users.
+  // keyboard: 'hidden',
+
   // Default per-test timeout. Individual tests can still override.
   timeout: 30_000,
 

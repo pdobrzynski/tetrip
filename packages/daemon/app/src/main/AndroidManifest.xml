@@ -19,6 +19,17 @@
                 <action android:name="android.service.notification.NotificationListenerService"/>
             </intent-filter>
         </service>
+        <!-- Keeps the soft keyboard hidden during tests; the daemon enables it on start. -->
+        <service
+            android:name=".bridge.KeyboardHider"
+            android:exported="true"
+            android:label="@string/keyboard_hider_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService"/>
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/keyboard_hider"/>
+        </service>
     </application>
 
 </manifest>

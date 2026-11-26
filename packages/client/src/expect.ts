@@ -7,6 +7,7 @@ import { AccessibilityNode } from './state/StateDetector.js'
 import { Device } from './Device.js'
 import { ApiResponse, bodyPreview } from './api/RequestClient.js'
 import { userError } from './utils/userError.js'
+import { slug } from './utils/slug.js'
 import { CAPTURE_VIEW, RECORD_ACTION, WAIT_FOR_NODE, getTestFilepath } from './internal.js'
 import { PNG } from 'pngjs'
 import pixelmatch from 'pixelmatch'
@@ -397,14 +398,6 @@ class DeviceAssert {
       : 'visual-snapshots'
     const autoDir = testFile ? path.join(path.dirname(testFile), fileDir) : fileDir
     const snapshotDir = opts.snapshotDir ?? process.env.TETRIP_SNAPSHOT_DIR ?? autoDir
-    const refPath = path.resolve(snapshotDir, `${name}.png`)
-
-    // One folder per test file, like the baselines: same-named views in
-    // different files do not overwrite each other's diffs.
-    const traceDir = process.env.TETRIP_TRACE_DIR
-    const diffRoot = path.resolve(traceDir ? path.join(path.dirname(traceDir), 'visual-diffs') : 'visual-diffs')
-    const diffDir = path.join(diffRoot, fileDir)
-    const diffPath = path.join(diffDir, `${name}.png`)
 
     const fail = (msg: string, extra: { numDiff?: number; diffPct?: string; diffDataUrl?: string } = {}): never => {
       this.device[RECORD_ACTION]({ action: 'visualAssert', name, result: 'fail', ...extra })
@@ -413,7 +406,6 @@ class DeviceAssert {
       throw err
     }
 
-    let jpegBuf: Buffer
     let width: number
     let height: number
     let actualRgba: Uint8Array
@@ -421,20 +413,51 @@ class DeviceAssert {
 
     try {
       masks = await maskRects(opts.mask ?? [])
-      const view = await this.device[CAPTURE_VIEW](DEFAULT_VISUAL_TIMEOUT)
-      jpegBuf = view.jpeg
-      if (!opts.includeSystemBars) masks.push(...view.systemBars)
-      ;({ data: actualRgba, width, height } = jpeg.decode(jpegBuf, { useTArray: true }))
+      const capture = async () => {
+        const view = await this.device[CAPTURE_VIEW](DEFAULT_VISUAL_TIMEOUT)
+        const frame = jpeg.decode(view.jpeg, { useTArray: true })
+        const frameMasks = opts.includeSystemBars ? masks : [...masks, ...view.systemBars]
+        paintMasks(frame.data, frame.width, frame.height, frameMasks)
+        return { ...frame, masks: frameMasks }
+      }
+      // The screen is compared once two captures in a row match: a fade or
+      // slide between screens changes no element, so the tree says nothing
+      // about it. One that never stops changing (a spinner) is compared as it
+      // was last seen.
+      const deadline = Date.now() + DEFAULT_VISUAL_TIMEOUT
+      let frame = await capture()
+      for (;;) {
+        if (Date.now() >= deadline) break
+        const next = await capture()
+        const same =
+          next.width === frame.width &&
+          next.height === frame.height &&
+          pixelmatch(frame.data, next.data, null, next.width, next.height, { threshold }) === 0
+        frame = next
+        if (same) break
+      }
+      ;({ data: actualRgba, width, height } = frame)
+      masks = frame.masks
     } catch (err) {
       if (err instanceof Error) err.stack = `${err.message}\n${stack}`
       throw err
     }
-    paintMasks(actualRgba, width, height, masks)
+
+    // One baseline per device model and screen size: the same view renders
+    // differently on another phone, so a pool of mixed devices keeps one each.
+    const file = `${name}-${slug(this.device.info.model || 'device')}-${width}x${height}.png`
+    const refPath = path.resolve(snapshotDir, file)
+    // One folder per test file, like the baselines: same-named views in
+    // different files do not overwrite each other's diffs.
+    const traceDir = process.env.TETRIP_TRACE_DIR
+    const diffRoot = path.resolve(traceDir ? path.join(path.dirname(traceDir), 'visual-diffs') : 'visual-diffs')
+    const diffDir = path.join(diffRoot, fileDir)
+    const diffPath = path.join(diffDir, file)
 
     if (!fs.existsSync(refPath) || process.env.TETRIP_UPDATE_SNAPSHOTS) {
       if (!mayWriteMissingBaseline()) {
         fail(
-          `toHaveView("${name}"): no baseline at ${refPath}. ` +
+          `toHaveView("${name}"): no baseline for this device (${this.device.info.model}, ${width}×${height}) at ${refPath}. ` +
             'Record it locally (or run with TETRIP_UPDATE_SNAPSHOTS=1) and commit it.'
         )
       }
@@ -450,7 +473,8 @@ class DeviceAssert {
 
     if (refPng.width !== width || refPng.height !== height) {
       fail(
-        `toHaveView("${name}"): size mismatch - reference ${refPng.width}×${refPng.height}, actual ${width}×${height}`
+        `toHaveView("${name}"): size mismatch - reference ${refPng.width}×${refPng.height}, actual ${width}×${height}. ` +
+          `Re-record ${refPath} with TETRIP_UPDATE_SNAPSHOTS=1.`
       )
     }
 

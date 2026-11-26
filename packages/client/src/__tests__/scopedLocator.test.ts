@@ -107,8 +107,9 @@ describe('scoped locators', () => {
   it('acts on the scoped node itself, not on the first global match', async () => {
     const { locator, grpc } = await setup(cards)
     await locator({ resourceId: 'card' }).nth(1).getById('btn_bookmark').tap()
-    expect(grpc.interact).not.toHaveBeenCalled()
-    expect(grpc.tap).toHaveBeenCalledWith({ x: 20, y: 120 })
+    expect(grpc.interact).toHaveBeenCalledTimes(1)
+    expect(grpc.interact.mock.calls[0]![0]).toMatchObject({ node_key: 'btn_bookmark:w1/1/1', tap: true })
+    expect(grpc.interact.mock.calls[0]![0].query).toBeUndefined()
   })
 })
 

@@ -3,7 +3,7 @@
  *
  * Run:  pnpm testapp:versions   (once: builds testapp 1.0 and 2.0)
  *       pnpm tetrip:run examples/individual/update.individual.test.ts
- * Prereq: mob connect
+ * Prereq: pnpm tetrip:connect
  *
  * testapp 1.0 stores favourites in one format; 2.0 migrates them on its first
  * start and shows "What's new" once. Both builds are signed with the committed

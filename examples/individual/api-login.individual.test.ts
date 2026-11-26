@@ -3,7 +3,7 @@
  * app with that session, so it skips the login screen
  *
  * Run:  pnpm tetrip:run examples/individual/api-login.individual.test.ts
- * Prereq: mob connect
+ * Prereq: pnpm tetrip:connect
  *
  * The app has to accept the session: testapp's debug build reads the
  * `authToken` launch extra and keeps it where a login through the UI would

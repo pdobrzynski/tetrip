@@ -3,6 +3,7 @@ import path from 'path'
 import fs from 'fs'
 import { loadConfig } from '../config'
 import { detectDevices, execAdb } from '../adb'
+import { LEGACY_DAEMON_PACKAGE } from './connect'
 
 function findBundledApk(): string {
   let dir = __dirname
@@ -86,6 +87,11 @@ export const installCommand = new Command('install')
 
 async function installOnDevice(serial: string, apkPath: string): Promise<void> {
   const serialArgs = ['-s', serial]
+  const { stdout } = await execAdb([...serialArgs, 'shell', 'pm', 'list', 'packages', LEGACY_DAEMON_PACKAGE])
+  if (stdout.split(/\r?\n/).some((line) => line.trim() === `package:${LEGACY_DAEMON_PACKAGE}`)) {
+    console.log(` ${serial} - removing the pre-rename daemon (${LEGACY_DAEMON_PACKAGE})`)
+    await execAdb([...serialArgs, 'uninstall', LEGACY_DAEMON_PACKAGE])
+  }
   try {
     await execAdb([...serialArgs, 'install', '-r', '-t', apkPath])
   } catch (err) {

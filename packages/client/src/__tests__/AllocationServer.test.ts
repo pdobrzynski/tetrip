@@ -491,3 +491,46 @@ describe('AllocationServer with no devices', () => {
     expect(res).toEqual({ status: 503, body: { error: NO_DEVICES_ERROR } })
   })
 })
+
+describe('AllocationServer daemon restarts', () => {
+  let server: AllocationServer
+
+  beforeEach(async () => {
+    server = new AllocationServer()
+    await server.start([{ serial: 'emulator-5554', port: 7777 }], 0)
+  })
+  afterEach(() => server.stop())
+
+  it('restarts the daemon of a claimed device once for concurrent requests', async () => {
+    const restarted: string[] = []
+    server.setDaemonRestarter(async (d) => {
+      await delay(20)
+      restarted.push(d.serial)
+    })
+    const { body } = await call(server.port, 'POST', '/claim')
+    const { leaseId } = body as { leaseId: string }
+    const results = await Promise.all([
+      call(server.port, 'POST', '/restart', { serial: 'emulator-5554', leaseId }),
+      call(server.port, 'POST', '/restart', { serial: 'emulator-5554', leaseId }),
+    ])
+    expect(results.map((r) => r.status)).toEqual([200, 200])
+    expect(restarted).toEqual(['emulator-5554'])
+  })
+
+  it('refuses a restart from a worker that does not hold the device', async () => {
+    server.setDaemonRestarter(async () => {})
+    expect((await call(server.port, 'POST', '/restart', { serial: 'emulator-5554' })).status).toBe(409)
+  })
+
+  it('refuses a restart when the run has no restarter, and reports a failed one', async () => {
+    await call(server.port, 'POST', '/claim')
+    expect((await call(server.port, 'POST', '/restart', { serial: 'emulator-5554' })).status).toBe(501)
+    server.setDaemonRestarter(async () => {
+      throw new Error('APK not installed')
+    })
+    expect(await call(server.port, 'POST', '/restart', { serial: 'emulator-5554' })).toEqual({
+      status: 500,
+      body: { error: 'APK not installed' },
+    })
+  })
+})

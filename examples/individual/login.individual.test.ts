@@ -2,8 +2,8 @@
  * Login screen - locators, type, clear, assertions, keyboard (individual edition)
  * Each test starts on the login screen of a freshly started app.
  *
- * Run:  npx vitest run examples/individual/login.individual.test.ts
- * Prereq: mob connect
+ * Run:  pnpm tetrip:run examples/individual/login.individual.test.ts
+ * Prereq: pnpm tetrip:connect
  */
 
 import { makeTest, expect } from '../../packages/client/src/fixtures'
@@ -107,11 +107,11 @@ test('submitting empty email shows Email required error', async ({ device }) => 
 
 test('toContainText with RegExp matches counter-like text', async ({ device }) => {
   // The screen_title has static text; verify containText works with regex
-  await expect(device.getById('screen_title')).toContainText(/Nova/)
+  await expect(device.getById('screen_title')).toContainText(/Tetrip/)
 }, 15_000)
 
 test('toContainText with array matches multiple patterns', async ({ device }) => {
-  await expect(device.getById('screen_title')).toContainText(['Nova', /App/])
+  await expect(device.getById('screen_title')).toContainText(['Tetrip', /App/])
 }, 15_000)
 
 // ── Button enable/disable assertions ─────────────────────────────────────────
@@ -151,13 +151,22 @@ test('isVisible returns true for visible elements and false for hidden', async (
 
 // ── Keyboard ─────────────────────────────────────────────────────────────────
 
+test('the keyboard stays hidden by default, and typing still works', async ({ device }) => {
+  await device.getById('input_email').tap()
+  await expect(device.waitForKeyboard()).rejects.toThrow(/keeps the soft keyboard hidden/)
+  await device.getById('input_email').type('user@example.com')
+  await expect(device.getById('input_email')).toHaveText('user@example.com')
+}, 15_000)
+
 test('keyboard becomes visible after tapping email input', async ({ device }) => {
+  await device.setKeyboard('shown')
   await device.getById('input_email').tap()
   await device.waitForKeyboard()
   expect(await device.isKeyboardVisible()).toBe(true)
 }, 15_000)
 
 test('hideKeyboard dismisses the soft keyboard', async ({ device }) => {
+  await device.setKeyboard('shown')
   await device.getById('input_email').tap()
   await device.waitForKeyboard()
   await device.hideKeyboard()
@@ -173,5 +182,5 @@ test('getAttribute bounds returns a rect object', async ({ device }) => {
 
 test('getText returns the visible label', async ({ device }) => {
   const text = await device.getById('screen_title').getText()
-  expect(text).toContain('Nova')
+  expect(text).toContain('Tetrip')
 }, 15_000)

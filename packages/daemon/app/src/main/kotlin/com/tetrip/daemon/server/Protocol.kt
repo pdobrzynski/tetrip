@@ -13,6 +13,7 @@ object Protocol {
      *  - keyboard_state: GetKeyboard, and hideKeyboard driven by the input-method window
      *  - multi_window:   the tree spans all interactive windows; nodes carry window_id/window_type
      *  - reveal:         InteractRequest.reveal, used by Locator.scrollIntoView()
+     *  - keep_keyboard_hidden: StreamRequest.keep_keyboard_hidden and SetKeyboard
      */
-    val CAPABILITIES = listOf("tree_version", "batch_interact", "query_index", "keyboard_state", "multi_window", "reveal", "click", "await_configuration", "notification_changes")
+    val CAPABILITIES = listOf("tree_version", "batch_interact", "query_index", "keyboard_state", "multi_window", "reveal", "click", "await_configuration", "notification_changes", "keep_keyboard_hidden")
 }

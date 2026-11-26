@@ -1,8 +1,8 @@
 /**
  * Forms screen - controls, scroll, attribute reads (individual edition)
  *
- * Run:  npx vitest run examples/individual/forms.individual.test.ts
- * Prereq: mob connect
+ * Run:  pnpm tetrip:run examples/individual/forms.individual.test.ts
+ * Prereq: pnpm tetrip:connect
  */
 
 import { makeTest, expect } from '../../packages/client/src/fixtures'

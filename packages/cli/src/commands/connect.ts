@@ -1,6 +1,7 @@
 import { Command } from 'commander'
 import { loadConfig } from '../config'
 import { detectDevices, execAdb } from '../adb'
+import { localPortsFor } from '../ports'
 
 export const connectCommand = new Command('connect')
   .description(
@@ -33,7 +34,11 @@ export const connectCommand = new Command('connect')
 
     console.log(`Connecting ${devices.length} device(s)...`)
 
-    const results = await Promise.allSettled(devices.map((d, i) => connectDevice(d.serial, localPortBase + i, timeout)))
+    const ports = await localPortsFor(
+      devices.map((d) => d.serial),
+      localPortBase
+    )
+    const results = await Promise.allSettled(devices.map((d, i) => connectDevice(d.serial, ports[i]!, timeout)))
 
     let anyFailed = false
     for (let i = 0; i < devices.length; i++) {
@@ -53,6 +58,8 @@ export const connectCommand = new Command('connect')
   })
 
 const DAEMON_PACKAGE = 'com.tetrip.daemon'
+/** The daemon's package before the rename to tetrip. A running one holds the daemon port. */
+export const LEGACY_DAEMON_PACKAGE = 'com.moblight.daemon'
 const DAEMON_INSTRUMENTATION = `${DAEMON_PACKAGE}/.DaemonInstrumentation`
 const READY_POLL_MS = 250
 
@@ -78,6 +85,7 @@ export async function connectDevice(serial: string, localPort: number, timeoutMs
   await execAdb([...serialArgs, 'forward', `tcp:${localPort}`, `tcp:${DEVICE_BASE_PORT}`])
   // Stop a previous instance, so the readiness check below cannot reach the old one.
   await execAdb([...serialArgs, 'shell', 'am', 'force-stop', DAEMON_PACKAGE])
+  await execAdb([...serialArgs, 'shell', 'am', 'force-stop', LEGACY_DAEMON_PACKAGE])
   await execAdb([
     ...serialArgs,
     'shell',
@@ -85,7 +93,17 @@ export async function connectDevice(serial: string, localPort: number, timeoutMs
   ])
   writeToken(serial, token)
 
-  await waitForDaemon(serial, localPort, timeoutMs)
+  try {
+    await waitForDaemon(serial, localPort, timeoutMs)
+  } catch (err) {
+    const { DaemonRejectedError } = await import('@tetrip/client/internal')
+    if (!(err instanceof DaemonRejectedError)) throw err
+    // The daemon just started has this token, so whatever answered is something else.
+    throw new Error(
+      `[tetrip] Something else on the device holds port ${DEVICE_BASE_PORT}, so the daemon could not start: ` +
+        'a daemon installed under another package name, or another app. Restart the device, or find and stop the app, then run `tetrip connect` again.'
+    )
+  }
   await undoLeftovers(serial)
 }
 

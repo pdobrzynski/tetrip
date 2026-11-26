@@ -6,7 +6,7 @@
 // here as TYPES only.
 
 export { defineConfig } from './config.js'
-export type { TetripConfig } from './config.js'
+export type { TetripConfig, KeyboardSetting } from './config.js'
 
 export { Device } from './Device.js'
 export type { KeyCode, DeviceEventType, SystemEvent } from './Device.js'

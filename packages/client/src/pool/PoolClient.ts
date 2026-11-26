@@ -84,6 +84,15 @@ export class PoolClient {
     await poolRequest<void>(this.serverPort, 'POST', '/release', { serial, leaseId })
   }
 
+  /**
+   * Asks `tetrip run` to start the daemon on a claimed device again, after it
+   * stopped. Resolves once it answers; rejects when it could not be started
+   * or the run has no way to (`status` 501).
+   */
+  async restartDaemon(serial: string): Promise<void> {
+    await poolRequest<void>(this.serverPort, 'POST', '/restart', { serial, leaseId: this.leases.get(serial) })
+  }
+
   /** Debug: snapshot of every device's current state. */
   async status(): Promise<Array<ClaimedDevice & { claimed: boolean; leaseExpiresAt?: number }>> {
     return poolRequest<Array<ClaimedDevice & { claimed: boolean; leaseExpiresAt?: number }>>(

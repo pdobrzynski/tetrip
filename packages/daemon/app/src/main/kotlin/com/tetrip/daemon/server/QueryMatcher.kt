@@ -20,8 +20,17 @@ object QueryMatcher {
         nodes.filter { node ->
             (!query.hasResourceId()  || node.resourceId == query.resourceId ||
                                         node.resourceId.endsWith("/${query.resourceId}"))                &&
-            (!query.hasText()        || node.text == query.text)                                        &&
+            (!query.hasText()        || hasText(node, query.text))                                      &&
             (!query.hasContentDesc() || node.contentDesc == query.contentDesc)                          &&
             (!query.hasClassName()   || node.className.lowercase().contains(query.className.lowercase()))
         }
+
+    /**
+     * Whether [node] shows [text]: its own text, or - for an input - its hint. A
+     * View field's hint (`android:hint`, a TextInputLayout's label, a SearchBar's
+     * placeholder) exists only as the field's hint; Compose shows a label or
+     * placeholder as a text node of its own.
+     */
+    fun hasText(node: AccessibilityNode, text: String): Boolean =
+        node.text == text || (node.editable && node.hint == text)
 }

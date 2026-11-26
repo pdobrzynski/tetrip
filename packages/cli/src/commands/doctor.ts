@@ -44,6 +44,13 @@ async function reportDevice(serial: string, app: string | undefined): Promise<vo
   console.log(`  kind           ${kind}`)
   console.log(`  connection     ${info.transport === 'usb' ? 'usb / local' : 'network (adb over Wi-Fi)'}`)
   console.log(`  Play services  ${info.hasPlayServices ? 'yes' : 'no'}`)
+  if (info.hasPlayServices) {
+    // Unset means on. Play Protect can then hold an install over adb until a prompt on the device is answered.
+    const verify = (await shell('settings get global verifier_verify_adb_installs')).trim()
+    console.log(
+      `  verify adb installs  ${verify === '0' ? 'off' : 'on - Play Protect may hold installApp() on a prompt; turn off "Verify apps over USB" in Developer options'}`
+    )
+  }
   console.log('  features')
   for (const feature of FEATURES) {
     const reason = unavailableReason(feature, info)

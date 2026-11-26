@@ -54,9 +54,10 @@ export class DeviceEvents {
   private currentHash: string | null = null
   private permissionDialogOpen = false
   private anrDialogOpen = false
+  private listenerError: Error | undefined
 
   readonly emitAction = (e: ActionEvent): void => {
-    this.emitter.emit('action', e)
+    this.emit('action', e)
   }
 
   constructor(
@@ -69,8 +70,36 @@ export class DeviceEvents {
     stream.on('event', (event: UIEvent) => this.handle(event))
   }
 
+  /**
+   * Calls each listener of `type`. One that throws or rejects (an async
+   * `dialog => dialog.allow()`) neither stops the others nor becomes an
+   * unhandled rejection: its error is kept for takeListenerError().
+   */
   emit<K extends DeviceEventType>(type: K, value: EventValue<K>): void {
-    this.emitter.emit(type, value)
+    for (const listener of this.emitter.listeners(type)) {
+      try {
+        const result = (listener as (v: EventValue<K>) => unknown)(value) as PromiseLike<unknown> | undefined
+        if (typeof result?.then === 'function')
+          result.then(undefined, (err: unknown) => this.recordListenerError(type, err))
+      } catch (err) {
+        this.recordListenerError(type, err)
+      }
+    }
+  }
+
+  /** The first listener error since the last call, cleared by reading it. */
+  takeListenerError(): Error | undefined {
+    const err = this.listenerError
+    this.listenerError = undefined
+    return err
+  }
+
+  private recordListenerError(type: DeviceEventType, err: unknown): void {
+    if (this.listenerError) return
+    const cause = err instanceof Error ? err : new Error(String(err))
+    const wrapped = new Error(`device.on('${String(type)}') listener failed: ${cause.message}`, { cause })
+    wrapped.stack = `${wrapped.message}\n${cause.stack?.split('\n').slice(1).join('\n') ?? ''}`
+    this.listenerError = wrapped
   }
 
   emitSystem(action: string, detail?: string, startedAt?: number): void {
@@ -83,8 +112,8 @@ export class DeviceEvents {
 
   private async handle(event: UIEvent): Promise<void> {
     this.treeCache.applyEvent(event)
-    for (const type of eventTypes(event)) this.emitter.emit(type, event)
-    this.emitter.emit('*', event)
+    for (const type of eventTypes(event)) this.emit(type, event)
+    this.emit('*', event)
     if (event.app_failure && this.isAppUnderTest(event.app_failure.package_name)) {
       const f = event.app_failure
       const failure: AppFailure = {

@@ -2,7 +2,7 @@
  * Interruptions - incoming call and SMS (Android Emulator only)
  *
  * Run:  pnpm tetrip:run examples/individual/interruptions.individual.test.ts
- * Prereq: mob connect, an emulator
+ * Prereq: pnpm tetrip:connect, an emulator
  *
  * On a real device these tests are skipped: calls and SMS are simulated
  * through the emulator's console.

@@ -166,6 +166,17 @@ export interface ScreenshotResult {
 
 export interface KeyboardState {
   visible: boolean;
+  /** the soft keyboard is kept from showing (KeyboardMode) */
+  kept_hidden: boolean;
+}
+
+export interface KeyboardMode {
+  keep_hidden: boolean;
+}
+
+/** Opens the event stream. The keyboard mode lasts while the stream is open. */
+export interface StreamRequest {
+  keep_keyboard_hidden: boolean;
 }
 
 export interface AccessibilityTree {
@@ -1694,13 +1705,16 @@ export const ScreenshotResult = {
 };
 
 function createBaseKeyboardState(): KeyboardState {
-  return { visible: false };
+  return { visible: false, kept_hidden: false };
 }
 
 export const KeyboardState = {
   encode(message: KeyboardState, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
     if (message.visible !== false) {
       writer.uint32(8).bool(message.visible);
+    }
+    if (message.kept_hidden !== false) {
+      writer.uint32(16).bool(message.kept_hidden);
     }
     return writer;
   },
@@ -1719,6 +1733,13 @@ export const KeyboardState = {
 
           message.visible = reader.bool();
           continue;
+        case 2:
+          if (tag !== 16) {
+            break;
+          }
+
+          message.kept_hidden = reader.bool();
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -1729,13 +1750,19 @@ export const KeyboardState = {
   },
 
   fromJSON(object: any): KeyboardState {
-    return { visible: isSet(object.visible) ? globalThis.Boolean(object.visible) : false };
+    return {
+      visible: isSet(object.visible) ? globalThis.Boolean(object.visible) : false,
+      kept_hidden: isSet(object.kept_hidden) ? globalThis.Boolean(object.kept_hidden) : false,
+    };
   },
 
   toJSON(message: KeyboardState): unknown {
     const obj: any = {};
     if (message.visible !== false) {
       obj.visible = message.visible;
+    }
+    if (message.kept_hidden !== false) {
+      obj.kept_hidden = message.kept_hidden;
     }
     return obj;
   },
@@ -1746,6 +1773,125 @@ export const KeyboardState = {
   fromPartial<I extends Exact<DeepPartial<KeyboardState>, I>>(object: I): KeyboardState {
     const message = createBaseKeyboardState();
     message.visible = object.visible ?? false;
+    message.kept_hidden = object.kept_hidden ?? false;
+    return message;
+  },
+};
+
+function createBaseKeyboardMode(): KeyboardMode {
+  return { keep_hidden: false };
+}
+
+export const KeyboardMode = {
+  encode(message: KeyboardMode, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
+    if (message.keep_hidden !== false) {
+      writer.uint32(8).bool(message.keep_hidden);
+    }
+    return writer;
+  },
+
+  decode(input: _m0.Reader | Uint8Array, length?: number): KeyboardMode {
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseKeyboardMode();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1:
+          if (tag !== 8) {
+            break;
+          }
+
+          message.keep_hidden = reader.bool();
+          continue;
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skipType(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): KeyboardMode {
+    return { keep_hidden: isSet(object.keep_hidden) ? globalThis.Boolean(object.keep_hidden) : false };
+  },
+
+  toJSON(message: KeyboardMode): unknown {
+    const obj: any = {};
+    if (message.keep_hidden !== false) {
+      obj.keep_hidden = message.keep_hidden;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<KeyboardMode>, I>>(base?: I): KeyboardMode {
+    return KeyboardMode.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<KeyboardMode>, I>>(object: I): KeyboardMode {
+    const message = createBaseKeyboardMode();
+    message.keep_hidden = object.keep_hidden ?? false;
+    return message;
+  },
+};
+
+function createBaseStreamRequest(): StreamRequest {
+  return { keep_keyboard_hidden: false };
+}
+
+export const StreamRequest = {
+  encode(message: StreamRequest, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
+    if (message.keep_keyboard_hidden !== false) {
+      writer.uint32(8).bool(message.keep_keyboard_hidden);
+    }
+    return writer;
+  },
+
+  decode(input: _m0.Reader | Uint8Array, length?: number): StreamRequest {
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseStreamRequest();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1:
+          if (tag !== 8) {
+            break;
+          }
+
+          message.keep_keyboard_hidden = reader.bool();
+          continue;
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skipType(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): StreamRequest {
+    return {
+      keep_keyboard_hidden: isSet(object.keep_keyboard_hidden)
+        ? globalThis.Boolean(object.keep_keyboard_hidden)
+        : false,
+    };
+  },
+
+  toJSON(message: StreamRequest): unknown {
+    const obj: any = {};
+    if (message.keep_keyboard_hidden !== false) {
+      obj.keep_keyboard_hidden = message.keep_keyboard_hidden;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<StreamRequest>, I>>(base?: I): StreamRequest {
+    return StreamRequest.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<StreamRequest>, I>>(object: I): StreamRequest {
+    const message = createBaseStreamRequest();
+    message.keep_keyboard_hidden = object.keep_keyboard_hidden ?? false;
     return message;
   },
 };
@@ -5699,8 +5845,8 @@ export const DeviceServiceService = {
     path: "/nova.DeviceService/StreamEvents",
     requestStream: false,
     responseStream: true,
-    requestSerialize: (value: Empty) => Buffer.from(Empty.encode(value).finish()),
-    requestDeserialize: (value: Buffer) => Empty.decode(value),
+    requestSerialize: (value: StreamRequest) => Buffer.from(StreamRequest.encode(value).finish()),
+    requestDeserialize: (value: Buffer) => StreamRequest.decode(value),
     responseSerialize: (value: UIEvent) => Buffer.from(UIEvent.encode(value).finish()),
     responseDeserialize: (value: Buffer) => UIEvent.decode(value),
   },
@@ -5787,6 +5933,16 @@ export const DeviceServiceService = {
     responseSerialize: (value: KeyboardState) => Buffer.from(KeyboardState.encode(value).finish()),
     responseDeserialize: (value: Buffer) => KeyboardState.decode(value),
   },
+  /** Whether the soft keyboard is kept from showing while this client holds the event stream. */
+  setKeyboard: {
+    path: "/nova.DeviceService/SetKeyboard",
+    requestStream: false,
+    responseStream: false,
+    requestSerialize: (value: KeyboardMode) => Buffer.from(KeyboardMode.encode(value).finish()),
+    requestDeserialize: (value: Buffer) => KeyboardMode.decode(value),
+    responseSerialize: (value: KeyboardState) => Buffer.from(KeyboardState.encode(value).finish()),
+    responseDeserialize: (value: Buffer) => KeyboardState.decode(value),
+  },
   /** Resolves once the device configuration matches the query - as delivered to every process, no polling. */
   awaitConfiguration: {
     path: "/nova.DeviceService/AwaitConfiguration",
@@ -5819,7 +5975,7 @@ export interface DeviceServiceServer extends UntypedServiceImplementation {
   goBack: handleUnaryCall<Empty, ActionResult>;
   screenshot: handleUnaryCall<Empty, ScreenshotResult>;
   getTree: handleUnaryCall<Empty, AccessibilityTree>;
-  streamEvents: handleServerStreamingCall<Empty, UIEvent>;
+  streamEvents: handleServerStreamingCall<StreamRequest, UIEvent>;
   hideKeyboard: handleUnaryCall<Empty, ActionResult>;
   batchActions: handleUnaryCall<BatchRequest, BatchResult>;
   scroll: handleUnaryCall<ScrollRequest, ActionResult>;
@@ -5831,6 +5987,8 @@ export interface DeviceServiceServer extends UntypedServiceImplementation {
   hello: handleUnaryCall<HelloRequest, HelloResponse>;
   /** Whether the soft keyboard (an input-method window) is on screen. */
   getKeyboard: handleUnaryCall<Empty, KeyboardState>;
+  /** Whether the soft keyboard is kept from showing while this client holds the event stream. */
+  setKeyboard: handleUnaryCall<KeyboardMode, KeyboardState>;
   /** Resolves once the device configuration matches the query - as delivered to every process, no polling. */
   awaitConfiguration: handleUnaryCall<ConfigurationQuery, ActionResult>;
   /** Resolves once notifications changed (posted, updated, removed) more often than `after` - pushed by a notification listener. */
@@ -5943,8 +6101,12 @@ export interface DeviceServiceClient extends Client {
     options: Partial<CallOptions>,
     callback: (error: ServiceError | null, response: AccessibilityTree) => void,
   ): ClientUnaryCall;
-  streamEvents(request: Empty, options?: Partial<CallOptions>): ClientReadableStream<UIEvent>;
-  streamEvents(request: Empty, metadata?: Metadata, options?: Partial<CallOptions>): ClientReadableStream<UIEvent>;
+  streamEvents(request: StreamRequest, options?: Partial<CallOptions>): ClientReadableStream<UIEvent>;
+  streamEvents(
+    request: StreamRequest,
+    metadata?: Metadata,
+    options?: Partial<CallOptions>,
+  ): ClientReadableStream<UIEvent>;
   hideKeyboard(request: Empty, callback: (error: ServiceError | null, response: ActionResult) => void): ClientUnaryCall;
   hideKeyboard(
     request: Empty,
@@ -6063,6 +6225,22 @@ export interface DeviceServiceClient extends Client {
   ): ClientUnaryCall;
   getKeyboard(
     request: Empty,
+    metadata: Metadata,
+    options: Partial<CallOptions>,
+    callback: (error: ServiceError | null, response: KeyboardState) => void,
+  ): ClientUnaryCall;
+  /** Whether the soft keyboard is kept from showing while this client holds the event stream. */
+  setKeyboard(
+    request: KeyboardMode,
+    callback: (error: ServiceError | null, response: KeyboardState) => void,
+  ): ClientUnaryCall;
+  setKeyboard(
+    request: KeyboardMode,
+    metadata: Metadata,
+    callback: (error: ServiceError | null, response: KeyboardState) => void,
+  ): ClientUnaryCall;
+  setKeyboard(
+    request: KeyboardMode,
     metadata: Metadata,
     options: Partial<CallOptions>,
     callback: (error: ServiceError | null, response: KeyboardState) => void,

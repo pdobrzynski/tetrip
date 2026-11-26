@@ -8,9 +8,11 @@ import { consolePortOf, takeReply } from '../transport/EmulatorConsole.js'
 import {
   parseAppLocales,
   parseCallState,
+  parseListening,
   parseNightMode,
   parseTopActivityState,
   parseWakefulness,
+  parseKeyguardShowing,
   settingValue,
 } from '../platform/system.js'
 
@@ -201,6 +203,13 @@ describe('device state parsers', () => {
     expect(parseCallState('    mCallState=1\n')).toBe(1)
   })
 
+  it('reads whether the lock screen is up', () => {
+    expect(parseKeyguardShowing('mKeyguardShowing=true\nmKeyguardGoingAway=false')).toBe(true)
+    expect(parseKeyguardShowing('mKeyguardShowing=false\nmKeyguardGoingAway=true')).toBe(true)
+    expect(parseKeyguardShowing('mKeyguardShowing=false\nmKeyguardGoingAway=false')).toBe(false)
+    expect(parseKeyguardShowing('')).toBeNull()
+  })
+
   it('reads the top activity state', () => {
     expect(parseTopActivityState('mWakefulness=Asleep\n      state=STOPPED delayedResume=false')).toBe('STOPPED')
   })
@@ -208,5 +217,25 @@ describe('device state parsers', () => {
   it('treats unset settings as null', () => {
     expect(settingValue('null\n')).toBeNull()
     expect(settingValue('1.3\n')).toBe('1.3')
+  })
+})
+
+describe('parseListening()', () => {
+  const header = '  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode'
+  const listening =
+    '   0: 00000000000000000000000000000000:1E61 00000000000000000000000000000000:0000 0A 00000000:00000000 00:00000000 00000000 10343 0 123'
+  const timeWait = '   1: 0100007F:B6A1 0100007F:1E61 06 00000000:00000000 03:000010A8 00000000     0        0 0 3'
+
+  it('finds a socket listening on the port', () => {
+    expect(parseListening([header, timeWait, listening].join('\n'), 7777)).toBe(true)
+  })
+
+  it('ignores connections that only involve the port', () => {
+    expect(parseListening([header, timeWait].join('\n'), 7777)).toBe(false)
+  })
+
+  it('is null when the tables could not be read', () => {
+    expect(parseListening('', 7777)).toBeNull()
+    expect(parseListening(header, 7777)).toBeNull()
   })
 })

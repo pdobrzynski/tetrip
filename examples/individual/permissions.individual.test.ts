@@ -4,8 +4,8 @@
  * Each test resets the app to avoid permanent grant state from a prior run.
  * Camera and location are tested with allowOnce() to keep the grant temporary.
  *
- * Run:  npx vitest run examples/individual/permissions.individual.test.ts
- * Prereq: mob connect
+ * Run:  pnpm tetrip:run examples/individual/permissions.individual.test.ts
+ * Prereq: pnpm tetrip:connect
  */
 
 import { makeTest, expect } from '../../packages/client/src/fixtures'

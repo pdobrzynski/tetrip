@@ -81,9 +81,16 @@ export function describeStreamFailure(failure: StreamFailure): string {
   return failure === 'busy'
     ? "[tetrip] Another client is connected to the daemon's event stream (only one is supported). " +
         'Close it - for example a running `tetrip serve` - and re-run.'
-    : '[tetrip] The daemon stopped responding - the instrumentation process exited or the device ' +
-        'disconnected. Restart it with `npx tetrip connect` and re-run.'
+    : '[tetrip] The daemon stopped - its process on the device exited, or the device disconnected. ' +
+        '`tetrip run` restarts it for the next test; elsewhere restart it with `npx tetrip connect`.'
 }
+
+/**
+ * Thrown by an EventStream `recover` function when the daemon's process is no
+ * longer running: the stream then fails at once instead of retrying a route
+ * to a daemon that is gone.
+ */
+export class DaemonGoneError extends Error {}
 
 // The daemon serves one event stream at a time. A previous session that is
 // still shutting down holds it briefly, so a rejected open is retried for a
@@ -116,11 +123,15 @@ export class EventStream extends EventEmitter {
    * @param recover  Restores the route to the daemon after the stream drops
    *                 (re-forward the port, check the daemon answers). Without it,
    *                 a dropped stream is reported as crashed straight away.
+   *                 Throws {@link DaemonGoneError} when there is no daemon left to reach.
    *                 Emits 'reconnecting', then 'reconnected' or 'failure'.
+   * @param keepKeyboardHidden  Asked on every (re)open: whether the daemon keeps
+   *                 the soft keyboard hidden while this stream is open.
    */
   constructor(
     private grpc: GrpcClient,
-    private readonly recover?: () => Promise<void>
+    private readonly recover?: () => Promise<void>,
+    private readonly keepKeyboardHidden: () => boolean = () => false
   ) {
     super()
   }
@@ -137,7 +148,7 @@ export class EventStream extends EventEmitter {
 
   private open(retryUntil: number): void {
     if (this._stopped) return
-    const stream = this.grpc.streamEvents()
+    const stream = this.grpc.streamEvents({ keep_keyboard_hidden: this.keepKeyboardHidden() })
     this.stream = stream
 
     stream.on('data', (raw: GeneratedUIEvent) => {
@@ -187,7 +198,8 @@ export class EventStream extends EventEmitter {
     if (this._stopped) return
     try {
       await this.recover!()
-    } catch {
+    } catch (recoverErr) {
+      if (recoverErr instanceof DaemonGoneError) this.reconnectUntil = Date.now()
       return this.lost(err)
     }
     if (this._stopped) return

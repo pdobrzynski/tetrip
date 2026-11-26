@@ -1,5 +1,5 @@
 {
-  "name": "tetrip",
+  "name": "tetrip-workspace",
   "private": true,
   "scripts": {
     "build": "pnpm --filter @tetrip/client build && pnpm --filter @tetrip/viewer build && pnpm --filter tetrip build && pnpm --filter create-tetrip build",

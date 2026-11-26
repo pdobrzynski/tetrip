@@ -1,8 +1,8 @@
 /**
  * Events - device.on/off, waitForEvent, idle, waitForNavigation, StateGraph (individual edition)
  *
- * Run:  npx vitest run examples/individual/events.individual.test.ts
- * Prereq: mob connect
+ * Run:  pnpm tetrip:run examples/individual/events.individual.test.ts
+ * Prereq: pnpm tetrip:connect
  */
 
 import { makeTest, expect } from '../../packages/client/src/fixtures'
@@ -135,6 +135,7 @@ test('device.screenshot returns a non-empty JPEG buffer', async ({ device }) => 
 }, 15_000)
 
 test('screenshot auto-hides keyboard before capturing', async ({ device }) => {
+  await device.setKeyboard('shown')
   await device.getById('input_email').tap()
   await device.waitForKeyboard()
   const buf = await device.screenshot()

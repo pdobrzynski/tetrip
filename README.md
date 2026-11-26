@@ -64,7 +64,7 @@ Want sample tests too? Use `npx tetrip init --examples`.
 
 ```ts
 device.getById('btn_login')                       // testTag or resource ID
-device.getByText('Welcome')                       // visible label
+device.getByText('Welcome')                       // visible label, or an input's hint
 device.getByContentDesc('Submit')                 // contentDescription
 device.getByBounds({ left, top, right, bottom })
 ```
@@ -192,10 +192,11 @@ npx tetrip run            # runs the suite in parallel across both devices
 - **`adb: no devices/emulators found`** - USB debugging is not enabled, or the device is not authorised. Toggle USB debugging on the device and run `adb devices` to re-prompt the authorization dialog.
 - **`tetrip connect` hangs or times out** - another accessibility service may be holding the slot. Disable competing services in Settings → Accessibility, then retry.
 - **`error: listen EADDRINUSE`** or stale port forward - run `tetrip disconnect` to remove the forward and stop a previous daemon, then `tetrip connect` again. `adb forward --list` shows what is still bound.
-- **"The daemon stopped responding"** or gRPC `UNAVAILABLE` mid-run - the daemon was killed (low memory, device disconnected, screen off with the device sleeping). Run `tetrip connect` again and re-run the suite.
+- **"The daemon stopped"** or gRPC `UNAVAILABLE` mid-run - the daemon was killed (low memory, device disconnected, screen off with the device sleeping). The test it happened in fails; `tetrip run` starts the daemon again for the next one. Outside `tetrip run`, run `tetrip connect` again.
 - **"Another client is connected to the daemon's event stream"** - the daemon serves one session at a time. Close the other one (usually a running `tetrip serve`) and re-run.
 - **"The daemon rejected this session"** - every `tetrip connect` starts the daemon with a new session token, stored in `~/.tetrip/tokens`. Tests started from another machine or user account (or after a `connect` elsewhere) don't have it. Run `tetrip connect` again where the tests run, or pass the token in `TETRIP_TOKEN`.
-- **`toHaveView` fails on CI with "no baseline"** - baselines are only recorded outside CI. Run the test locally (or with `TETRIP_UPDATE_SNAPSHOTS=1`) and commit the `*-visual/` folder.
+- **`toHaveView` fails on CI with "no baseline"** - baselines are only recorded outside CI, one per device model and screen size. Run the test locally on the same kind of device (or with `TETRIP_UPDATE_SNAPSHOTS=1`) and commit the `*-visual/` folder.
+- **`installApp()` fails with "Google Play Protect holds the install"** - Play Protect asks on the device whether to scan the APK, and the install waits for the answer. Answer it, or turn off "Verify apps over USB" in Developer options; `tetrip doctor` shows the setting.
 
 ## License
 

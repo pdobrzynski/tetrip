@@ -1,6 +1,11 @@
 package com.tetrip.daemon.bridge
 
 import android.app.UiAutomation
+import android.content.Context
+import android.graphics.Point
+import android.hardware.display.DisplayManager
+import android.os.Build
+import android.view.Display
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import com.tetrip.daemon.proto.AccessibilityNode
@@ -16,13 +21,48 @@ class WindowRoot(
     val path: String,
     /** Screen areas of the windows stacked above this one. */
     val coveredBy: List<android.graphics.Rect>,
+    /** The display's area: a node centred outside it is off screen. */
+    val display: android.graphics.Rect,
 )
 
-class UiAutomationBridge(private val uiAuto: UiAutomation) {
+/**
+ * @param onWindowMoved called when a walk finds a window somewhere other than
+ *        where the previous walk saw it (see [windowRoots]).
+ */
+class UiAutomationBridge(
+    private val uiAuto: UiAutomation,
+    context: Context,
+    private val onWindowMoved: () -> Unit,
+) {
+
+    private val displays = context.getSystemService(DisplayManager::class.java)
+
+    /** Where each window in the tree was on the last walk, by window id. */
+    private val lastWindowBounds = mutableMapOf<Int, android.graphics.Rect>()
 
     fun getTree(): AccessibilityTree = AccessibilityTree.newBuilder()
         .addAllNodes(windowRoots().flatMap { flattenNode(it.root, it.path, it) })
         .build()
+
+    /**
+     * Whether [node], read from a walk, is no longer where that walk saw it -
+     * and if so, drops the node cache so the next walk reads every node afresh.
+     * The UiAutomation node cache is kept fresh by accessibility events, but a
+     * window animating in (Samsung scales an activity in as it starts) moves its
+     * nodes without one: a walk of the cache shows a target where it was
+     * mid-animation, and a tap there lands on its neighbour. False before
+     * Android 14, which has no way to drop the cache.
+     */
+    fun movedSinceWalk(node: AccessibilityNode): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return false
+        val live = nodeAt(node.nodeKey)?.let(::AccessibilityNodeInfo) ?: return false
+        if (!live.refresh()) return false
+        val r = android.graphics.Rect().also(live::getBoundsInScreen)
+        val b = node.bounds
+        if (r.left == b.left && r.top == b.top && r.right == b.right && r.bottom == b.bottom) return false
+        uiAuto.clearCache()
+        return true
+    }
 
     /**
      * The windows whose nodes form the tree, topmost first, so a query finds a
@@ -35,28 +75,55 @@ class UiAutomationBridge(private val uiAuto: UiAutomation) {
      * but they still cover what lies beneath them.
      *
      * Falls back to the active window alone when the system reports no windows.
+     *
+     * A window that moved since the previous walk is reported to [onWindowMoved]:
+     * a window sliding or scaling in (a new activity, a side sheet) moves every
+     * node in it without an accessibility event.
      */
     fun windowRoots(): List<WindowRoot> {
+        val display = displayBounds()
         val windows = uiAuto.windows.sortedByDescending { it.layer }
         if (windows.isEmpty()) {
             val root = uiAuto.rootInActiveWindow ?: return emptyList()
-            return listOf(WindowRoot(root, -1, "application", "0", emptyList()))
+            return listOf(WindowRoot(root, -1, "application", "0", emptyList(), display))
         }
         // The active window is read through rootInActiveWindow: nodes reached via
         // AccessibilityWindowInfo.getRoot() were seen to report stale text after edits.
         val activeRoot = uiAuto.rootInActiveWindow
         val above = mutableListOf<android.graphics.Rect>()
         val roots = mutableListOf<WindowRoot>()
+        val placed = mutableMapOf<Int, android.graphics.Rect>()
         for (window in windows) {
+            val bounds = android.graphics.Rect().also(window::getBoundsInScreen)
             val included = window.type != AccessibilityWindowInfo.TYPE_INPUT_METHOD &&
                 (window.type == AccessibilityWindowInfo.TYPE_APPLICATION || window.isActive || window.isFocused)
             if (included) {
                 val root = activeRoot?.takeIf { it.windowId == window.id } ?: window.root
-                root?.let { roots += WindowRoot(it, window.id, typeName(window.type), "w${window.id}", above.toList()) }
+                root?.let {
+                    roots += WindowRoot(it, window.id, typeName(window.type), "w${window.id}", above.toList(), display)
+                    placed[window.id] = bounds
+                }
             }
-            above += android.graphics.Rect().also(window::getBoundsInScreen)
+            above += bounds
         }
+        val moved = synchronized(lastWindowBounds) {
+            val any = placed.any { (id, bounds) -> lastWindowBounds[id].let { it != null && it != bounds } }
+            lastWindowBounds.clear()
+            lastWindowBounds.putAll(placed)
+            any
+        }
+        if (moved) onWindowMoved()
         return roots
+    }
+
+    /** The default display in its current rotation; unbounded if it cannot be read. */
+    private fun displayBounds(): android.graphics.Rect {
+        val display = displays.getDisplay(Display.DEFAULT_DISPLAY)
+            ?: return android.graphics.Rect(Int.MIN_VALUE, Int.MIN_VALUE, Int.MAX_VALUE, Int.MAX_VALUE)
+        val size = Point()
+        @Suppress("DEPRECATION")
+        display.getRealSize(size)
+        return android.graphics.Rect(0, 0, size.x, size.y)
     }
 
     /**
@@ -75,11 +142,18 @@ class UiAutomationBridge(private val uiAuto: UiAutomation) {
         return focused.root?.packageName == window.root?.packageName
     }
 
-    /** The live node behind [nodeKey], followed down its tree path (see flattenNode). */
+    /**
+     * The live node behind [nodeKey], followed down its tree path (see flattenNode).
+     * Null when the path no longer leads anywhere - the UI changed since the walk
+     * that made the key (getChild throws for an index past the end).
+     */
     fun nodeAt(nodeKey: String): AccessibilityNodeInfo? {
         val path = nodeKey.substringAfterLast(':').split('/')
         var node = windowRoots().firstOrNull { it.path == path[0] }?.root ?: return null
-        for (index in path.drop(1)) node = node.getChild(index.toIntOrNull() ?: return null) ?: return null
+        for (step in path.drop(1)) {
+            val index = step.toIntOrNull()?.takeIf { it in 0 until node.childCount } ?: return null
+            node = node.getChild(index) ?: return null
+        }
         return node
     }
 
@@ -110,9 +184,12 @@ class UiAutomationBridge(private val uiAuto: UiAutomation) {
         val contentDesc   = node.contentDescription?.toString() ?: ""
         val hint          = node.hintText?.toString() ?: ""
         val packageName   = node.packageName?.toString() ?: ""
-        // Visible to the user and not under a window stacked above this one
-        // (a dialog, the keyboard, a system bar) - a tap there would land on that window.
+        // Visible to the user, centred on the display, and not under a window stacked
+        // above this one (a dialog, the keyboard, a system bar) - a tap there would land
+        // on that window. isVisibleToUser only looks inside the node's own window, so a
+        // window still sliding in from off screen reports its nodes as visible.
         val visible       = node.isVisibleToUser &&
+            window.display.contains(bounds.centerX(), bounds.centerY()) &&
             window.coveredBy.none { it.contains(bounds.centerX(), bounds.centerY()) }
         val enabled       = node.isEnabled
         val checked       = node.isChecked
@@ -201,6 +278,14 @@ class UiAutomationBridge(private val uiAuto: UiAutomation) {
         AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS -> "clearAccessibilityFocus"
         AccessibilityNodeInfo.ACTION_SCROLL_FORWARD            -> "scrollForward"
         AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD           -> "scrollBackward"
+        android.R.id.accessibilityActionScrollUp               -> "scrollUp"
+        android.R.id.accessibilityActionScrollDown             -> "scrollDown"
+        android.R.id.accessibilityActionScrollLeft             -> "scrollLeft"
+        android.R.id.accessibilityActionScrollRight            -> "scrollRight"
+        android.R.id.accessibilityActionPageUp                 -> "pageUp"
+        android.R.id.accessibilityActionPageDown               -> "pageDown"
+        android.R.id.accessibilityActionPageLeft               -> "pageLeft"
+        android.R.id.accessibilityActionPageRight              -> "pageRight"
         AccessibilityNodeInfo.ACTION_COPY                      -> "copy"
         AccessibilityNodeInfo.ACTION_PASTE                     -> "paste"
         AccessibilityNodeInfo.ACTION_CUT                       -> "cut"

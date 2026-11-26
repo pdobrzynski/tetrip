@@ -17,6 +17,9 @@ export interface DaemonInfo {
 
 const REINSTALL = 'Reinstall it with `npx tetrip install`, then `npx tetrip connect`.'
 
+/** What answered on the daemon port did not accept this machine's session token. */
+export class DaemonRejectedError extends Error {}
+
 /**
  * Asks the daemon what it speaks and fails with an actionable message when it
  * does not match this client, instead of letting a stale APK surface later as
@@ -28,9 +31,9 @@ export async function handshake(client: GrpcClient): Promise<DaemonInfo> {
     res = await client.hello({ protocol: PROTOCOL_VERSION, client_version: CLIENT_VERSION })
   } catch (err) {
     if ((err as { code?: number }).code === grpc.status.UNAUTHENTICATED) {
-      throw new Error(
-        '[tetrip] The daemon rejected this session: it was started by another `tetrip connect`, or without one. ' +
-          'Run `npx tetrip connect` again on this machine.'
+      throw new DaemonRejectedError(
+        '[tetrip] The daemon rejected this session: it was started by another `tetrip connect`, or without one, ' +
+          'or another process on the device holds the daemon port. Run `npx tetrip connect` again on this machine.'
       )
     }
     if ((err as { code?: number }).code === grpc.status.UNIMPLEMENTED) {

@@ -4,9 +4,9 @@
  * First run: set TETRIP_UPDATE_SNAPSHOTS=1 to capture reference PNGs.
  * Subsequent runs: comparison mode - fails if pixels differ beyond threshold.
  *
- * Run:  TETRIP_UPDATE_SNAPSHOTS=1 npx vitest run examples/individual/visual.individual.test.ts
- *       npx vitest run examples/individual/visual.individual.test.ts
- * Prereq: mob connect
+ * Run:  TETRIP_UPDATE_SNAPSHOTS=1 pnpm tetrip:run examples/individual/visual.individual.test.ts
+ *       pnpm tetrip:run examples/individual/visual.individual.test.ts
+ * Prereq: pnpm tetrip:connect
  */
 
 import { makeTest, expect } from '../../packages/client/src/fixtures'

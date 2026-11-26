@@ -2,8 +2,8 @@
  * Login flow - end-to-end test (batch edition)
  * Uses device.batch() wherever semantically valid (no assertions mid-chain).
  *
- * Run:  npx vitest run examples/e2e-flow.batch.test.ts
- * Prereq: mob connect (daemon running, port 7777 forwarded)
+ * Run:  pnpm tetrip:run examples/batch/e2e-flow.batch.test.ts
+ * Prereq: pnpm tetrip:connect (daemon running, port 7777 forwarded)
  */
 
 import { makeTest, expect } from '../../packages/client/src/fixtures'

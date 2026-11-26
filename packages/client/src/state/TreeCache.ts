@@ -20,6 +20,8 @@ function buildIndex(nodes: AccessibilityNode[]): NodeIndex {
 
   function index(n: AccessibilityNode) {
     if (n.text) push(byText, n.text, n)
+    // An input also answers to its hint (see the daemon's QueryMatcher.hasText).
+    if (n.editable && n.hint && n.hint !== n.text) push(byText, n.hint, n)
     if (n.content_desc) push(byContentDesc, n.content_desc, n)
     if (n.resource_id) push(byResourceId, n.resource_id, n)
     if (n.class_name) push(byClassName, n.class_name.toLowerCase(), n)

@@ -112,12 +112,11 @@ class GestureExecutor(private val uiAuto: UiAutomation, private val bridge: UiAu
     /**
      * Scrolls [container] (a node of the flattened tree) one page with
      * ACTION_SCROLL_FORWARD/BACKWARD. Returns false when it is already at
-     * that end of its range, or no longer on screen.
+     * that end of its range, or no longer on screen. Acts on that node itself:
+     * a pager and the list it wraps share their bounds.
      */
     fun scroll(container: AccessibilityNode, forward: Boolean): Boolean {
-        val b = container.bounds
-        val target = Rect(b.left, b.top, b.right, b.bottom)
-        val node = bridge.windowRoots().firstNotNullOfOrNull { findScrollableAt(it.root, target) } ?: return false
+        val node = bridge.nodeAt(container.nodeKey)?.takeIf { it.isScrollable } ?: return false
         val action = if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
                      else        AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
         return node.performAction(action)
@@ -132,25 +131,6 @@ class GestureExecutor(private val uiAuto: UiAutomation, private val bridge: UiAu
         bridge.nodeAt(nodeKey)
             ?.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.id)
             ?: false
-
-    /** The scrollable whose bounds are exactly [target], else the deepest scrollable containing its center. */
-    private fun findScrollableAt(root: AccessibilityNodeInfo, target: Rect): AccessibilityNodeInfo? {
-        var deepest: AccessibilityNodeInfo? = null
-        fun visit(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
-            val bounds = Rect()
-            node.getBoundsInScreen(bounds)
-            if (!bounds.contains(target.centerX(), target.centerY())) return null
-            if (node.isScrollable) {
-                if (bounds == target) return node
-                deepest = node
-            }
-            for (i in 0 until node.childCount) {
-                visit(node.getChild(i) ?: continue)?.let { return it }
-            }
-            return null
-        }
-        return visit(root) ?: deepest
-    }
 
     fun type(text: String): Boolean {
         val args = Bundle().apply {

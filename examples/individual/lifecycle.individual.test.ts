@@ -2,7 +2,7 @@
  * Lifecycle screen - background, process death, rotation, device settings, deep links
  *
  * Run:  pnpm tetrip:run examples/individual/lifecycle.individual.test.ts
- * Prereq: mob connect
+ * Prereq: pnpm tetrip:connect
  *
  * Settings changed here (rotation, dark mode, font scale, ...) are restored
  * automatically after each test.
@@ -64,7 +64,8 @@ test('locking and unlocking the screen pauses and resumes the app', async ({ dev
   await device.unlock()
 
   await expect(device.getById('screen_lifecycle')).toBeVisible()
-  await expect(device.getById('lifecycle_pauses')).toHaveText('Paused: 1')
+  // Some devices (seen on Samsung) pause the app twice between locking and unlocking.
+  await expect(device.getById('lifecycle_pauses')).toContainText(/^Paused: [1-9]/)
 }, 30_000)
 
 test('a deep link opens the detail screen', async ({ device }) => {

@@ -23,6 +23,17 @@ export function parseTopActivityState(output: string): string | null {
   return / state=([A-Z_]+)/.exec(output)?.[1] ?? null
 }
 
+/**
+ * Whether the lock screen is up - showing, or still going away - from the
+ * KeyguardController section of `dumpsys activity activities`. Null when the
+ * device does not report it.
+ */
+export function parseKeyguardShowing(output: string): boolean | null {
+  const showing = /mKeyguardShowing=(\w+)/.exec(output)?.[1]
+  if (showing === undefined) return null
+  return showing === 'true' || /mKeyguardGoingAway=true/.test(output)
+}
+
 /** Telephony call state from `dumpsys telephony.registry`: 0 idle, 1 ringing, 2 off-hook (answered). */
 export function parseCallState(output: string): number | null {
   const m = /mCallState=(\d)/.exec(output)
@@ -96,4 +107,21 @@ export function settingValue(output: string): string | null {
 export function parseAppLocales(output: string): string | null {
   const m = /are \[([^\]]*)\]/.exec(output)
   return m ? m[1]!.replace(/\s+/g, '') : null
+}
+
+/**
+ * Whether `/proc/net/tcp` and `/proc/net/tcp6` (as `output`) list a socket
+ * listening on `port`; null when they list nothing at all (unreadable).
+ */
+export function parseListening(output: string, port: number): boolean | null {
+  const hexPort = port.toString(16).toUpperCase().padStart(4, '0')
+  let sockets = 0
+  for (const line of output.split('\n')) {
+    const [, local, , state] = line.trim().split(/\s+/)
+    if (!local?.includes(':') || !state) continue
+    sockets++
+    // State 0A is TCP_LISTEN.
+    if (local.toUpperCase().endsWith(`:${hexPort}`) && state.toUpperCase() === '0A') return true
+  }
+  return sockets > 0 ? false : null
 }

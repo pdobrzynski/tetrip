@@ -39,6 +39,9 @@ interface PoolEntry extends PoolDevice {
  *   POST /release    { serial: string, leaseId?: string } → 200 | 409 (the lease is no longer yours)
  *   POST /heartbeat  { serial: string, leaseId?: string } → 200 | 404 (lease lost)
  *   GET  /status                           → 200 Array<PoolDevice & { claimed, leaseExpiresAt? }>
+ *   POST /restart    { serial: string, leaseId?: string } → 200 | 409 | 501 (no restarter) | 500 { error }
+ *     The holder of a device whose daemon stopped asks for it to be started
+ *     again (see setDaemonRestarter); concurrent requests share one restart.
  *
  * Lease expiry: each claim starts a countdown (default 90 s). Workers must
  * send periodic POST /heartbeat requests to renew the lease. If the worker
@@ -62,10 +65,17 @@ export class AllocationServer {
   private server!: http.Server
   private leaseTimeout = DEFAULT_LEASE_TIMEOUT
   private listeningPort = 0
+  private restartDaemon: ((device: PoolDevice) => Promise<void>) | undefined
+  private restarts = new Map<string, Promise<void>>()
 
   /** Actual TCP port the server is bound to. Valid only after `start()` resolves. */
   get port(): number {
     return this.listeningPort
+  }
+
+  /** How POST /restart starts a device's daemon again. Without one, restarts are refused (501). */
+  setDaemonRestarter(restart: (device: PoolDevice) => Promise<void>): void {
+    this.restartDaemon = restart
   }
 
   /**
@@ -88,6 +98,8 @@ export class AllocationServer {
             this.handleClaimBatch(body as { count: number; timeout?: number }, res)
           } else if (req.method === 'POST' && req.url === '/heartbeat') {
             this.handleHeartbeat(body as { serial: string; leaseId?: string }, res)
+          } else if (req.method === 'POST' && req.url === '/restart') {
+            this.handleRestart(body as { serial: string; leaseId?: string }, res)
           } else if (req.method === 'GET' && req.url === '/status') {
             this.handleStatus(res)
           } else {
@@ -266,6 +278,31 @@ export class AllocationServer {
     }
     this.startLease(entry)
     res.writeHead(200).end()
+  }
+
+  private handleRestart({ serial, leaseId }: { serial: string; leaseId?: string }, res: http.ServerResponse): void {
+    const entry = this.entries.find((e) => e.serial === serial)
+    if (!entry?.claimed || (leaseId !== undefined && leaseId !== entry.leaseId)) {
+      res.writeHead(409).end()
+      return
+    }
+    const restart = this.restartDaemon
+    if (!restart) {
+      res.writeHead(501).end()
+      return
+    }
+    let running = this.restarts.get(serial)
+    if (!running) {
+      running = restart(describe(entry)).finally(() => this.restarts.delete(serial))
+      this.restarts.set(serial, running)
+    }
+    running.then(
+      () => res.writeHead(200).end(),
+      (err: Error) => {
+        res.writeHead(500, { 'Content-Type': 'application/json' })
+        res.end(JSON.stringify({ error: err.message }))
+      }
+    )
   }
 
   private handleStatus(res: http.ServerResponse): void {

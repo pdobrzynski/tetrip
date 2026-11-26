@@ -1,6 +1,7 @@
 import { Command } from 'commander'
 import { loadConfig } from '../config'
 import { detectDevices, execAdb } from '../adb'
+import { localPortsFor } from '../ports'
 import { undoLeftovers } from './connect'
 
 export const disconnectCommand = new Command('disconnect')
@@ -25,7 +26,11 @@ export const disconnectCommand = new Command('disconnect')
       process.exit(1)
     }
 
-    await Promise.all(devices.map((d, i) => disconnectOne(d.serial, localPortBase + i)))
+    const ports = await localPortsFor(
+      devices.map((d) => d.serial),
+      localPortBase
+    )
+    await Promise.all(devices.map((d, i) => disconnectOne(d.serial, ports[i]!)))
   })
 
 const NOTIFICATION_LISTENER = 'com.tetrip.daemon/com.tetrip.daemon.bridge.NotificationWatcher'

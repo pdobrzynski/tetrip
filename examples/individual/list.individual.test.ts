@@ -1,8 +1,8 @@
 /**
  * List screen - LazyColumn scroll, swipe-to-delete, detail navigation (individual edition)
  *
- * Run:  npx vitest run examples/individual/list.individual.test.ts
- * Prereq: mob connect
+ * Run:  pnpm tetrip:run examples/individual/list.individual.test.ts
+ * Prereq: pnpm tetrip:connect
  */
 
 import { makeTest, expect } from '../../packages/client/src/fixtures'
@@ -65,6 +65,8 @@ test('swipe left on first item deletes it', async ({ device }) => {
 test('swipe left removes only the swiped row', async ({ device }) => {
   const swiped = device.getByContentDesc('Swipeable row: Item 1')
   const next = device.getByContentDesc('Swipeable row: Item 2')
+  // count() reads the screen once: wait for the rows to load first.
+  await expect(swiped).toBeVisible()
   expect(await swiped.count()).toBe(1)
   expect(await next.count()).toBe(1)
   await device.getById('swipeable_item_0').swipe('left')

@@ -360,6 +360,17 @@ describe('TreeCache.query()', () => {
     expect(result[0]!.node_key).toBe('a')
   })
 
+  it("text: also an input's hint, not a hint on anything else", async () => {
+    const search = node({ node_key: 'search', editable: true, hint: 'Search…' })
+    const inner = node({ node_key: 'inner', hint: 'Search…' })
+    const email = node({ node_key: 'email', editable: true, text: 'a@b.c', hint: 'Email' })
+    const cache = new TreeCache(stubGrpc(tree(search, inner, email)))
+    await cache.get()
+    expect(cache.query({ text: 'Search…' }).map((n) => n.node_key)).toEqual(['search'])
+    expect(cache.query({ text: 'Email' }).map((n) => n.node_key)).toEqual(['email'])
+    expect(cache.query({ text: 'a@b.c' }).map((n) => n.node_key)).toEqual(['email'])
+  })
+
   it('contentDesc: exact match', async () => {
     const a = node({ node_key: 'a', content_desc: 'Submit button' })
     const cache = new TreeCache(stubGrpc(tree(a)))

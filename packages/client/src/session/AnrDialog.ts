@@ -51,17 +51,21 @@ export class AnrDialog {
     for (const query of queries) {
       const node = this.treeCache.query(query)[0]
       if (node) {
-        if (await this.tap(node)) return
-        throw userError(`AnrDialog: tapping ${JSON.stringify(query)} was not delivered`, stack)
+        const res = await this.tap(node)
+        if (res.success) return
+        throw userError(
+          `AnrDialog: tapping ${JSON.stringify(query)} failed - ${res.error || 'the tap was not delivered'}`,
+          stack
+        )
       }
     }
     throw userError(`AnrDialog: no button found. Tried: ${queries.map((q) => JSON.stringify(q)).join(', ')}`, stack)
   }
 
-  private async tap(node: AccessibilityNode): Promise<boolean> {
+  private async tap(node: AccessibilityNode): Promise<{ success: boolean; error: string }> {
     const x = (node.bounds.left + node.bounds.right) / 2
     const y = (node.bounds.top + node.bounds.bottom) / 2
-    return (await this.grpc.tap({ x, y })).success
+    return this.grpc.tap({ x, y })
   }
 }
 

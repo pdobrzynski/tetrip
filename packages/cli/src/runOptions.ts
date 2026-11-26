@@ -61,6 +61,7 @@ export function configEnv(config: TetripConfig, env: NodeJS.ProcessEnv): Record<
   if (config.api?.proxy) vars.TETRIP_API_PROXY = JSON.stringify(config.api.proxy)
   if (config.api?.request) vars.TETRIP_API_REQUEST = JSON.stringify(config.api.request)
   if (config.app && !env.TETRIP_APP) vars.TETRIP_APP = config.app
+  if (config.keyboard) vars.TETRIP_KEYBOARD = config.keyboard
   if (config.push?.fcm?.serviceAccount && !env.TETRIP_FCM_SERVICE_ACCOUNT)
     vars.TETRIP_FCM_SERVICE_ACCOUNT = path.resolve(config.push.fcm.serviceAccount)
   if (config.defaultTimeout?.actionTimeout != null)

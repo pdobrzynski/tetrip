@@ -1,0 +1,4 @@
+# The repository keeps LF line endings; Windows scripts keep CRLF.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf

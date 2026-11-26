@@ -2,6 +2,9 @@ import type { RequestConfig } from './api/RequestClient.js'
 
 export type TraceMode = 'off' | 'on' | 'on-failure' | 'on-retry'
 
+/** Whether the soft keyboard may show during tests. See {@link TetripConfig.keyboard}. */
+export type KeyboardSetting = 'hidden' | 'shown'
+
 export interface TetripConfig {
   /** Devices to run on. If omitted, `tetrip run` uses every device listed by `adb devices`, in parallel. */
   devices?: Array<{ serial: string; name?: string }>
@@ -37,6 +40,19 @@ export interface TetripConfig {
    * @default true
    */
   animations?: boolean
+
+  /**
+   * The soft keyboard during tests. `'hidden'` keeps it from showing: text still
+   * reaches fields, but nothing slides in and moves the screen under the next
+   * tap. `'shown'` lets it show as it does for users - for testing how screens
+   * make room for it. A test can switch with `device.setKeyboard()`.
+   *
+   * tetrip hides it with an accessibility service in the daemon, on only while
+   * a test session runs. Other accessibility services on the device (TalkBack, …)
+   * keep running during tests either way.
+   * @default 'hidden'
+   */
+  keyboard?: KeyboardSetting
 
   /** Number of retry attempts on transient errors. Applied to all makeTest() calls. @default 0 */
   retries?: number

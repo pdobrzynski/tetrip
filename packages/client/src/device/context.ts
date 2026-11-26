@@ -63,19 +63,24 @@ export async function awaitConfiguration(
   if (!(await ctx.grpc.awaitConfiguration({ ...query, timeout_ms: timeout })).success) throw userError(message, stack)
 }
 
-/** Re-runs a fixed shell script until `done(output)`, at most `timeout` ms. */
+/**
+ * Re-runs a fixed shell script until `done(output)`, at most `timeout` ms. The
+ * error `message` can be built from the last output, to say what was seen.
+ */
 export async function pollShell(
   ctx: DeviceContext,
   script: string,
   done: (output: string) => boolean,
   timeout: number,
-  message: string,
+  message: string | ((lastOutput: string) => string),
   stack: string
 ): Promise<void> {
   const until = Date.now() + timeout
-  // The scripts end in `grep`, which exits 1 when nothing matches yet - that means "not yet", not an error.
-  while (!done(await ctx.tunnel.shellScript(`${script}; true`))) {
-    if (Date.now() >= until) throw userError(message, stack)
+  for (;;) {
+    // The scripts end in `grep`, which exits 1 when nothing matches yet - that means "not yet", not an error.
+    const output = await ctx.tunnel.shellScript(`${script}; true`)
+    if (done(output)) return
+    if (Date.now() >= until) throw userError(typeof message === 'string' ? message : message(output), stack)
     await new Promise((r) => setTimeout(r, SHELL_POLL_MS))
   }
 }

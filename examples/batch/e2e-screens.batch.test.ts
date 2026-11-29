@@ -14,7 +14,7 @@ import { openLogin } from '../support/app'
 async function login(device: Device) {
   await device
     .batch()
-    .typeInto(device.getById('input_email'), 'user@nova.test')
+    .typeInto(device.getById('input_email'), 'user@tetrip.test')
     .typeInto(device.getById('input_password'), 'password123')
     .tap(device.getById('btn_login'))
     .waitVisible(device.getByContentDesc('Dashboard screen'), 10_000)

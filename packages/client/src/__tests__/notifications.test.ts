@@ -20,11 +20,11 @@ const API36 = readFileSync(new URL('./fixtures/dumpsys-notification-api36.txt', 
 
 describe('dumpsys notification parser', () => {
   it('reads the posted notifications of API 34', () => {
-    const app = parseNotifications(API34).filter((n) => n.packageName === 'com.nova.testapp')
+    const app = parseNotifications(API34).filter((n) => n.packageName === 'com.tetrip.testapp')
     expect(app).toEqual([
       {
-        key: '0|com.nova.testapp|1|null|10190',
-        packageName: 'com.nova.testapp',
+        key: '0|com.tetrip.testapp|1|null|10190',
+        packageName: 'com.tetrip.testapp',
         id: 1,
         tag: null,
         channel: 'orders',
@@ -34,8 +34,8 @@ describe('dumpsys notification parser', () => {
         ongoing: false,
       },
       {
-        key: '0|com.nova.testapp|2|null|10190',
-        packageName: 'com.nova.testapp',
+        key: '0|com.tetrip.testapp|2|null|10190',
+        packageName: 'com.tetrip.testapp',
         id: 2,
         tag: null,
         channel: 'promos',
@@ -143,12 +143,12 @@ describe('FCM', () => {
 
   it('builds notification and data messages', () => {
     expect(
-      buildFcmMessage({ token: 'tk', title: 'Hi', channel: 'orders', data: { deeplink: 'nova://x', n: 3 } })
+      buildFcmMessage({ token: 'tk', title: 'Hi', channel: 'orders', data: { deeplink: 'tetrip://x', n: 3 } })
     ).toEqual({
       message: {
         token: 'tk',
         notification: { title: 'Hi' },
-        data: { deeplink: 'nova://x', n: '3' },
+        data: { deeplink: 'tetrip://x', n: '3' },
         android: { priority: 'HIGH', notification: { channel_id: 'orders' } },
       },
     })

@@ -27,7 +27,7 @@ const test = makeTest({
 async function enablePush(device: Device): Promise<string> {
   await device.route('POST /login', { json: { token: 't-123' } })
   await device.route('POST /push-token', { status: 204 })
-  await device.getById('input_email').type('user@nova.test')
+  await device.getById('input_email').type('user@tetrip.test')
   await device.getById('input_password').type('password123')
   await device.getById('btn_login').tap()
   await device.getByContentDesc('Dashboard screen').waitFor({ timeout: 10_000 })
@@ -58,7 +58,7 @@ test('a notification message in the background opens the order', async ({ device
     title: 'Order shipped',
     body: 'Your order #3 is on its way',
     channel: 'orders',
-    data: { deeplink: 'nova://detail/3' },
+    data: { deeplink: 'tetrip://detail/3' },
   })
   await device.waitForNotification(APP, 'Order shipped', { timeout: 30_000 })
   await device.openNotifications()

@@ -100,7 +100,7 @@ function printNextSteps(includesExamples?: boolean): void {
   console.log('        npx tetrip run')
   if (includesExamples) {
     console.log('')
-    console.log('The bundled examples target the tetrip reference test app (com.nova.testapp).')
+    console.log('The bundled examples target the tetrip reference test app (com.tetrip.testapp).')
     console.log('See ./examples/README.md for setup details.')
   }
   console.log('')

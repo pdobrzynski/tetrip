@@ -1,13 +1,18 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import type { WsLiveAdapter } from '../core/ws-live-adapter'
 import type { ActionRequest } from '../core/adapter'
 import ScreenshotView from './ScreenshotView'
 import OverlayLayer from './OverlayLayer'
 import { AppSourcePanel, ElementInspector } from './Inspector'
 import NetworkPanel from './NetworkPanel'
+import ResizablePanel from './ResizablePanel'
 import { Logo } from './Logo'
+import { Button, Dot, ThemeToggle, tint } from './ui'
 
 type NaturalSize = { w: number; h: number }
+
+/** Below this the device screen scrolls rather than shrinking further. */
+const MIN_SCREEN_HEIGHT = 240
 
 type Props = { adapter: WsLiveAdapter }
 
@@ -19,6 +24,18 @@ export default function LiveViewer({ adapter }: Props) {
   const [paused, setPaused] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [networkOpen, setNetworkOpen] = useState(true)
+  const [screenHeight, setScreenHeight] = useState<number | null>(null)
+  const screenObserver = useRef<ResizeObserver | null>(null)
+
+  // The device screen fits the space the toolbar and network panel leave it.
+  const screenArea = useCallback((el: HTMLDivElement | null) => {
+    screenObserver.current?.disconnect()
+    if (!el) return
+    screenObserver.current = new ResizeObserver(([entry]) => {
+      if (entry) setScreenHeight(Math.floor(entry.contentRect.height))
+    })
+    screenObserver.current.observe(el)
+  }, [])
 
   useEffect(() => {
     adapter.load().catch((e) => setError((e as Error).message))
@@ -98,17 +115,24 @@ export default function LiveViewer({ adapter }: Props) {
             }
           />
           <div
+            ref={screenArea}
             style={{
               flex: 1,
+              minHeight: 0,
               overflowY: 'auto',
               display: 'flex',
               flexDirection: 'column',
-              padding: '20px 32px',
+              padding: '24px 32px',
               gap: 16,
+              background: 'var(--color-canvas)',
             }}
           >
             {ssUrl ? (
-              <ScreenshotView image={ssUrl} onLoad={(w, h) => setNaturalSize({ w, h })}>
+              <ScreenshotView
+                image={ssUrl}
+                maxHeight={screenHeight === null ? undefined : Math.max(MIN_SCREEN_HEIGHT, screenHeight)}
+                onLoad={(w, h) => setNaturalSize({ w, h })}
+              >
                 <OverlayLayer
                   nodes={nodes}
                   naturalSize={naturalSize}
@@ -130,21 +154,18 @@ export default function LiveViewer({ adapter }: Props) {
 
       {/* Bottom - the device's requests (serve's network panel) */}
       {network && networkOpen && (
-        <div
-          style={{
-            height: '38vh',
-            flexShrink: 0,
-            borderTop: '1px solid var(--color-border)',
-            background: 'var(--color-surface)',
-          }}
+        <ResizablePanel
+          storageKey="tetrip.live.networkHeight"
+          defaultHeight={() => Math.min(320, window.innerHeight * 0.3)}
+          reserve={52 + MIN_SCREEN_HEIGHT + 48}
         >
           <NetworkPanel
             entries={network.entries}
-            inspect={network.inspect}
+            empty="Waiting for requests - use the app on the device."
+            live={{ inspect: network.inspect, onClear: () => adapter.clearNetwork() }}
             app={network.app}
-            onClear={() => adapter.clearNetwork()}
           />
-        </div>
+        </ResizablePanel>
       )}
     </div>
   )
@@ -170,67 +191,51 @@ function DeviceToolbar({
         display: 'flex',
         alignItems: 'center',
         gap: 10,
-        padding: '8px 16px',
+        height: 52,
+        padding: '0 16px',
         flexShrink: 0,
         borderBottom: '1px solid var(--color-border)',
+        background: 'var(--color-bg)',
       }}
     >
-      <Logo size={18} />
-      <span style={{ fontWeight: 600, fontSize: 13, color: 'var(--color-text-strong)', marginRight: 6 }}>Tetrip</span>
+      <Logo size={20} />
+      <span style={{ fontWeight: 600, fontSize: 15, color: 'var(--color-text-strong)' }}>Tetrip</span>
+      <span style={{ fontSize: 12, color: 'var(--color-muted)', marginRight: 6 }}>Live inspector</span>
       <span
         style={{
-          width: 7,
-          height: 7,
-          borderRadius: '50%',
-          flexShrink: 0,
-          background: paused ? 'var(--color-warn)' : 'var(--color-pass)',
-          boxShadow: paused ? '0 0 6px rgba(var(--color-warn-rgb),.7)' : '0 0 6px rgba(var(--color-pass-rgb),.7)',
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 6,
+          height: 24,
+          padding: '0 10px',
+          borderRadius: 999,
+          fontSize: 12,
+          fontWeight: 500,
+          color: 'var(--color-text-strong)',
+          background: tint(paused ? 'var(--color-warn)' : 'var(--color-pass)', 8),
+          border: `1px solid ${tint(paused ? 'var(--color-warn)' : 'var(--color-pass)', 30)}`,
         }}
-      />
-      <span style={{ fontWeight: 600, fontSize: 13 }}>{paused ? 'Paused' : 'Live'}</span>
-      <span style={{ color: 'var(--color-muted)', fontSize: 11 }}>
+      >
+        <Dot color={paused ? 'var(--color-warn)' : 'var(--color-pass)'} size={7} />
+        {paused ? 'Paused' : 'Live'}
+      </span>
+      <span style={{ color: 'var(--color-muted)', fontSize: 12 }}>
         {nodes.length} node{nodes.length !== 1 ? 's' : ''}
       </span>
 
-      <div style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
-        <ToolbarBtn onClick={() => onAction({ kind: 'goBack' })}>← Back</ToolbarBtn>
+      <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
+        <Button onClick={() => onAction({ kind: 'goBack' })}>← Back</Button>
         {network && (
-          <ToolbarBtn active={network.open} onClick={network.toggle}>
+          <Button active={network.open} onClick={network.toggle}>
             Network {network.count}
-          </ToolbarBtn>
+          </Button>
         )}
-        <ToolbarBtn active={paused} onClick={onPause}>
+        <Button variant={paused ? 'primary' : undefined} onClick={onPause}>
           {paused ? 'Resume' : 'Pause'}
-        </ToolbarBtn>
+        </Button>
+        <ThemeToggle />
       </div>
     </div>
-  )
-}
-
-function ToolbarBtn({
-  children,
-  onClick,
-  active,
-}: {
-  children: React.ReactNode
-  onClick: () => void
-  active?: boolean
-}) {
-  return (
-    <button
-      onClick={onClick}
-      style={{
-        fontSize: 11,
-        padding: '3px 10px',
-        background: active ? 'rgba(var(--color-accent-rgb),.15)' : 'transparent',
-        color: active ? 'var(--color-accent)' : 'var(--color-muted)',
-        border: `1px solid ${active ? 'var(--color-accent)' : 'var(--color-border)'}`,
-        borderRadius: 3,
-        cursor: 'pointer',
-      }}
-    >
-      {children}
-    </button>
   )
 }
 
@@ -242,8 +247,8 @@ function NoScreenshot() {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        border: '1px dashed var(--color-border)',
-        borderRadius: 6,
+        border: '1px dashed var(--color-border-strong)',
+        borderRadius: 12,
         color: 'var(--color-muted)',
         fontSize: 12,
       }}

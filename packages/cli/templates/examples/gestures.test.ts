@@ -1,17 +1,17 @@
 // Gestures screen - longPress, dragTo.
-// Targets the tetrip reference test app (com.nova.testapp).
+// Targets the tetrip reference test app (com.tetrip.testapp).
 
 import { makeTest, expect } from '@tetrip/client/fixtures'
 import type { Device } from '@tetrip/client'
 
-const APP = 'com.nova.testapp'
+const APP = 'com.tetrip.testapp'
 
 // Every test starts from a cold start on the dashboard - its deep link opens
 // it logged in - so no test depends on another one having run first.
 const test = makeTest({
   reset: async (device) => {
     await device.stopApp(APP)
-    await device.openDeepLink('nova://open/dashboard', APP)
+    await device.openDeepLink('tetrip://open/dashboard', APP)
     await device.getById('screen_dashboard').waitFor({ timeout: 15_000 })
   },
 })

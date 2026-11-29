@@ -25,7 +25,7 @@ beforeEach(() => backend.reset())
 const test = makeTest({ api: true })
 
 async function loginThroughApi(api: RequestClient): Promise<string> {
-  const res = await api.post('/login', { json: { email: 'user@nova.test', password: 'password123' } })
+  const res = await api.post('/login', { json: { email: 'user@tetrip.test', password: 'password123' } })
   expect(res).toBeOK()
   return (res.json() as { token: string }).token
 }

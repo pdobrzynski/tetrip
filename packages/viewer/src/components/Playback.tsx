@@ -1,3 +1,5 @@
+import { Button } from './ui'
+
 type Props = {
   stepCount: number
   selected: number
@@ -21,75 +23,76 @@ export default function Playback({
   onSpeed,
   currentMs,
 }: Props) {
-  const btn = (label: string, onClick: () => void, active = false) => (
-    <button
-      onClick={onClick}
-      style={{
-        background: active ? 'var(--color-accent-dim)' : 'rgba(255,255,255,0.07)',
-        border: 'none',
-        color: active ? '#fff' : 'var(--color-text)',
-        padding: '3px 10px',
-        borderRadius: 4,
-        cursor: 'pointer',
-        fontSize: 12,
-        fontWeight: 600,
-        letterSpacing: '.02em',
-        transition: 'background .15s',
-      }}
-    >
-      {label}
-    </button>
-  )
-
   return (
     <div
       style={{
-        background: 'rgba(var(--color-bg-rgb),.95)',
+        background: 'var(--color-surface)',
         borderTop: '1px solid var(--color-border)',
-        padding: '6px 16px',
+        padding: '8px 16px',
         display: 'flex',
         alignItems: 'center',
-        gap: 10,
+        gap: 8,
         flexShrink: 0,
       }}
     >
-      {/* Prev / Play-Pause / Next */}
-      {btn('◀', () => onScrub(Math.max(0, selected - 1)))}
-      {playing ? btn('⏸ Pause', onPause, true) : btn('▶ Play', onPlay)}
-      {btn('▶', () => onScrub(Math.min(stepCount - 1, selected + 1)))}
+      <Button icon title="Previous step (←)" onClick={() => onScrub(Math.max(0, selected - 1))}>
+        <Chevron left />
+      </Button>
+      {playing ? (
+        <Button variant="primary" onClick={onPause} title="Pause (space)" style={{ minWidth: 78 }}>
+          <svg width="10" height="10" viewBox="0 0 10 10" fill="currentColor">
+            <rect x="1" y="1" width="3" height="8" rx="1" />
+            <rect x="6" y="1" width="3" height="8" rx="1" />
+          </svg>
+          Pause
+        </Button>
+      ) : (
+        <Button variant="primary" onClick={onPlay} title="Play (space)" style={{ minWidth: 78 }}>
+          <svg width="10" height="10" viewBox="0 0 10 10" fill="currentColor">
+            <path d="M2 1.2v7.6a.6.6 0 0 0 .9.5l6-3.8a.6.6 0 0 0 0-1L2.9.7a.6.6 0 0 0-.9.5z" />
+          </svg>
+          Play
+        </Button>
+      )}
+      <Button icon title="Next step (→)" onClick={() => onScrub(Math.min(stepCount - 1, selected + 1))}>
+        <Chevron />
+      </Button>
 
-      {/* Scrubber */}
       <input
         type="range"
         min={0}
         max={Math.max(0, stepCount - 1)}
         value={selected}
         onChange={(e) => onScrub(parseInt(e.target.value, 10))}
-        style={{ flex: 1, accentColor: 'var(--color-accent)', cursor: 'pointer' }}
+        style={{ flex: 1, margin: '0 8px', accentColor: 'var(--color-primary)', cursor: 'pointer' }}
       />
 
-      {/* Current time */}
-      <span style={{ color: 'var(--color-muted)', fontSize: 11, minWidth: 52, textAlign: 'right' }}>{currentMs}ms</span>
-
-      {/* Speed */}
-      <select
-        value={speed}
-        onChange={(e) => onSpeed(parseFloat(e.target.value))}
+      <span
         style={{
-          background: 'rgba(255,255,255,0.07)',
-          border: '1px solid var(--color-border)',
-          color: 'var(--color-text)',
-          padding: '2px 6px',
-          borderRadius: 4,
-          fontSize: 11,
-          cursor: 'pointer',
+          color: 'var(--color-muted)',
+          fontSize: 12,
+          minWidth: 96,
+          textAlign: 'right',
+          fontVariantNumeric: 'tabular-nums',
         }}
       >
+        step {Math.min(selected + 1, stepCount)}/{stepCount} · {currentMs}ms
+      </span>
+
+      <select className="t-select" value={speed} onChange={(e) => onSpeed(parseFloat(e.target.value))} title="Speed">
         <option value={0.5}>0.5×</option>
         <option value={1}>1×</option>
         <option value={2}>2×</option>
         <option value={4}>4×</option>
       </select>
     </div>
+  )
+}
+
+function Chevron({ left }: { left?: boolean }) {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+      <path d={left ? 'm15 18-6-6 6-6' : 'm9 18 6-6-6-6'} />
+    </svg>
   )
 }

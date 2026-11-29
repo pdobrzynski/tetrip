@@ -1,6 +1,6 @@
 # Tetrip examples
 
-These tests target the **tetrip reference test app** (`com.nova.testapp`) - a small Compose app the tetrip team uses to exercise the framework. To run them as-is you need that app installed on your device.
+These tests target the **tetrip reference test app** (`com.tetrip.testapp`) - a small Compose app the tetrip team uses to exercise the framework. To run them as-is you need that app installed on your device.
 
 > Get the test app: build it from the tetrip repository and install it on the
 > connected device (needs the Android SDK and Gradle 8.6 or later):

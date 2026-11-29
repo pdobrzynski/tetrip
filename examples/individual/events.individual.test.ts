@@ -93,7 +93,7 @@ test('device.idle resolves after typing triggers UI updates', async ({ device })
 // ── waitForNavigation ─────────────────────────────────────────────────────────
 
 test('waitForNavigation resolves when dashboard screen node appears', async ({ device }) => {
-  await device.getById('input_email').type('user@nova.test')
+  await device.getById('input_email').type('user@tetrip.test')
   await device.getById('input_password').type('password123')
   await device.getById('btn_login').tap()
 
@@ -116,13 +116,13 @@ test('pressKey back navigates from forms to dashboard', async ({ device }) => {
 
 test('resetApp brings back the login screen with a populated tree', async ({ device }) => {
   await login(device)
-  await device.resetApp('com.nova.testapp')
+  await device.resetApp('com.tetrip.testapp')
   await expect(device.getById('input_email')).toBeVisible({ timeout: 10_000 })
 }, 30_000)
 
 test('resetApp with clearData false relaunches without wiping fields', async ({ device }) => {
   // Type into email - after clear-less reset the field resets anyway (app state not persisted)
-  await device.resetApp('com.nova.testapp', { clearData: false })
+  await device.resetApp('com.tetrip.testapp', { clearData: false })
   await expect(device.getById('input_email')).toBeVisible({ timeout: 10_000 })
 }, 30_000)
 

@@ -21,11 +21,11 @@ val copyTetripCa by tasks.registering(Copy::class) {
 tasks.named("preBuild") { dependsOn(copyTetripCa) }
 
 android {
-    namespace = "com.nova.testapp"
+    namespace = "com.tetrip.testapp"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.nova.testapp"
+        applicationId = "com.tetrip.testapp"
         minSdk = 28
         targetSdk = 34
         // Older and newer builds for update tests: -PversionCode=2 -PversionName=2.0

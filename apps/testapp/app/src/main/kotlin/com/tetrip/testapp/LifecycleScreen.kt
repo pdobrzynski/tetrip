@@ -1,4 +1,4 @@
-package com.nova.testapp
+package com.tetrip.testapp
 
 import android.content.Context
 import android.content.res.Configuration

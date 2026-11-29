@@ -17,7 +17,7 @@ const test = makeTest({ scope: 'file', verbose: true, reset: openLogin })
 async function login(device: Device) {
   await device
     .batch()
-    .typeInto(device.getById('input_email'), 'user@nova.test')
+    .typeInto(device.getById('input_email'), 'user@tetrip.test')
     .typeInto(device.getById('input_password'), 'password123')
     .tap(device.getById('btn_login'))
     .waitVisible(device.getByContentDesc('Dashboard screen'), 10_000)
@@ -32,7 +32,7 @@ test('login button is disabled until both fields are filled', async ({ device })
 
   await expect(loginBtn).toBeDisabled()
 
-  await emailInput.type('user@nova.test')
+  await emailInput.type('user@tetrip.test')
   await expect(loginBtn).toBeDisabled()
 
   await passwordInput.type('password123')
@@ -67,7 +67,7 @@ test('navigates to dashboard on valid login', async ({ device }) => {
 
   await device
     .batch()
-    .typeInto(device.getById('input_email'), 'user@nova.test')
+    .typeInto(device.getById('input_email'), 'user@tetrip.test')
     .typeInto(device.getById('input_password'), 'password123')
     .tap(loginBtn)
     // The spinner shows for ~200ms - too short to reliably observe appearing, so

@@ -22,7 +22,7 @@ import {
 import Long from "long";
 import _m0 from "protobufjs/minimal.js";
 
-export const protobufPackage = "nova";
+export const protobufPackage = "tetrip";
 
 export enum DiagnosticCategory {
   DIAG_ACTION = 0,
@@ -465,7 +465,11 @@ export interface InteractRequest {
     | boolean
     | undefined;
   /** ACTION_CLICK on the resolved node: lands wherever its window is drawn (e.g. mid-animation) */
-  click?: boolean | undefined;
+  click?:
+    | boolean
+    | undefined;
+  /** drag the resolved node onto drag_to's target, once both have stopped moving */
+  drag_to?: DragAction | undefined;
   scroll_into_view: boolean;
   /** With type_text: add to the field's text instead of replacing it. */
   type_append?:
@@ -481,6 +485,28 @@ export interface InteractRequest {
    */
   node_check?: QueryLocator | undefined;
   wait: InteractWaitOptions | undefined;
+}
+
+/** Where InteractRequest.drag_to takes the node: the center of another element, or of fixed bounds. */
+export interface DragAction {
+  /** an element the client resolved */
+  node_key?:
+    | string
+    | undefined;
+  /** the daemon resolves it */
+  query?:
+    | QueryLocator
+    | undefined;
+  /** screen coordinates */
+  bounds?:
+    | Rect
+    | undefined;
+  /** With node_key: what the element there must still match (see InteractRequest.node_check). */
+  node_check?:
+    | QueryLocator
+    | undefined;
+  /** how long the finger takes; 0 means 1000 */
+  duration_ms: number;
 }
 
 export interface InteractResult {
@@ -3631,6 +3657,7 @@ function createBaseInteractRequest(): InteractRequest {
     swipe_finger: undefined,
     reveal: undefined,
     click: undefined,
+    drag_to: undefined,
     scroll_into_view: false,
     type_append: undefined,
     key_delay_ms: undefined,
@@ -3670,6 +3697,9 @@ export const InteractRequest = {
     }
     if (message.click !== undefined) {
       writer.uint32(136).bool(message.click);
+    }
+    if (message.drag_to !== undefined) {
+      DragAction.encode(message.drag_to, writer.uint32(146).fork()).ldelim();
     }
     if (message.scroll_into_view !== false) {
       writer.uint32(168).bool(message.scroll_into_view);
@@ -3766,6 +3796,13 @@ export const InteractRequest = {
 
           message.click = reader.bool();
           continue;
+        case 18:
+          if (tag !== 146) {
+            break;
+          }
+
+          message.drag_to = DragAction.decode(reader, reader.uint32());
+          continue;
         case 21:
           if (tag !== 168) {
             break;
@@ -3822,6 +3859,7 @@ export const InteractRequest = {
       swipe_finger: isSet(object.swipe_finger) ? GestureAction.fromJSON(object.swipe_finger) : undefined,
       reveal: isSet(object.reveal) ? globalThis.Boolean(object.reveal) : undefined,
       click: isSet(object.click) ? globalThis.Boolean(object.click) : undefined,
+      drag_to: isSet(object.drag_to) ? DragAction.fromJSON(object.drag_to) : undefined,
       scroll_into_view: isSet(object.scroll_into_view) ? globalThis.Boolean(object.scroll_into_view) : false,
       type_append: isSet(object.type_append) ? globalThis.Boolean(object.type_append) : undefined,
       key_delay_ms: isSet(object.key_delay_ms) ? globalThis.Number(object.key_delay_ms) : undefined,
@@ -3862,6 +3900,9 @@ export const InteractRequest = {
     if (message.click !== undefined) {
       obj.click = message.click;
     }
+    if (message.drag_to !== undefined) {
+      obj.drag_to = DragAction.toJSON(message.drag_to);
+    }
     if (message.scroll_into_view !== false) {
       obj.scroll_into_view = message.scroll_into_view;
     }
@@ -3901,6 +3942,9 @@ export const InteractRequest = {
       : undefined;
     message.reveal = object.reveal ?? undefined;
     message.click = object.click ?? undefined;
+    message.drag_to = (object.drag_to !== undefined && object.drag_to !== null)
+      ? DragAction.fromPartial(object.drag_to)
+      : undefined;
     message.scroll_into_view = object.scroll_into_view ?? false;
     message.type_append = object.type_append ?? undefined;
     message.key_delay_ms = object.key_delay_ms ?? undefined;
@@ -3910,6 +3954,131 @@ export const InteractRequest = {
     message.wait = (object.wait !== undefined && object.wait !== null)
       ? InteractWaitOptions.fromPartial(object.wait)
       : undefined;
+    return message;
+  },
+};
+
+function createBaseDragAction(): DragAction {
+  return { node_key: undefined, query: undefined, bounds: undefined, node_check: undefined, duration_ms: 0 };
+}
+
+export const DragAction = {
+  encode(message: DragAction, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
+    if (message.node_key !== undefined) {
+      writer.uint32(10).string(message.node_key);
+    }
+    if (message.query !== undefined) {
+      QueryLocator.encode(message.query, writer.uint32(18).fork()).ldelim();
+    }
+    if (message.bounds !== undefined) {
+      Rect.encode(message.bounds, writer.uint32(26).fork()).ldelim();
+    }
+    if (message.node_check !== undefined) {
+      QueryLocator.encode(message.node_check, writer.uint32(34).fork()).ldelim();
+    }
+    if (message.duration_ms !== 0) {
+      writer.uint32(40).int32(message.duration_ms);
+    }
+    return writer;
+  },
+
+  decode(input: _m0.Reader | Uint8Array, length?: number): DragAction {
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseDragAction();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1:
+          if (tag !== 10) {
+            break;
+          }
+
+          message.node_key = reader.string();
+          continue;
+        case 2:
+          if (tag !== 18) {
+            break;
+          }
+
+          message.query = QueryLocator.decode(reader, reader.uint32());
+          continue;
+        case 3:
+          if (tag !== 26) {
+            break;
+          }
+
+          message.bounds = Rect.decode(reader, reader.uint32());
+          continue;
+        case 4:
+          if (tag !== 34) {
+            break;
+          }
+
+          message.node_check = QueryLocator.decode(reader, reader.uint32());
+          continue;
+        case 5:
+          if (tag !== 40) {
+            break;
+          }
+
+          message.duration_ms = reader.int32();
+          continue;
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skipType(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): DragAction {
+    return {
+      node_key: isSet(object.node_key) ? globalThis.String(object.node_key) : undefined,
+      query: isSet(object.query) ? QueryLocator.fromJSON(object.query) : undefined,
+      bounds: isSet(object.bounds) ? Rect.fromJSON(object.bounds) : undefined,
+      node_check: isSet(object.node_check) ? QueryLocator.fromJSON(object.node_check) : undefined,
+      duration_ms: isSet(object.duration_ms) ? globalThis.Number(object.duration_ms) : 0,
+    };
+  },
+
+  toJSON(message: DragAction): unknown {
+    const obj: any = {};
+    if (message.node_key !== undefined) {
+      obj.node_key = message.node_key;
+    }
+    if (message.query !== undefined) {
+      obj.query = QueryLocator.toJSON(message.query);
+    }
+    if (message.bounds !== undefined) {
+      obj.bounds = Rect.toJSON(message.bounds);
+    }
+    if (message.node_check !== undefined) {
+      obj.node_check = QueryLocator.toJSON(message.node_check);
+    }
+    if (message.duration_ms !== 0) {
+      obj.duration_ms = Math.round(message.duration_ms);
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<DragAction>, I>>(base?: I): DragAction {
+    return DragAction.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<DragAction>, I>>(object: I): DragAction {
+    const message = createBaseDragAction();
+    message.node_key = object.node_key ?? undefined;
+    message.query = (object.query !== undefined && object.query !== null)
+      ? QueryLocator.fromPartial(object.query)
+      : undefined;
+    message.bounds = (object.bounds !== undefined && object.bounds !== null)
+      ? Rect.fromPartial(object.bounds)
+      : undefined;
+    message.node_check = (object.node_check !== undefined && object.node_check !== null)
+      ? QueryLocator.fromPartial(object.node_check)
+      : undefined;
+    message.duration_ms = object.duration_ms ?? 0;
     return message;
   },
 };
@@ -5818,7 +5987,7 @@ export const NotificationChangeResult = {
 export type DeviceServiceService = typeof DeviceServiceService;
 export const DeviceServiceService = {
   tap: {
-    path: "/nova.DeviceService/Tap",
+    path: "/tetrip.DeviceService/Tap",
     requestStream: false,
     responseStream: false,
     requestSerialize: (value: TapRequest) => Buffer.from(TapRequest.encode(value).finish()),
@@ -5827,7 +5996,7 @@ export const DeviceServiceService = {
     responseDeserialize: (value: Buffer) => ActionResult.decode(value),
   },
   type: {
-    path: "/nova.DeviceService/Type",
+    path: "/tetrip.DeviceService/Type",
     requestStream: false,
     responseStream: false,
     requestSerialize: (value: TypeRequest) => Buffer.from(TypeRequest.encode(value).finish()),
@@ -5836,7 +6005,7 @@ export const DeviceServiceService = {
     responseDeserialize: (value: Buffer) => ActionResult.decode(value),
   },
   typeIntoNth: {
-    path: "/nova.DeviceService/TypeIntoNth",
+    path: "/tetrip.DeviceService/TypeIntoNth",
     requestStream: false,
     responseStream: false,
     requestSerialize: (value: TypeIntoNthRequest) => Buffer.from(TypeIntoNthRequest.encode(value).finish()),
@@ -5845,7 +6014,7 @@ export const DeviceServiceService = {
     responseDeserialize: (value: Buffer) => ActionResult.decode(value),
   },
   swipe: {
-    path: "/nova.DeviceService/Swipe",
+    path: "/tetrip.DeviceService/Swipe",
     requestStream: false,
     responseStream: false,
     requestSerialize: (value: SwipeRequest) => Buffer.from(SwipeRequest.encode(value).finish()),
@@ -5854,7 +6023,7 @@ export const DeviceServiceService = {
     responseDeserialize: (value: Buffer) => ActionResult.decode(value),
   },
   longPress: {
-    path: "/nova.DeviceService/LongPress",
+    path: "/tetrip.DeviceService/LongPress",
     requestStream: false,
     responseStream: false,
     requestSerialize: (value: TapRequest) => Buffer.from(TapRequest.encode(value).finish()),
@@ -5863,7 +6032,7 @@ export const DeviceServiceService = {
     responseDeserialize: (value: Buffer) => ActionResult.decode(value),
   },
   goBack: {
-    path: "/nova.DeviceService/GoBack",
+    path: "/tetrip.DeviceService/GoBack",
     requestStream: false,
     responseStream: false,
     requestSerialize: (value: Empty) => Buffer.from(Empty.encode(value).finish()),
@@ -5872,7 +6041,7 @@ export const DeviceServiceService = {
     responseDeserialize: (value: Buffer) => ActionResult.decode(value),
   },
   screenshot: {
-    path: "/nova.DeviceService/Screenshot",
+    path: "/tetrip.DeviceService/Screenshot",
     requestStream: false,
     responseStream: false,
     requestSerialize: (value: Empty) => Buffer.from(Empty.encode(value).finish()),
@@ -5881,7 +6050,7 @@ export const DeviceServiceService = {
     responseDeserialize: (value: Buffer) => ScreenshotResult.decode(value),
   },
   getTree: {
-    path: "/nova.DeviceService/GetTree",
+    path: "/tetrip.DeviceService/GetTree",
     requestStream: false,
     responseStream: false,
     requestSerialize: (value: Empty) => Buffer.from(Empty.encode(value).finish()),
@@ -5890,7 +6059,7 @@ export const DeviceServiceService = {
     responseDeserialize: (value: Buffer) => AccessibilityTree.decode(value),
   },
   streamEvents: {
-    path: "/nova.DeviceService/StreamEvents",
+    path: "/tetrip.DeviceService/StreamEvents",
     requestStream: false,
     responseStream: true,
     requestSerialize: (value: StreamRequest) => Buffer.from(StreamRequest.encode(value).finish()),
@@ -5899,7 +6068,7 @@ export const DeviceServiceService = {
     responseDeserialize: (value: Buffer) => UIEvent.decode(value),
   },
   hideKeyboard: {
-    path: "/nova.DeviceService/HideKeyboard",
+    path: "/tetrip.DeviceService/HideKeyboard",
     requestStream: false,
     responseStream: false,
     requestSerialize: (value: Empty) => Buffer.from(Empty.encode(value).finish()),
@@ -5908,7 +6077,7 @@ export const DeviceServiceService = {
     responseDeserialize: (value: Buffer) => ActionResult.decode(value),
   },
   batchActions: {
-    path: "/nova.DeviceService/BatchActions",
+    path: "/tetrip.DeviceService/BatchActions",
     requestStream: false,
     responseStream: false,
     requestSerialize: (value: BatchRequest) => Buffer.from(BatchRequest.encode(value).finish()),
@@ -5917,7 +6086,7 @@ export const DeviceServiceService = {
     responseDeserialize: (value: Buffer) => BatchResult.decode(value),
   },
   scroll: {
-    path: "/nova.DeviceService/Scroll",
+    path: "/tetrip.DeviceService/Scroll",
     requestStream: false,
     responseStream: false,
     requestSerialize: (value: ScrollRequest) => Buffer.from(ScrollRequest.encode(value).finish()),
@@ -5926,7 +6095,7 @@ export const DeviceServiceService = {
     responseDeserialize: (value: Buffer) => ActionResult.decode(value),
   },
   pressKey: {
-    path: "/nova.DeviceService/PressKey",
+    path: "/tetrip.DeviceService/PressKey",
     requestStream: false,
     responseStream: false,
     requestSerialize: (value: PressKeyRequest) => Buffer.from(PressKeyRequest.encode(value).finish()),
@@ -5935,7 +6104,7 @@ export const DeviceServiceService = {
     responseDeserialize: (value: Buffer) => ActionResult.decode(value),
   },
   clearText: {
-    path: "/nova.DeviceService/ClearText",
+    path: "/tetrip.DeviceService/ClearText",
     requestStream: false,
     responseStream: false,
     requestSerialize: (value: ClearTextRequest) => Buffer.from(ClearTextRequest.encode(value).finish()),
@@ -5944,7 +6113,7 @@ export const DeviceServiceService = {
     responseDeserialize: (value: Buffer) => ActionResult.decode(value),
   },
   interact: {
-    path: "/nova.DeviceService/Interact",
+    path: "/tetrip.DeviceService/Interact",
     requestStream: false,
     responseStream: false,
     requestSerialize: (value: InteractRequest) => Buffer.from(InteractRequest.encode(value).finish()),
@@ -5953,7 +6122,7 @@ export const DeviceServiceService = {
     responseDeserialize: (value: Buffer) => InteractResult.decode(value),
   },
   streamDiagnostics: {
-    path: "/nova.DeviceService/StreamDiagnostics",
+    path: "/tetrip.DeviceService/StreamDiagnostics",
     requestStream: false,
     responseStream: true,
     requestSerialize: (value: DiagnosticsRequest) => Buffer.from(DiagnosticsRequest.encode(value).finish()),
@@ -5963,7 +6132,7 @@ export const DeviceServiceService = {
   },
   /** Called first on every connection: reports what this daemon speaks. */
   hello: {
-    path: "/nova.DeviceService/Hello",
+    path: "/tetrip.DeviceService/Hello",
     requestStream: false,
     responseStream: false,
     requestSerialize: (value: HelloRequest) => Buffer.from(HelloRequest.encode(value).finish()),
@@ -5973,7 +6142,7 @@ export const DeviceServiceService = {
   },
   /** Whether the soft keyboard (an input-method window) is on screen. */
   getKeyboard: {
-    path: "/nova.DeviceService/GetKeyboard",
+    path: "/tetrip.DeviceService/GetKeyboard",
     requestStream: false,
     responseStream: false,
     requestSerialize: (value: Empty) => Buffer.from(Empty.encode(value).finish()),
@@ -5983,7 +6152,7 @@ export const DeviceServiceService = {
   },
   /** Whether the soft keyboard is kept from showing while this client holds the event stream. */
   setKeyboard: {
-    path: "/nova.DeviceService/SetKeyboard",
+    path: "/tetrip.DeviceService/SetKeyboard",
     requestStream: false,
     responseStream: false,
     requestSerialize: (value: KeyboardMode) => Buffer.from(KeyboardMode.encode(value).finish()),
@@ -5993,7 +6162,7 @@ export const DeviceServiceService = {
   },
   /** Resolves once the device configuration matches the query - as delivered to every process, no polling. */
   awaitConfiguration: {
-    path: "/nova.DeviceService/AwaitConfiguration",
+    path: "/tetrip.DeviceService/AwaitConfiguration",
     requestStream: false,
     responseStream: false,
     requestSerialize: (value: ConfigurationQuery) => Buffer.from(ConfigurationQuery.encode(value).finish()),
@@ -6003,7 +6172,7 @@ export const DeviceServiceService = {
   },
   /** Resolves once notifications changed (posted, updated, removed) more often than `after` - pushed by a notification listener. */
   awaitNotificationChange: {
-    path: "/nova.DeviceService/AwaitNotificationChange",
+    path: "/tetrip.DeviceService/AwaitNotificationChange",
     requestStream: false,
     responseStream: false,
     requestSerialize: (value: NotificationChangeQuery) => Buffer.from(NotificationChangeQuery.encode(value).finish()),
@@ -6329,7 +6498,7 @@ export interface DeviceServiceClient extends Client {
 
 export const DeviceServiceClient = makeGenericClientConstructor(
   DeviceServiceService,
-  "nova.DeviceService",
+  "tetrip.DeviceService",
 ) as unknown as {
   new (address: string, credentials: ChannelCredentials, options?: Partial<ClientOptions>): DeviceServiceClient;
   service: typeof DeviceServiceService;

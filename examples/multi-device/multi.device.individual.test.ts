@@ -10,8 +10,8 @@ const test = makeTest({
 })
 
 test('multi-device login', async ({ sender, receiver }) => {
-  await sender.getById('input_email').type('user@nova.test')
-  await receiver.getById('input_email').type('user@nova.test')
+  await sender.getById('input_email').type('user@tetrip.test')
+  await receiver.getById('input_email').type('user@tetrip.test')
   await sender.getById('input_password').type('password123')
   await receiver.getById('input_password').type('password123')
   await sender.getById('btn_login').tap()

@@ -14,10 +14,10 @@ function setup() {
 
 const crash = (at = Date.now()): AppFailure => ({
   kind: 'crash',
-  packageName: 'com.nova.testapp',
+  packageName: 'com.tetrip.testapp',
   pid: 6824,
   reason: 'java.lang.RuntimeException: boom',
-  stacktrace: 'java.lang.RuntimeException: boom\n\tat com.nova.testapp.MainActivity.onClick(MainActivity.kt:42)',
+  stacktrace: 'java.lang.RuntimeException: boom\n\tat com.tetrip.testapp.MainActivity.onClick(MainActivity.kt:42)',
   at,
 })
 
@@ -28,7 +28,7 @@ describe('Waiter - app failures', () => {
     waiter.recordAppFailure(crash())
     const err = await wait.catch((e: unknown) => e)
     expect(err).toBeInstanceOf(AppFailureError)
-    expect((err as Error).message).toMatch(/com\.nova\.testapp crashed during .*Home.*RuntimeException: boom/)
+    expect((err as Error).message).toMatch(/com\.tetrip\.testapp crashed during .*Home.*RuntimeException: boom/)
     expect((err as Error).message).toContain('MainActivity.kt:42')
   })
 

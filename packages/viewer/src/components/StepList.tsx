@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { NetworkTraceEntry, Step, StepType } from '../types'
 import { actionLabel, formatBytes, networkLabel } from '../api'
+import { STEP_COLOR, tint } from './ui'
 
 const ICON: Record<StepType, string> = {
   action: '▶',
@@ -9,14 +10,6 @@ const ICON: Record<StepType, string> = {
   system: '⚙',
   net: '⇅',
   failure: '✕',
-}
-const ICON_COLOR: Record<StepType, string> = {
-  action: '#4fb8e0',
-  nav: '#81c995',
-  perm: '#e0c04f',
-  system: '#c58af9',
-  net: '#8fd3f4',
-  failure: '#f28b82',
 }
 
 type Props = {
@@ -37,7 +30,6 @@ function shown(step: Step, filter: Filter): boolean {
 }
 
 export default function StepList({ steps, selected, onSelect }: Props) {
-  const listRef = useRef<HTMLDivElement>(null)
   const activeRef = useRef<HTMLButtonElement>(null)
   const [filter, setFilter] = useState<Filter>('all')
   const hasNetwork = steps.some((s) => s.type === 'net')
@@ -48,65 +40,50 @@ export default function StepList({ steps, selected, onSelect }: Props) {
 
   return (
     <div
-      ref={listRef}
       style={{
-        width: 240,
+        width: 272,
         flexShrink: 0,
         display: 'flex',
         flexDirection: 'column',
         borderRight: '1px solid var(--color-border)',
+        background: 'var(--color-surface)',
         overflow: 'hidden',
       }}
     >
       <div
         style={{
-          padding: '5px 12px 4px',
+          height: 41,
+          padding: '0 10px 0 16px',
           flexShrink: 0,
           borderBottom: '1px solid var(--color-border)',
           display: 'flex',
-          alignItems: 'baseline',
+          alignItems: 'center',
           gap: 6,
         }}
       >
-        <span
-          style={{
-            fontSize: 10,
-            fontWeight: 700,
-            textTransform: 'uppercase',
-            letterSpacing: '.08em',
-            color: 'var(--color-muted)',
-          }}
-        >
-          Steps
-        </span>
-        <span style={{ fontSize: 10, color: 'var(--color-muted)' }}>{steps.length}</span>
+        <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text-strong)' }}>Steps</span>
+        <span style={{ fontSize: 12, color: 'var(--color-muted)' }}>{steps.length}</span>
         {hasNetwork && (
           <select
+            className="t-select"
             value={filter}
             onChange={(e) => setFilter(e.target.value as Filter)}
             title="Filter steps"
-            style={{
-              marginLeft: 'auto',
-              fontSize: 10,
-              background: 'transparent',
-              color: 'var(--color-muted)',
-              border: '1px solid var(--color-border)',
-              borderRadius: 3,
-            }}
+            style={{ marginLeft: 'auto', height: 26, fontSize: 11 }}
           >
-            <option value="all">all</option>
-            <option value="no-other-apps">hide other apps</option>
-            <option value="no-passthrough">hide passthrough</option>
-            <option value="network">network only</option>
-            <option value="test-requests">test requests only</option>
+            <option value="all">All steps</option>
+            <option value="no-other-apps">Hide other apps</option>
+            <option value="no-passthrough">Hide passthrough</option>
+            <option value="network">Network only</option>
+            <option value="test-requests">Test requests only</option>
           </select>
         )}
       </div>
-      <div style={{ flex: 1, overflowY: 'auto' }}>
+      <div style={{ flex: 1, overflowY: 'auto', padding: '6px 8px' }}>
         {steps.map((step, i) => {
           if (!shown(step, filter)) return null
           const isActive = i === selected
-          const color = ICON_COLOR[step.type]
+          const color = STEP_COLOR[step.type]
           const title = stepTitle(step)
           const meta = stepMeta(step)
 
@@ -114,36 +91,35 @@ export default function StepList({ steps, selected, onSelect }: Props) {
             <button
               key={i}
               ref={isActive ? activeRef : undefined}
+              className="t-row"
+              data-active={isActive}
               onClick={() => onSelect(i)}
+              title={title}
               style={{
                 width: '100%',
                 textAlign: 'left',
-                padding: '7px 12px',
-                background: isActive ? 'rgba(var(--color-accent-rgb),0.18)' : 'transparent',
-                borderLeft: isActive ? `2px solid ${color}` : '2px solid transparent',
-                borderTop: 'none',
-                borderRight: 'none',
-                borderBottom: '1px solid var(--color-border)',
-                cursor: 'pointer',
+                padding: '8px 10px',
+                margin: '1px 0',
+                border: 'none',
+                borderRadius: 8,
                 color: 'inherit',
                 display: 'flex',
                 alignItems: 'flex-start',
-                gap: 8,
+                gap: 10,
               }}
             >
               <span
                 style={{
-                  width: 16,
-                  height: 16,
-                  borderRadius: '50%',
+                  width: 22,
+                  height: 22,
+                  borderRadius: 6,
                   flexShrink: 0,
-                  marginTop: 1,
-                  background: `${color}20`,
+                  background: tint(color, 14),
                   color,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  fontSize: 8,
+                  fontSize: 10,
                   fontWeight: 700,
                 }}
               >
@@ -152,12 +128,12 @@ export default function StepList({ steps, selected, onSelect }: Props) {
               <span style={{ flex: 1, minWidth: 0 }}>
                 <div
                   style={{
-                    fontSize: 12,
-                    fontWeight: 500,
+                    fontSize: 13,
+                    fontWeight: isActive ? 600 : 500,
                     overflow: 'hidden',
                     textOverflow: 'ellipsis',
                     whiteSpace: 'nowrap',
-                    color: isActive ? 'var(--color-accent)' : 'var(--color-text)',
+                    color: isActive ? 'var(--color-text-strong)' : 'var(--color-text)',
                   }}
                 >
                   {title}
@@ -165,8 +141,8 @@ export default function StepList({ steps, selected, onSelect }: Props) {
                 {meta && (
                   <div
                     style={{
-                      fontSize: 10,
-                      marginTop: 1,
+                      fontSize: 11,
+                      marginTop: 2,
                       color:
                         meta === 'pass'
                           ? 'var(--color-pass)'
@@ -179,7 +155,15 @@ export default function StepList({ steps, selected, onSelect }: Props) {
                   </div>
                 )}
               </span>
-              <span style={{ fontSize: 10, color: 'var(--color-muted)', whiteSpace: 'nowrap', marginTop: 1 }}>
+              <span
+                style={{
+                  fontSize: 11,
+                  color: 'var(--color-muted)',
+                  whiteSpace: 'nowrap',
+                  marginTop: 3,
+                  fontVariantNumeric: 'tabular-nums',
+                }}
+              >
                 {step.entry.ms}ms
               </span>
             </button>

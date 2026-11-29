@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { traceKey, type IndexEntry } from '../types'
 import { Logo } from './Logo'
+import { Dot, Eyebrow, Pill, ThemeToggle } from './ui'
 
 type Props = {
   traces: IndexEntry[]
@@ -9,6 +10,8 @@ type Props = {
   error: string | null
 }
 
+type StatusFilter = 'all' | 'fail' | 'pass'
+
 function fileLabel(file: string): string {
   const base = file.split(/[/\\]/).pop() ?? file
   return base.replace(/\.tsx?$/, '')
@@ -16,21 +19,22 @@ function fileLabel(file: string): string {
 
 export default function TraceSidebar({ traces, selected, onSelect, error }: Props) {
   const [query, setQuery] = useState('')
-  const [showPass, setShowPass] = useState(true)
-  const [showFail, setShowFail] = useState(true)
+  const [status, setStatus] = useState<StatusFilter>('all')
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
 
   const failed = traces.filter((t) => t.status === 'fail').length
-  const passed = traces.filter((t) => t.status === 'pass').length
+  const passed = traces.length - failed
 
   const visible = traces.filter((t) => {
-    if (!showPass && t.status !== 'fail') return false
-    if (!showFail && t.status === 'fail') return false
+    if (status === 'fail' && t.status !== 'fail') return false
+    if (status === 'pass' && t.status === 'fail') return false
     if (query.trim() && !t.name.toLowerCase().includes(query.toLowerCase())) return false
     return true
   })
 
   const hasFileInfo = visible.some((t) => t.file)
+  // Same tests on several devices: tell the runs apart.
+  const multiDevice = new Set(traces.map((t) => t.device)).size > 1
 
   const groups = new Map<string, IndexEntry[]>()
   if (hasFileInfo) {
@@ -52,98 +56,100 @@ export default function TraceSidebar({ traces, selected, onSelect, error }: Prop
   return (
     <aside
       style={{
-        width: 260,
+        width: 272,
         flexShrink: 0,
         display: 'flex',
         flexDirection: 'column',
-        background: 'var(--color-surface)',
+        background: 'var(--color-sidebar)',
         borderRight: '1px solid var(--color-border)',
         overflow: 'hidden',
       }}
     >
       {/* Header */}
-      <div style={{ padding: '16px 16px 12px', borderBottom: '1px solid var(--color-border)', flexShrink: 0 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
-          <Logo size={18} />
-          <span style={{ fontWeight: 600, fontSize: 14, letterSpacing: '.02em', color: 'var(--color-text-strong)' }}>
+      <div style={{ padding: '20px 16px 12px', flexShrink: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginBottom: 18, padding: '0 4px' }}>
+          <Logo size={22} />
+          <span style={{ fontWeight: 600, fontSize: 16, color: 'var(--color-text-strong)', letterSpacing: '-.01em' }}>
             Tetrip
           </span>
+          <span style={{ fontSize: 12, color: 'var(--color-muted)', marginTop: 2 }}>Traces</span>
         </div>
+
+        <div style={{ position: 'relative' }}>
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            style={{
+              position: 'absolute',
+              left: 10,
+              top: 9,
+              color: 'var(--color-muted)',
+              pointerEvents: 'none',
+            }}
+          >
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" />
+          </svg>
+          <input
+            className="t-input"
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search tests"
+            style={{ width: '100%', paddingLeft: 30 }}
+          />
+        </div>
+
         {traces.length > 0 && (
-          <div style={{ display: 'flex', gap: 12, fontSize: 11, marginBottom: 10 }}>
-            {failed > 0 && <span style={{ color: 'var(--color-fail)' }}>{failed} failed</span>}
-            {passed > 0 && <span style={{ color: 'var(--color-pass)' }}>{passed} passed</span>}
+          <div style={{ display: 'flex', gap: 6, marginTop: 12 }}>
+            <Pill small active={status === 'all'} onClick={() => setStatus('all')}>
+              All {traces.length}
+            </Pill>
+            <Pill small active={status === 'fail'} onClick={() => setStatus('fail')}>
+              Failed {failed}
+            </Pill>
+            <Pill small active={status === 'pass'} onClick={() => setStatus('pass')}>
+              Passed {passed}
+            </Pill>
           </div>
         )}
-        {/* Search */}
-        <input
-          type="text"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search tests…"
-          style={{
-            width: '100%',
-            fontSize: 11,
-            padding: '4px 8px',
-            background: 'var(--color-bg)',
-            color: 'var(--color-text)',
-            border: '1px solid var(--color-border)',
-            borderRadius: 3,
-            outline: 'none',
-            boxSizing: 'border-box',
-          }}
-          onFocus={(e) => (e.currentTarget.style.borderColor = 'var(--color-accent)')}
-          onBlur={(e) => (e.currentTarget.style.borderColor = 'var(--color-border)')}
-        />
-        {/* Pass/Fail filters */}
-        <div style={{ display: 'flex', gap: 14, marginTop: 8 }}>
-          <FilterCheck label="Pass" color="var(--color-pass)" checked={showPass} onChange={setShowPass} />
-          <FilterCheck label="Fail" color="var(--color-fail)" checked={showFail} onChange={setShowFail} />
-        </div>
       </div>
 
       {/* Trace list */}
-      <div style={{ flex: 1, overflowY: 'auto', padding: '4px 0' }}>
-        {error && <div style={{ padding: '12px 16px', color: 'var(--color-fail)', fontSize: 12 }}>{error}</div>}
-        {traces.length === 0 && !error && (
-          <div style={{ padding: '16px', color: 'var(--color-muted)', fontSize: 12 }}>No traces found</div>
-        )}
-        {visible.length === 0 && (query.trim() || !showPass || !showFail) && (
-          <div style={{ padding: '16px', color: 'var(--color-muted)', fontSize: 12 }}>No matches</div>
-        )}
+      <div style={{ flex: 1, overflowY: 'auto', padding: '4px 8px 12px' }}>
+        {error && <div style={{ padding: '12px 8px', color: 'var(--color-fail)', fontSize: 12 }}>{error}</div>}
+        {traces.length === 0 && !error && <Empty>No traces found</Empty>}
+        {traces.length > 0 && visible.length === 0 && <Empty>No matches</Empty>}
         {hasFileInfo
           ? [...groups.entries()].map(([file, items]) => {
               const label = file === '__unknown__' ? 'Unknown' : fileLabel(file)
               const isCollapsed = collapsed.has(file)
               return (
-                <div key={file}>
+                <div key={file} style={{ marginBottom: 6 }}>
                   <button
                     onClick={() => toggleCollapse(file)}
+                    title={file}
                     style={{
                       width: '100%',
                       textAlign: 'left',
-                      padding: '5px 10px 5px 12px',
+                      padding: '12px 8px 6px',
                       background: 'transparent',
                       border: 'none',
-                      borderTop: '1px solid var(--color-border)',
                       cursor: 'pointer',
-                      color: 'var(--color-muted)',
                       display: 'flex',
                       alignItems: 'center',
-                      gap: 5,
-                      fontSize: 10,
-                      fontWeight: 600,
-                      letterSpacing: '.04em',
-                      textTransform: 'uppercase',
+                      gap: 6,
                     }}
-                    onMouseEnter={(e) => ((e.currentTarget as HTMLElement).style.color = 'var(--color-text)')}
-                    onMouseLeave={(e) => ((e.currentTarget as HTMLElement).style.color = 'var(--color-muted)')}
                   >
                     <svg
                       width="8"
                       height="8"
                       viewBox="0 0 8 8"
-                      fill="currentColor"
+                      fill="var(--color-muted)"
                       style={{
                         flexShrink: 0,
                         transform: isCollapsed ? 'rotate(-90deg)' : 'none',
@@ -152,7 +158,7 @@ export default function TraceSidebar({ traces, selected, onSelect, error }: Prop
                     >
                       <path d="M0 2l4 4 4-4z" />
                     </svg>
-                    <span
+                    <Eyebrow
                       style={{
                         flex: 1,
                         minWidth: 0,
@@ -162,8 +168,8 @@ export default function TraceSidebar({ traces, selected, onSelect, error }: Prop
                       }}
                     >
                       {label}
-                    </span>
-                    <span style={{ flexShrink: 0, opacity: 0.5 }}>{items.length}</span>
+                    </Eyebrow>
+                    <span style={{ fontSize: 11, color: 'var(--color-muted)' }}>{items.length}</span>
                   </button>
                   {!isCollapsed &&
                     items.map((t) => (
@@ -171,6 +177,7 @@ export default function TraceSidebar({ traces, selected, onSelect, error }: Prop
                         key={traceKey(t)}
                         entry={t}
                         active={traceKey(t) === selected}
+                        showDevice={multiDevice}
                         onClick={() => onSelect(traceKey(t))}
                       />
                     ))}
@@ -182,90 +189,102 @@ export default function TraceSidebar({ traces, selected, onSelect, error }: Prop
                 key={traceKey(t)}
                 entry={t}
                 active={traceKey(t) === selected}
+                showDevice={multiDevice}
                 onClick={() => onSelect(traceKey(t))}
               />
             ))}
+      </div>
+
+      {/* Footer */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8,
+          padding: '8px 12px 8px 20px',
+          borderTop: '1px solid var(--color-border)',
+          flexShrink: 0,
+        }}
+      >
+        <span style={{ flex: 1, fontSize: 12, color: 'var(--color-muted)' }}>
+          {traces.length} trace{traces.length === 1 ? '' : 's'}
+        </span>
+        <ThemeToggle />
       </div>
     </aside>
   )
 }
 
-function FilterCheck({
-  label,
-  color,
-  checked,
-  onChange,
-}: {
-  label: string
-  color: string
-  checked: boolean
-  onChange: (v: boolean) => void
-}) {
-  return (
-    <label
-      style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, cursor: 'pointer', userSelect: 'none' }}
-    >
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={(e) => onChange(e.target.checked)}
-        style={{ accentColor: color, cursor: 'pointer', margin: 0 }}
-      />
-      <span style={{ color }}>{label}</span>
-    </label>
-  )
+function Empty({ children }: { children: React.ReactNode }) {
+  return <div style={{ padding: '16px 8px', color: 'var(--color-muted)', fontSize: 12 }}>{children}</div>
 }
 
-function TraceItem({ entry, active, onClick }: { entry: IndexEntry; active: boolean; onClick: () => void }) {
+function TraceItem({
+  entry,
+  active,
+  showDevice,
+  onClick,
+}: {
+  entry: IndexEntry
+  active: boolean
+  showDevice: boolean
+  onClick: () => void
+}) {
   const isFail = entry.status === 'fail'
 
   return (
     <button
+      className="t-row"
       onClick={onClick}
+      title={entry.device ? `${entry.name} · ${entry.device}` : entry.name}
       style={{
         width: '100%',
         textAlign: 'left',
-        padding: '7px 12px',
-        background: active ? 'rgba(var(--color-accent-rgb),0.18)' : 'transparent',
-        borderLeft: active ? '2px solid var(--color-accent)' : '2px solid transparent',
+        padding: '8px 10px',
+        margin: '1px 0',
+        borderRadius: 8,
         cursor: 'pointer',
-        border: 'none',
-        color: 'inherit',
         display: 'flex',
         alignItems: 'center',
-        gap: 8,
-      }}
-      onMouseEnter={(e) => {
-        if (!active) (e.currentTarget as HTMLElement).style.background = 'var(--color-hover)'
-      }}
-      onMouseLeave={(e) => {
-        if (!active) (e.currentTarget as HTMLElement).style.background = 'transparent'
+        gap: 9,
+        color: 'inherit',
+        ...(active
+          ? {
+              background: 'var(--color-surface)',
+              border: '1px solid var(--color-border)',
+              boxShadow: 'var(--shadow-sm)',
+            }
+          : { background: undefined, border: '1px solid transparent' }),
       }}
     >
-      <span
-        style={{
-          width: 7,
-          height: 7,
-          borderRadius: '50%',
-          flexShrink: 0,
-          background: isFail ? 'var(--color-fail)' : 'var(--color-pass)',
-          boxShadow: isFail ? '0 0 6px rgba(var(--color-fail-rgb),.5)' : '0 0 6px rgba(var(--color-pass-rgb),.5)',
-        }}
-      />
+      <Dot color={isFail ? 'var(--color-fail)' : 'var(--color-pass)'} size={7} />
       <span
         style={{
           flex: 1,
           minWidth: 0,
-          fontWeight: 500,
-          fontSize: 12,
+          fontWeight: active ? 600 : 400,
+          fontSize: 13,
           overflow: 'hidden',
           textOverflow: 'ellipsis',
           whiteSpace: 'nowrap',
-          color: active ? 'var(--color-accent)' : 'var(--color-text)',
+          color: active ? 'var(--color-text-strong)' : 'var(--color-text)',
         }}
       >
         {entry.name}
-        {entry.device && <span style={{ fontWeight: 400, color: 'var(--color-muted)' }}> · {entry.device}</span>}
+        {showDevice && entry.device && (
+          <span
+            style={{
+              display: 'block',
+              fontSize: 11,
+              fontWeight: 400,
+              color: 'var(--color-muted)',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+            }}
+          >
+            {entry.device}
+          </span>
+        )}
       </span>
     </button>
   )

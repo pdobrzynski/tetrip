@@ -1,4 +1,4 @@
-package com.nova.testapp
+package com.tetrip.testapp
 
 import android.Manifest
 import android.content.Intent
@@ -122,7 +122,7 @@ fun TetripTestApp(newIntent: Intent? = null, launchLink: Uri? = null, loggedIn: 
     LaunchedEffect(newIntent) {
         newIntent?.let { if (!navController.openFromLink(it.data)) navController.handleDeepLink(it) }
     }
-    NovaTheme {
+    TetripTheme {
         // testTagsAsResourceId makes every testTag() value appear as
         // viewIdResourceName in the accessibility tree (what the daemon reads).
         Column(Modifier.fillMaxSize()
@@ -140,18 +140,18 @@ fun TetripTestApp(newIntent: Intent? = null, launchLink: Uri? = null, loggedIn: 
                 }
                 composable("list")               { ListScreen(navController) }
                 composable("detail/{id}",
-                           deepLinks = listOf(navDeepLink { uriPattern = "nova://detail/{id}" })) { back ->
+                           deepLinks = listOf(navDeepLink { uriPattern = "tetrip://detail/{id}" })) { back ->
                     DetailScreen(back.arguments?.getString("id") ?: "")
                 }
                 composable("async")              { AsyncScreen(navController) }
                 composable("gestures")           { GesturesScreen(navController) }
                 composable("permissions")        { PermissionsScreen() }
                 composable("lifecycle",
-                           deepLinks = listOf(navDeepLink { uriPattern = "nova://lifecycle" })) {
+                           deepLinks = listOf(navDeepLink { uriPattern = "tetrip://lifecycle" })) {
                     LifecycleScreen()
                 }
                 composable("notifications",
-                           deepLinks = listOf(navDeepLink { uriPattern = "nova://notifications" })) {
+                           deepLinks = listOf(navDeepLink { uriPattern = "tetrip://notifications" })) {
                     NotificationsScreen()
                 }
             }
@@ -160,12 +160,12 @@ fun TetripTestApp(newIntent: Intent? = null, launchLink: Uri? = null, loggedIn: 
 }
 
 /**
- * `nova://open/<route>` opens a screen with the dashboard behind it - the back
+ * `tetrip://open/<route>` opens a screen with the dashboard behind it - the back
  * stack a logged-in user has - so tests can start on any screen without logging
  * in. Returns false for other links.
  */
 fun NavHostController.openFromLink(uri: Uri?): Boolean {
-    if (uri?.scheme != "nova" || uri.host != "open") return false
+    if (uri?.scheme != "tetrip" || uri.host != "open") return false
     val route = uri.pathSegments.firstOrNull() ?: return false
     if (graph.findNode(route) == null) return false
     navigate("dashboard") { popUpTo("login") { inclusive = true } }
@@ -261,7 +261,7 @@ fun LoginScreen(nav: NavHostController) {
                         scope.launch {
                             delay(1500)
                             loading = false
-                            if (email == "user@nova.test" && password == "password123") {
+                            if (email == "user@tetrip.test" && password == "password123") {
                                 nav.navigate("dashboard") {
                                     popUpTo("login") { inclusive = true }
                                 }
@@ -359,7 +359,7 @@ fun DashboardScreen(nav: NavHostController) {
             OutlinedButton(
                 onClick = {
                     context.startActivity(
-                        Intent().setClassName(context, "com.nova.testapp.AnrActivity")
+                        Intent().setClassName(context, "com.tetrip.testapp.AnrActivity")
                     )
                 },
                 modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)

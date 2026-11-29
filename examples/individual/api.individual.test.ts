@@ -13,7 +13,7 @@ import { makeTest, expect } from '../../packages/client/src/fixtures'
 import type { Device } from '../../packages/client/src/Device'
 import { openLogin, openScreen } from '../support/app'
 
-const EMAIL = 'user@nova.test'
+const EMAIL = 'user@tetrip.test'
 const PASSWORD = 'password123'
 
 // Each test starts on the login screen of a freshly started app, pointed at the mock server.

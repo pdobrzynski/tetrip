@@ -698,6 +698,18 @@ class DeviceServiceImpl(
                 gestures.swipe(cx, cy, x2, y2, 300)
             }
 
+            InteractRequest.ActionCase.DRAG_TO -> {
+                val drag = request.dragTo
+                val to = when (val dest = resolveDragDestination(drag, deadline)) {
+                    is DragDestination.At -> dest
+                    DragDestination.Gone -> return InteractResult.newBuilder(
+                        fail("The UI changed since the drag target was read: ${describeDragTarget(drag)} names no such element now")
+                    ).setTargetGone(true).build()
+                    null -> return fail("Timed out after ${timeoutMs}ms: drag target not found - ${describeDragTarget(drag)}")
+                }
+                gestures.swipe(cx, cy, to.x, to.y, if (drag.durationMs > 0) drag.durationMs else 1000)
+            }
+
             else -> return fail("No action specified in InteractRequest")
         }
 
@@ -748,6 +760,58 @@ class DeviceServiceImpl(
     private sealed interface Resolved {
         data class Found(val node: AccessibilityNode, val tree: AccessibilityTree) : Resolved
         data object Gone : Resolved
+    }
+
+    /** Where a drag ends; null when its target did not turn up in time. */
+    private sealed interface DragDestination {
+        data class At(val x: Float, val y: Float) : DragDestination
+        data object Gone : DragDestination
+    }
+
+    /**
+     * The center of [drag]'s target, once the target has stopped moving: the UI sent no
+     * event for STABLE_MS, or the target kept its bounds that long. The dragged element
+     * is settled already (resolveForInteract); a drop zone can still be sliding in.
+     */
+    private suspend fun resolveDragDestination(drag: DragAction, deadline: Long): DragDestination? {
+        if (drag.targetCase == DragAction.TargetCase.BOUNDS) {
+            val b = drag.bounds
+            return DragDestination.At((b.left + b.right) / 2f, (b.top + b.bottom) / 2f)
+        }
+        fun center(node: AccessibilityNode) =
+            DragDestination.At((node.bounds.left + node.bounds.right) / 2f, (node.bounds.top + node.bounds.bottom) / 2f)
+        var lastBounds: Rect? = null
+        var since = 0L
+        while (System.currentTimeMillis() < deadline) {
+            cache.invalidate()
+            val tree = cache.get()
+            val node = when (drag.targetCase) {
+                DragAction.TargetCase.NODE_KEY -> findNode(tree, drag.nodeKey)?.takeIf {
+                    !drag.hasNodeCheck() || QueryMatcher.matches(listOf(it), drag.nodeCheck).isNotEmpty()
+                } ?: return DragDestination.Gone
+                DragAction.TargetCase.QUERY -> findNodeByQuery(tree, drag.query)
+                else -> return null
+            }
+            if (node != null) {
+                val now = SystemClock.uptimeMillis()
+                if (now - lastUiEventAt >= STABLE_MS) return center(node)
+                if (node.bounds != lastBounds) {
+                    lastBounds = node.bounds
+                    since = now
+                } else if (now - since >= STABLE_MS) {
+                    return center(node)
+                }
+            }
+            withTimeoutOrNull(STABLE_MS) { eventSignal.first() }
+        }
+        return null
+    }
+
+    private fun describeDragTarget(drag: DragAction): String = when (drag.targetCase) {
+        DragAction.TargetCase.NODE_KEY -> "node_key=${drag.nodeKey}"
+        DragAction.TargetCase.QUERY -> drag.query.toString().replace("\n", " ").trim()
+        DragAction.TargetCase.BOUNDS -> "bounds=${drag.bounds.left},${drag.bounds.top},${drag.bounds.right},${drag.bounds.bottom}"
+        else -> "(no target)"
     }
 
     private suspend fun resolveForInteract(
@@ -1105,4 +1169,5 @@ private fun InteractRequest.isInput(): Boolean =
     actionCase == InteractRequest.ActionCase.LONG_PRESS ||
     actionCase == InteractRequest.ActionCase.CLICK ||
     actionCase == InteractRequest.ActionCase.SCROLL_CONTENT ||
-    actionCase == InteractRequest.ActionCase.SWIPE_FINGER
+    actionCase == InteractRequest.ActionCase.SWIPE_FINGER ||
+    actionCase == InteractRequest.ActionCase.DRAG_TO

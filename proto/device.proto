@@ -1,5 +1,5 @@
 syntax = "proto3";
-package nova;
+package tetrip;
 
 service DeviceService {
   rpc Tap               (TapRequest)         returns (ActionResult);
@@ -223,6 +223,7 @@ message InteractRequest {
     GestureAction swipe_finger   = 15;  // swipe in finger direction ('left' = finger moves left)
     bool          reveal         = 16;  // no action: succeed once the node is visible (with scroll_into_view, scroll to it)
     bool          click          = 17;  // ACTION_CLICK on the resolved node: lands wherever its window is drawn (e.g. mid-animation)
+    DragAction    drag_to        = 18;  // drag the resolved node onto drag_to's target, once both have stopped moving
   }
 
   bool scroll_into_view = 21;
@@ -234,6 +235,18 @@ message InteractRequest {
   // so once rows above it come or go it can name another node; then target_gone.
   optional QueryLocator node_check = 24;
   InteractWaitOptions wait = 20;
+}
+
+// Where InteractRequest.drag_to takes the node: the center of another element, or of fixed bounds.
+message DragAction {
+  oneof target {
+    string       node_key = 1;  // an element the client resolved
+    QueryLocator query    = 2;  // the daemon resolves it
+    Rect         bounds   = 3;  // screen coordinates
+  }
+  // With node_key: what the element there must still match (see InteractRequest.node_check).
+  optional QueryLocator node_check = 4;
+  int32 duration_ms = 5;  // how long the finger takes; 0 means 1000
 }
 
 message InteractResult {

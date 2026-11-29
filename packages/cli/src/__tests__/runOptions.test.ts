@@ -98,9 +98,9 @@ describe('configEnv', () => {
   })
 
   it('leaves the app and the FCM key to the environment when it sets them', () => {
-    const config = { app: 'com.nova.testapp', push: { fcm: { serviceAccount: 'key.json' } } }
+    const config = { app: 'com.tetrip.testapp', push: { fcm: { serviceAccount: 'key.json' } } }
     expect(configEnv(config, {})).toMatchObject({
-      TETRIP_APP: 'com.nova.testapp',
+      TETRIP_APP: 'com.tetrip.testapp',
       TETRIP_FCM_SERVICE_ACCOUNT: path.resolve('key.json'),
     })
     const env = configEnv(config, { TETRIP_APP: 'com.other', TETRIP_FCM_SERVICE_ACCOUNT: '/ci/key.json' })

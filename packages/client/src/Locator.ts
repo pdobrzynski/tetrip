@@ -5,6 +5,7 @@ const DEFAULT_TIMEOUT = envNumber('TETRIP_ACTION_TIMEOUT', 5000)
 import { Waiter } from './state/Waiter.js'
 import { TreeCache } from './state/TreeCache.js'
 import { GrpcClient, QueryLocator } from './transport/GrpcClient.js'
+import type { ActionResult, DragAction, SwipeRequest } from './transport/GrpcClient.js'
 import { AccessibilityNode } from './state/StateDetector.js'
 import { callerStack, userError as actionError } from './utils/userError.js'
 import { Diagnostics } from './diag/Diagnostics.js'
@@ -645,28 +646,30 @@ export class Locator {
   async dragTo(target: Locator | BoundsQuery, options: ActionOptions & { duration?: number } = {}): Promise<void> {
     const stack = callerStack()
     const startedAt = Date.now()
+    const deadline = startedAt + (options.timeout ?? DEFAULT_TIMEOUT)
+    const duration = options.duration ?? 1000
     await this.assertUnique('dragTo', stack)
-    const node = await this.waitForActionable(['attached', 'visible'], options.timeout ?? DEFAULT_TIMEOUT)
-    const x1 = (node.bounds.left + node.bounds.right) / 2
-    const y1 = (node.bounds.top + node.bounds.bottom) / 2
+    const ql = this.daemonQuery()
+    const wait = () => ({
+      timeout_ms: Math.max(1, Math.round(deadline - Date.now())),
+      quiet_window_ms: 0,
+      conditions: [],
+    })
 
-    let x2: number, y2: number
-    if (target instanceof Locator) {
-      const targetNode = target.resolveNode()
-      if (!targetNode)
-        throw (
-          this.appFailureSince(startedAt, stack) ??
-          actionError(`dragTo(): target ${target.description} - not found`, stack)
-        )
-      x2 = (targetNode.bounds.left + targetNode.bounds.right) / 2
-      y2 = (targetNode.bounds.top + targetNode.bounds.bottom) / 2
-    } else {
-      const nb = normaliseBounds(target)
-      x2 = (nb.left + nb.right) / 2
-      y2 = (nb.top + nb.bottom) / 2
+    // The daemon drags once the element and the target have stopped moving (a screen
+    // still animating in has them elsewhere). A key the UI no longer has is read again.
+    let res: { success: boolean; error: string; started_at: number; finished_at: number; target_gone?: boolean }
+    for (;;) {
+      const drag_to = { ...(await this.dragDestination(target, deadline)), duration_ms: duration }
+      res = ql
+        ? await this.grpc.interact({ query: ql, drag_to, scroll_into_view: false, wait: wait() })
+        : await this.actOnResolved(['attached', 'visible'], deadline, (node) =>
+            node.node_key
+              ? this.grpc.interact({ ...this.keyTarget(node), drag_to, scroll_into_view: false, wait: wait() })
+              : this.dragFromCenter(node, target, duration)
+          )
+      if (!res.target_gone || Date.now() >= deadline) break
     }
-
-    const res = await this.grpc.swipe({ x1, y1, x2, y2, ms: options.duration ?? 1000 })
     if (!res.success)
       throw (
         this.appFailureSince(startedAt, stack) ??
@@ -718,13 +721,34 @@ export class Locator {
       })
       return
     }
-    const node = await this.waitForActionable(['attached', 'visible'], timeout)
-    if (!(await this.scrollNode(node, options.direction, options.distance)))
+    const res = await this.actOnResolved(['attached', 'visible'], startedAt + timeout, (node) =>
+      node.node_key
+        ? this.grpc.interact({
+            ...this.keyTarget(node),
+            swipe_finger: {
+              direction: options.direction,
+              distance_px: Math.round(options.distance ?? scrollDistance(node, options.direction)),
+            },
+            scroll_into_view: false,
+            wait: {
+              timeout_ms: Math.max(1, Math.round(startedAt + timeout - Date.now())),
+              quiet_window_ms: 0,
+              conditions: [],
+            },
+          })
+        : this.scrollNode(node, options.direction, options.distance)
+    )
+    if (!res.success)
       throw (
         this.appFailureSince(startedAt, stack) ??
-        actionError(`scroll(): ${this.description} - scroll was not delivered`, stack)
+        actionError(`scroll(): ${this.description} - ${res.error || 'scroll was not delivered'}`, stack)
       )
-    this.onAction?.({ action: 'scroll', target: this.description, direction: options.direction })
+    this.onAction?.({
+      action: 'scroll',
+      target: this.description,
+      direction: options.direction,
+      durationMs: deviceDuration(res),
+    })
   }
 
   /**
@@ -763,27 +787,20 @@ export class Locator {
       })
       return
     }
-    const node = await this.waitForActionable(['attached', 'visible'], timeout)
-    const cx = (node.bounds.left + node.bounds.right) / 2
-    const cy = (node.bounds.top + node.bounds.bottom) / 2
-    const dist = options.distance ?? 300
-    let x2 = cx,
-      y2 = cy
-    switch (direction) {
-      case 'up':
-        y2 = cy - dist
-        break
-      case 'down':
-        y2 = cy + dist
-        break
-      case 'left':
-        x2 = cx - dist
-        break
-      case 'right':
-        x2 = cx + dist
-        break
-    }
-    const res = await this.grpc.swipe({ x1: cx, y1: cy, x2, y2, ms: 300 })
+    const res = await this.actOnResolved(['attached', 'visible'], startedAt + timeout, (node) =>
+      node.node_key
+        ? this.grpc.interact({
+            ...this.keyTarget(node),
+            swipe_finger: { direction, ...(options.distance !== undefined && { distance_px: options.distance }) },
+            scroll_into_view: false,
+            wait: {
+              timeout_ms: Math.max(1, Math.round(startedAt + timeout - Date.now())),
+              quiet_window_ms: 0,
+              conditions: [],
+            },
+          })
+        : this.grpc.swipe(fingerPath(node, direction, options.distance ?? 300, 300))
+    )
     if (!res.success)
       throw (
         this.appFailureSince(startedAt, stack) ??
@@ -1144,38 +1161,74 @@ ${stack}`
     }
   }
 
-  private async scrollNode(
-    node: AccessibilityNode,
-    direction: 'up' | 'down' | 'left' | 'right',
-    distance?: number
-  ): Promise<boolean> {
-    const cx = (node.bounds.left + node.bounds.right) / 2
-    const cy = (node.bounds.top + node.bounds.bottom) / 2
-    const defaultDist =
-      direction === 'up' || direction === 'down'
-        ? (node.bounds.bottom - node.bounds.top) * 0.6
-        : (node.bounds.right - node.bounds.left) * 0.6
-    const dist = distance ?? defaultDist
-
-    let x2 = cx,
-      y2 = cy
-    switch (direction) {
-      case 'down':
-        y2 = cy + dist
-        break
-      case 'up':
-        y2 = cy - dist
-        break
-      case 'right':
-        x2 = cx + dist
-        break
-      case 'left':
-        x2 = cx - dist
-        break
-    }
-
-    return (await this.grpc.swipe({ x1: cx, y1: cy, x2, y2, ms: 400 })).success
+  /** Scrolls a node that has no key, from its center as the client last saw it. */
+  private scrollNode(node: AccessibilityNode, direction: Direction, distance?: number): Promise<ActionResult> {
+    return this.grpc.swipe(fingerPath(node, direction, distance ?? scrollDistance(node, direction), 400))
   }
+
+  /** Where dragTo() takes the element: a target the daemon resolves, one the client resolved, or fixed bounds. */
+  private async dragDestination(
+    target: Locator | BoundsQuery,
+    deadline: number
+  ): Promise<Omit<DragAction, 'duration_ms'>> {
+    if (!(target instanceof Locator)) {
+      const b = normaliseBounds(target)
+      return {
+        bounds: {
+          left: Math.round(b.left),
+          top: Math.round(b.top),
+          right: Math.round(b.right),
+          bottom: Math.round(b.bottom),
+        },
+      }
+    }
+    const query = target.daemonQuery()
+    if (query) return { query }
+    const node = await target.waitForActionable(['attached'], Math.max(0, deadline - Date.now()))
+    return node.node_key ? target.keyTarget(node) : { bounds: node.bounds }
+  }
+
+  /** Drags a node that has no key, from its center as the client last saw it. */
+  private dragFromCenter(
+    node: AccessibilityNode,
+    target: Locator | BoundsQuery,
+    duration: number
+  ): Promise<ActionResult> {
+    const to = target instanceof Locator ? target.resolveNode()?.bounds : normaliseBounds(target)
+    if (!to)
+      return Promise.resolve({
+        success: false,
+        error: `target ${(target as Locator).description} - not found`,
+        started_at: 0,
+        finished_at: 0,
+        tree_version: 0,
+      })
+    return this.grpc.swipe({
+      x1: (node.bounds.left + node.bounds.right) / 2,
+      y1: (node.bounds.top + node.bounds.bottom) / 2,
+      x2: (to.left + to.right) / 2,
+      y2: (to.top + to.bottom) / 2,
+      ms: duration,
+    })
+  }
+}
+
+type Direction = 'up' | 'down' | 'left' | 'right'
+
+/** A swipe from the node's center, `distance` px in the finger's `direction`. */
+function fingerPath(node: AccessibilityNode, direction: Direction, distance: number, ms: number): SwipeRequest {
+  const x1 = (node.bounds.left + node.bounds.right) / 2
+  const y1 = (node.bounds.top + node.bounds.bottom) / 2
+  const dx = direction === 'left' ? -distance : direction === 'right' ? distance : 0
+  const dy = direction === 'up' ? -distance : direction === 'down' ? distance : 0
+  return { x1, y1, x2: x1 + dx, y2: y1 + dy, ms }
+}
+
+/** How far scroll() moves the finger by default: 60% of the node along the direction. */
+function scrollDistance(node: AccessibilityNode, direction: Direction): number {
+  return direction === 'up' || direction === 'down'
+    ? (node.bounds.bottom - node.bounds.top) * 0.6
+    : (node.bounds.right - node.bounds.left) * 0.6
 }
 
 /** How many matches a "matched N elements" error lists. */

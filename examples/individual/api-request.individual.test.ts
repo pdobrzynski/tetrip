@@ -24,7 +24,7 @@ beforeEach(() => backend.reset())
 const test = makeTest({ api: true, reset: openLogin })
 
 async function submitLogin(device: Device): Promise<void> {
-  await device.getById('input_email').type('user@nova.test')
+  await device.getById('input_email').type('user@tetrip.test')
   await device.getById('input_password').type('password123')
   await device.getById('btn_login').tap()
 }

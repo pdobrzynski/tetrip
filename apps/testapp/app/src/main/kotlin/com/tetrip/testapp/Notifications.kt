@@ -1,4 +1,4 @@
-package com.nova.testapp
+package com.tetrip.testapp
 
 import android.Manifest
 import android.app.NotificationChannel
@@ -79,7 +79,7 @@ object Notifications {
  * Builds without FCM (`-Pfcm=true`) report push as unavailable.
  */
 object Push {
-    const val LOG_TAG = "NovaPush"
+    const val LOG_TAG = "TetripPush"
     var state by mutableStateOf("off")
 
     suspend fun register() {
@@ -167,7 +167,7 @@ fun NotificationsScreen() {
         Spacer(Modifier.height(8.dp))
         OutlinedButton(onClick = {
                            val ok = Notifications.post(context, "Order shipped", "Your order #3 is on its way",
-                                                       deeplink = "nova://detail/3")
+                                                       deeplink = "tetrip://detail/3")
                            posted = if (ok) "posted" else "not posted (notifications blocked)"
                        },
                        modifier = Modifier.fillMaxWidth().testTag("btn_post_order")) {

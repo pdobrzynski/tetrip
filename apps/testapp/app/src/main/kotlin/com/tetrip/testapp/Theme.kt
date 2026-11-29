@@ -1,4 +1,4 @@
-package com.nova.testapp
+package com.tetrip.testapp
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.LocalContentColor
@@ -67,7 +67,7 @@ private val Dark = darkColorScheme(
 
 /** The app's theme. Text without its own colour takes onBackground, so it stays readable in dark mode. */
 @Composable
-fun NovaTheme(content: @Composable () -> Unit) {
+fun TetripTheme(content: @Composable () -> Unit) {
     val colors = if (isSystemInDarkTheme()) Dark else Light
     MaterialTheme(colorScheme = colors) {
         CompositionLocalProvider(LocalContentColor provides colors.onBackground, content = content)

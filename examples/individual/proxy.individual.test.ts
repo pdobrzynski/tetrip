@@ -6,7 +6,7 @@
  * machine's CA - `tetrip ca` - when it is built).
  *
  * During each test the device's HTTP proxy points at tetrip. Requests to
- * `api.nova.test` are decrypted and answered by device.route(); any other host
+ * `api.tetrip.test` are decrypted and answered by device.route(); any other host
  * reaches the real internet. Traces show every request with its host.
  */
 
@@ -14,9 +14,9 @@ import { makeTest, expect } from '../../packages/client/src/fixtures'
 import type { Device } from '../../packages/client/src/Device'
 import { openScreen } from '../support/app'
 
-const APP = 'com.nova.testapp'
-const API = 'api.nova.test'
-const EMAIL = 'user@nova.test'
+const APP = 'com.tetrip.testapp'
+const API = 'api.tetrip.test'
+const EMAIL = 'user@tetrip.test'
 const PASSWORD = 'password123'
 
 /**

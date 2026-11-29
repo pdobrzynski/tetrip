@@ -360,7 +360,10 @@ describe('gestures the daemon could not deliver', () => {
   const notDelivered = { success: false, error: '', started_at: 0, finished_at: 0 }
 
   function boundsLocator(): Locator {
-    const grpc = stubGrpc({ swipe: vi.fn().mockResolvedValue(notDelivered) } as Partial<GrpcClient>)
+    const grpc = stubGrpc({
+      swipe: vi.fn().mockResolvedValue(notDelivered),
+      interact: vi.fn().mockResolvedValue(notDelivered),
+    } as Partial<GrpcClient>)
     return new Locator({ bounds: area }, stubWaiter(), stubCache([node({ node_key: 'a', bounds: area })]), grpc)
   }
 
@@ -376,5 +379,25 @@ describe('gestures the daemon could not deliver', () => {
     await expect(boundsLocator().dragTo({ left: 0, top: 200, right: 100, bottom: 250 })).rejects.toThrow(
       /drag was not delivered/
     )
+  })
+})
+
+describe('dragTo', () => {
+  const area = { left: 0, top: 0, right: 100, bottom: 50 }
+  const done = { success: true, error: '', started_at: 1, finished_at: 2 }
+
+  it('sends the drag to the daemon by key, which waits for the element and the target to stop moving', async () => {
+    const interact = vi.fn().mockResolvedValue(done)
+    const swipe = vi.fn()
+    const grpc = stubGrpc({ interact, swipe } as Partial<GrpcClient>)
+    const box = new Locator({ bounds: area }, stubWaiter(), stubCache([node({ node_key: 'a', bounds: area })]), grpc)
+    await box.dragTo({ left: 0, top: 200, right: 100, bottom: 250 })
+    expect(interact).toHaveBeenCalledWith(
+      expect.objectContaining({
+        node_key: 'a',
+        drag_to: { bounds: { left: 0, top: 200, right: 100, bottom: 250 }, duration_ms: 1000 },
+      })
+    )
+    expect(swipe).not.toHaveBeenCalled()
   })
 })

@@ -3,7 +3,7 @@ package com.tetrip.daemon.server
 /** What this daemon speaks, reported by the Hello RPC. */
 object Protocol {
     /** Bump together with the client's PROTOCOL_VERSION on any incompatible change. */
-    const val VERSION = 4
+    const val VERSION = 5
 
     /**
      * Feature flags a client may check before relying on them:
@@ -15,5 +15,5 @@ object Protocol {
      *  - reveal:         InteractRequest.reveal, used by Locator.scrollIntoView()
      *  - keep_keyboard_hidden: StreamRequest.keep_keyboard_hidden and SetKeyboard
      */
-    val CAPABILITIES = listOf("tree_version", "batch_interact", "query_index", "keyboard_state", "multi_window", "reveal", "click", "await_configuration", "notification_changes", "keep_keyboard_hidden")
+    val CAPABILITIES = listOf("tree_version", "batch_interact", "query_index", "keyboard_state", "multi_window", "reveal", "click", "await_configuration", "notification_changes", "keep_keyboard_hidden", "drag_to")
 }

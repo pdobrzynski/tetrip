@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import type { TraceAdapter, TraceMeta } from '../core/adapter'
 import type { Step } from '../types'
 import Timeline from './Timeline'
@@ -7,9 +7,25 @@ import DetailPanel from './DetailPanel'
 import Inspector from './Inspector'
 import Playback from './Playback'
 import DiagnosticsTimeline from './DiagnosticsTimeline'
+import NetworkPanel, { type NetworkRow } from './NetworkPanel'
+import ResizablePanel from './ResizablePanel'
+import { Stat, StatusBadge } from './ui'
 import type { DiagnosticsBundle } from '../diag-types'
 
 type Props = { adapter: TraceAdapter }
+
+const NETWORK_OPEN_KEY = 'tetrip.trace.networkOpen'
+
+/** The trace's requests in the order they started; each row's id is its step's index. */
+function networkRows(steps: Step[]): NetworkRow[] {
+  const rows: NetworkRow[] = []
+  for (const step of steps) {
+    if (step.type !== 'net') continue
+    const { ms, kind: _kind, at: _at, ...entry } = step.entry
+    rows.push({ ...entry, id: step.index, at: ms })
+  }
+  return rows.sort((a, b) => a.at - b.at)
+}
 
 export default function TraceViewer({ adapter }: Props) {
   const [steps, setSteps] = useState<Step[]>([])
@@ -22,6 +38,16 @@ export default function TraceViewer({ adapter }: Props) {
   const [speed, setSpeed] = useState(1)
   const [error, setError] = useState<string | null>(null)
   const playTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [networkOpen, setNetworkOpen] = useState(() => localStorage.getItem(NETWORK_OPEN_KEY) === '1')
+  const network = useMemo(() => networkRows(steps), [steps])
+
+  const toggleNetwork = () => {
+    setNetworkOpen((open) => {
+      if (open) localStorage.removeItem(NETWORK_OPEN_KEY)
+      else localStorage.setItem(NETWORK_OPEN_KEY, '1')
+      return !open
+    })
+  }
 
   useEffect(() => {
     adapter
@@ -98,7 +124,6 @@ export default function TraceViewer({ adapter }: Props) {
 
   const totalMs = steps[steps.length - 1]?.entry.ms ?? 0
   const curStep = steps[selected] ?? null
-  const isFail = meta?.status === 'fail'
 
   // Sticky last-known screenshot for steps without one
   let lastSsUrl: string | null = null
@@ -106,67 +131,44 @@ export default function TraceViewer({ adapter }: Props) {
     if (steps[i]?.ssUrl) lastSsUrl = steps[i]!.ssUrl
   }
 
-  const status = isFail ? 'fail' : meta?.status === 'pass' ? 'pass' : 'muted'
-
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}>
       {/* Header */}
       <div
         style={{
-          padding: '12px 16px 0',
-          background: 'linear-gradient(180deg, rgba(var(--color-surface-rgb),.95) 0%, transparent 100%)',
+          padding: '18px 24px 10px',
+          background: 'var(--color-bg)',
+          borderBottom: '1px solid var(--color-border)',
           flexShrink: 0,
         }}
       >
-        <div style={{ marginBottom: 10 }}>
-          <span
-            style={{
-              fontWeight: 600,
-              fontSize: 14,
-              display: 'block',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            {meta?.test ?? '-'}
-          </span>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4 }}>
-            {meta?.status && (
-              <span
-                style={{
-                  padding: '2px 7px',
-                  borderRadius: 3,
-                  fontSize: 11,
-                  fontWeight: 700,
-                  letterSpacing: '.05em',
-                  background: `rgba(var(--color-${status}-rgb), .15)`,
-                  color: `var(--color-${status})`,
-                  border: `1px solid rgba(var(--color-${status}-rgb), .3)`,
-                }}
-              >
-                {meta.status.toUpperCase()}
-              </span>
-            )}
-            {meta?.duration != null && (
-              <span style={{ color: 'var(--color-text)', fontSize: 12, fontFamily: 'monospace', fontWeight: 500 }}>
-                {(meta.duration / 1000).toFixed(2)}s
-              </span>
-            )}
-            {(meta?.retries ?? 0) > 0 && (
-              <span
-                style={{
-                  background: 'rgba(var(--color-accent-rgb),.15)',
-                  color: 'var(--color-accent)',
-                  padding: '1px 6px',
-                  borderRadius: 3,
-                  fontSize: 11,
-                }}
-              >
-                ↺{meta!.retries}
-              </span>
-            )}
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 16, marginBottom: 12 }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <h1
+              title={meta?.test}
+              style={{
+                fontWeight: 600,
+                fontSize: 20,
+                lineHeight: 1.3,
+                letterSpacing: '-.01em',
+                color: 'var(--color-text-strong)',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {meta?.test ?? '-'}
+            </h1>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8 }}>
+              {meta?.status && <StatusBadge status={meta.status} />}
+              {(meta?.retries ?? 0) > 0 && (
+                <span style={{ fontSize: 12, color: 'var(--color-muted)' }}>
+                  passed after {meta!.retries} retr{meta!.retries === 1 ? 'y' : 'ies'}
+                </span>
+              )}
+            </div>
           </div>
+          {meta?.duration != null && <Stat label="Duration" value={`${(meta.duration / 1000).toFixed(2)}s`} />}
         </div>
 
         {/* Hero timeline */}
@@ -197,8 +199,27 @@ export default function TraceViewer({ adapter }: Props) {
           events={curStep?.events ?? []}
           hoveredNodeId={hoveredNodeId}
           onHoverNode={setHoveredNodeId}
+          network={{ count: network.length, open: networkOpen, toggle: toggleNetwork }}
         />
       </div>
+
+      {/* Network panel - opened from the inspector's Network tab, resized by its top edge */}
+      {networkOpen && (
+        <ResizablePanel
+          storageKey="tetrip.trace.networkHeight"
+          defaultHeight={() => window.innerHeight * 0.38}
+          reserve={240}
+        >
+          <NetworkPanel
+            entries={network}
+            empty="No requests recorded in this test."
+            selectedId={curStep?.type === 'net' ? curStep.index : null}
+            onSelect={handleSelect}
+            onClose={toggleNetwork}
+            timeline={{ totalMs, cursorMs: curStep?.entry.ms }}
+          />
+        </ResizablePanel>
+      )}
 
       {/* Playback bar */}
       <Playback

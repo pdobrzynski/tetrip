@@ -406,7 +406,7 @@ export class Device {
    *
    * @example
    * await device.background()
-   * await device.foreground('com.nova.testapp')
+   * await device.foreground('com.tetrip.testapp')
    */
   async background({ timeout = DEFAULT_TIMEOUT }: { timeout?: number } = {}): Promise<void> {
     return this.apps.background(callerStack(), timeout)
@@ -428,7 +428,7 @@ export class Device {
    *
    * @example
    * await device.getById('input_saved').type('draft')
-   * await device.simulateProcessDeath('com.nova.testapp')
+   * await device.simulateProcessDeath('com.tetrip.testapp')
    * await expect(device.getById('input_saved')).toHaveText('draft')
    */
   async simulateProcessDeath(
@@ -467,7 +467,7 @@ export class Device {
    * that app only and wait until the app is on screen.
    *
    * @example
-   * await device.openDeepLink('nova://detail/3', 'com.nova.testapp')
+   * await device.openDeepLink('tetrip://detail/3', 'com.tetrip.testapp')
    */
   async openDeepLink(
     url: string,
@@ -596,7 +596,7 @@ export class Device {
    * @example
    * await device.getById('btn_login').tap()
    * const req = await device.waitForRequest('POST /login')
-   * expect(req.json()).toEqual({ email: 'user@nova.test', password: 'wrong' })
+   * expect(req.json()).toEqual({ email: 'user@tetrip.test', password: 'wrong' })
    *
    * await device.waitForRequest('GET /search', { match: (req) => req.query.q === 'dune' })
    */
@@ -614,7 +614,7 @@ export class Device {
    * await device.getById('btn_login').tap()
    * const res = await device.waitForResponse('POST /login')
    * expect(res?.status).toBe(401)
-   * expect(res?.request.json()).toEqual({ email: 'user@nova.test', password: 'wrong' })
+   * expect(res?.request.json()).toEqual({ email: 'user@tetrip.test', password: 'wrong' })
    */
   async waitForResponse(spec: string, options: WaitForRequestOptions = {}): Promise<RecordedResponse | null> {
     return this.api.waitForResponse(callerStack(), spec, options)
@@ -649,8 +649,8 @@ export class Device {
    *
    * @example
    * // testapp's debug-only receiver posts one of the app's own notifications
-   * await device.broadcast(APP, 'com.nova.testapp.debug.POST_NOTIFICATION', {
-   *   title: 'Order shipped', deeplink: 'nova://detail/3',
+   * await device.broadcast(APP, 'com.tetrip.testapp.debug.POST_NOTIFICATION', {
+   *   title: 'Order shipped', deeplink: 'tetrip://detail/3',
    * })
    */
   async broadcast(
@@ -732,7 +732,7 @@ export class Device {
    * delivery takes from under a second to tens of seconds.
    *
    * @example
-   * await device.sendPush({ token, title: 'Order shipped', data: { deeplink: 'nova://detail/3' } })  // notification message
+   * await device.sendPush({ token, title: 'Order shipped', data: { deeplink: 'tetrip://detail/3' } })  // notification message
    * await device.sendPush({ token, data: { title: 'Flash sale', text: '20% off' } })                  // data message
    */
   async sendPush(message: PushMessage): Promise<string> {
@@ -839,9 +839,9 @@ export class Device {
    *   allowed there by default.
    *
    * @example
-   * await device.resetApp('com.nova.testapp')
-   * await device.resetApp('com.nova.testapp', { clearData: false })
-   * await device.resetApp('com.nova.testapp', { permissions: ['android.permission.CAMERA'] })
+   * await device.resetApp('com.tetrip.testapp')
+   * await device.resetApp('com.tetrip.testapp', { clearData: false })
+   * await device.resetApp('com.tetrip.testapp', { permissions: ['android.permission.CAMERA'] })
    */
   async resetApp(
     packageId: string,
@@ -873,9 +873,9 @@ export class Device {
    * a cold start (`restart: true`).
    *
    * @example
-   * await device.launchApp('com.nova.testapp')
-   * await device.launchApp('com.nova.testapp', { restart: true })
-   * await device.launchApp('com.nova.testapp', { extras: { onboarding: false } })
+   * await device.launchApp('com.tetrip.testapp')
+   * await device.launchApp('com.tetrip.testapp', { restart: true })
+   * await device.launchApp('com.tetrip.testapp', { extras: { onboarding: false } })
    */
   async launchApp(
     packageId: string,
@@ -893,7 +893,7 @@ export class Device {
    * Use `resetApp()` instead if you also want to wipe storage.
    *
    * @example
-   * await device.stopApp('com.nova.testapp')
+   * await device.stopApp('com.tetrip.testapp')
    */
   async stopApp(packageId: string): Promise<void> {
     return this.apps.stopApp(packageId)

@@ -1,4 +1,4 @@
-package com.nova.testapp
+package com.tetrip.testapp
 
 import android.os.Bundle
 import android.os.Handler

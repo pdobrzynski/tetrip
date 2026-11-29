@@ -22,7 +22,7 @@ test('login screen matches reference snapshot', async ({ device }) => {
 }, 20_000)
 
 test('login screen with text typed matches separate snapshot', async ({ device }) => {
-  await device.getById('input_email').type('user@nova.test')
+  await device.getById('input_email').type('user@tetrip.test')
   await device.hideKeyboard()
   await expect(device).toHaveView('login-screen-with-email')
 }, 20_000)
@@ -39,7 +39,7 @@ test('login error state matches snapshot', async ({ device }) => {
 // ── Dashboard screen ──────────────────────────────────────────────────────────
 
 test('gestures screen matches reference snapshot', async ({ device }) => {
-  await device.getById('input_email').type('user@nova.test')
+  await device.getById('input_email').type('user@tetrip.test')
   await device.getById('input_password').type('password123')
   await device.getById('btn_login').tap()
   await device.getByContentDesc('Dashboard screen').waitFor({ state: 'visible', timeout: 10_000 })

@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { Step } from '../types'
 import { formatBytes, networkLabel, routeSnippet } from '../api'
 import type { UINode } from '../core/adapter'
 import ScreenshotView from './ScreenshotView'
 import OverlayLayer from './OverlayLayer'
+import { Button } from './ui'
 
 type NaturalSize = { w: number; h: number }
 
@@ -27,6 +28,31 @@ export default function DetailPanel({
   onHoverNode,
 }: Props) {
   const [naturalSize, setNaturalSize] = useState<NaturalSize | null>(null)
+  const ssUrl = step ? (step.ssUrl ?? lastSsUrl) : null
+  const panelRef = useRef<HTMLDivElement>(null)
+  const shotRowRef = useRef<HTMLDivElement>(null)
+  const saveRef = useRef<HTMLDivElement>(null)
+  // Centre of the free space between the screenshot and the panel's right edge, or null when the
+  // button does not fit there and goes above the screenshot instead.
+  const [saveLeft, setSaveLeft] = useState<number | null>(null)
+
+  useLayoutEffect(() => {
+    const panel = panelRef.current
+    const row = shotRowRef.current
+    const img = row?.querySelector('img')
+    if (!panel || !row || !img) return
+    const place = () => {
+      const gapStart = img.getBoundingClientRect().right
+      const gapEnd = panel.getBoundingClientRect().left + panel.clientWidth
+      const fits = gapEnd - gapStart >= (saveRef.current?.offsetWidth ?? 0) + 24
+      setSaveLeft(fits ? (gapStart + gapEnd) / 2 - row.getBoundingClientRect().left : null)
+    }
+    place()
+    const observer = new ResizeObserver(place)
+    observer.observe(panel)
+    observer.observe(img)
+    return () => observer.disconnect()
+  }, [ssUrl])
 
   if (!step) {
     return (
@@ -38,6 +64,7 @@ export default function DetailPanel({
           justifyContent: 'center',
           color: 'var(--color-muted)',
           fontSize: 13,
+          background: 'var(--color-canvas)',
         }}
       >
         Select a step
@@ -45,8 +72,7 @@ export default function DetailPanel({
     )
   }
 
-  const ssUrl = step.ssUrl ?? lastSsUrl
-  const isFailShot = step.type === 'failure' || (!step.ssUrl && !!lastSsUrl)
+  const isFailShot = step.type === 'failure'
 
   function saveScreenshot() {
     if (!ssUrl) return
@@ -57,9 +83,24 @@ export default function DetailPanel({
   }
 
   return (
-    <div style={{ flex: 1, overflowY: 'auto', padding: '20px 32px' }}>
+    <div ref={panelRef} style={{ flex: 1, overflowY: 'auto', padding: '24px 32px', background: 'var(--color-canvas)' }}>
       {ssUrl && (
-        <div style={{ position: 'relative' }}>
+        <div ref={shotRowRef} style={{ position: 'relative', marginBottom: 20 }}>
+          <div
+            ref={saveRef}
+            style={
+              saveLeft === null
+                ? { width: 'fit-content', margin: '0 0 8px auto' }
+                : { position: 'absolute', top: 0, left: saveLeft, transform: 'translateX(-50%)' }
+            }
+          >
+            <Button small onClick={saveScreenshot} title="Save screenshot">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                <path d="M12 3v12m0 0-5-5m5 5 5-5M4 21h16" />
+              </svg>
+              Save JPG
+            </Button>
+          </div>
           <ScreenshotView image={ssUrl} isFailShot={isFailShot} onLoad={(w, h) => setNaturalSize({ w, h })}>
             <OverlayLayer
               nodes={nodes}
@@ -70,25 +111,6 @@ export default function DetailPanel({
               onHover={onHoverNode}
             />
           </ScreenshotView>
-          <button
-            onClick={saveScreenshot}
-            title="Save screenshot"
-            style={{
-              position: 'absolute',
-              top: 8,
-              right: 8,
-              padding: '3px 8px',
-              fontSize: 12,
-              background: 'rgba(var(--color-bg-rgb),0.75)',
-              color: 'var(--color-text)',
-              border: '1px solid var(--color-border)',
-              borderRadius: 3,
-              cursor: 'pointer',
-              backdropFilter: 'blur(4px)',
-            }}
-          >
-            Save JPG
-          </button>
         </div>
       )}
 
@@ -127,9 +149,9 @@ function StepFields({ step }: { step: Step }) {
                   display: 'block',
                   maxWidth: '100%',
                   maxHeight: 'min(72vh, 760px)',
-                  borderRadius: 6,
+                  borderRadius: 10,
                   border: '1px solid rgba(var(--color-fail-rgb),.4)',
-                  boxShadow: '0 0 16px rgba(var(--color-fail-rgb),.2)',
+                  boxShadow: 'var(--shadow-md)',
                 }}
               />
             </div>
@@ -224,29 +246,29 @@ function headerLines(headers: Record<string, string>): string {
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div style={{ marginBottom: 14 }}>
+    <div
+      style={{
+        maxWidth: 760,
+        margin: '0 auto 16px',
+        background: 'var(--color-surface)',
+        border: '1px solid var(--color-border)',
+        borderRadius: 12,
+        boxShadow: 'var(--shadow-sm)',
+        overflow: 'hidden',
+      }}
+    >
       <div
         style={{
-          fontSize: 10,
-          fontWeight: 700,
-          textTransform: 'uppercase',
-          letterSpacing: '.07em',
-          color: 'var(--color-muted)',
-          marginBottom: 6,
+          padding: '12px 16px',
+          fontSize: 13,
+          fontWeight: 600,
+          color: 'var(--color-text-strong)',
+          borderBottom: '1px solid var(--color-border)',
         }}
       >
         {title}
       </div>
-      <div
-        style={{
-          background: 'var(--color-surface)',
-          border: '1px solid var(--color-border)',
-          borderRadius: 6,
-          padding: '8px 12px',
-        }}
-      >
-        {children}
-      </div>
+      <div style={{ padding: '10px 16px 12px' }}>{children}</div>
     </div>
   )
 }
@@ -265,9 +287,9 @@ function formatTarget(raw: string): string {
 function Field({ k, v, highlight, pass }: { k: string; v: string; highlight?: boolean; pass?: boolean }) {
   const color = pass ? 'var(--color-pass)' : highlight ? 'var(--color-warn)' : 'var(--color-text)'
   return (
-    <div style={{ display: 'flex', gap: 10, padding: '2px 0', alignItems: 'baseline' }}>
-      <span style={{ color: 'var(--color-muted)', minWidth: 72, flexShrink: 0, fontSize: 11 }}>{k}</span>
-      <span style={{ fontFamily: 'monospace', fontSize: 11, wordBreak: 'break-all', whiteSpace: 'pre-wrap', color }}>
+    <div style={{ display: 'flex', gap: 12, padding: '4px 0', alignItems: 'baseline' }}>
+      <span style={{ color: 'var(--color-muted)', width: 112, flexShrink: 0, fontSize: 12 }}>{k}</span>
+      <span className="mono" style={{ fontSize: 12, wordBreak: 'break-all', whiteSpace: 'pre-wrap', color }}>
         {v}
       </span>
     </div>

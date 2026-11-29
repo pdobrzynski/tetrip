@@ -19,7 +19,7 @@ const ITEMS = { items: [{ id: 1, title: 'Remote item 1' }], hasMore: false }
 
 async function logIn(device: Device): Promise<void> {
   await device.route('POST /login', { json: { token: 't-123' } })
-  await device.getById('input_email').type('user@nova.test')
+  await device.getById('input_email').type('user@tetrip.test')
   await device.getById('input_password').type('password123')
   await device.getById('btn_login').tap()
   await device.getByContentDesc('Dashboard screen').waitFor({ timeout: 10_000 })

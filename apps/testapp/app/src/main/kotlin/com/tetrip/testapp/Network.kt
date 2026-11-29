@@ -1,4 +1,4 @@
-package com.nova.testapp
+package com.tetrip.testapp
 
 import com.google.gson.JsonParseException
 import com.google.gson.stream.MalformedJsonException
@@ -24,7 +24,7 @@ data class Item(val id: Int, val title: String)
 data class ItemsPage(val items: List<Item>?, val hasMore: Boolean)
 data class PushTokenRequest(val token: String)
 
-interface NovaApi {
+interface TetripApi {
     @POST("login") suspend fun login(@Body body: LoginRequest): LoginResponse
     @GET("items") suspend fun items(@Query("page") page: Int): ItemsPage
     @POST("push-token") suspend fun registerPushToken(@Body body: PushTokenRequest)
@@ -48,14 +48,14 @@ object Backend {
      */
     @Volatile var token: String? = null
 
-    private var _api: NovaApi? = null
+    private var _api: TetripApi? = null
 
     val enabled: Boolean get() = baseUrl != null
 
-    val api: NovaApi
+    val api: TetripApi
         get() = _api ?: create(baseUrl ?: error("Backend.baseUrl is not set")).also { _api = it }
 
-    private fun create(baseUrl: String): NovaApi {
+    private fun create(baseUrl: String): TetripApi {
         val client = OkHttpClient.Builder()
             .addInterceptor(AuthInterceptor())
             .addInterceptor(RetryOnServerErrorInterceptor())
@@ -66,7 +66,7 @@ object Backend {
             .client(client)
             .addConverterFactory(GsonConverterFactory.create())
             .build()
-            .create(NovaApi::class.java)
+            .create(TetripApi::class.java)
     }
 }
 

@@ -1,14 +1,6 @@
-import type { Step, StepType } from '../types'
+import type { Step } from '../types'
 import { actionLabel, networkLabel } from '../api'
-
-const TYPE_COLOR: Record<StepType, string> = {
-  action: '#4fb8e0',
-  nav: '#81c995',
-  perm: '#e0c04f',
-  system: '#c58af9',
-  net: '#8fd3f4',
-  failure: '#f28b82',
-}
+import { STEP_COLOR } from './ui'
 
 type Props = {
   steps: Step[]
@@ -20,29 +12,13 @@ type Props = {
 export default function Timeline({ steps, selected, totalMs, onSelect }: Props) {
   if (!steps.length) return null
   const safe = totalMs || 1
+  const cur = steps[selected]
 
   return (
-    <div style={{ padding: '0 16px 12px' }}>
+    <div style={{ padding: '4px 0 0' }}>
       <svg width="100%" height="40" style={{ display: 'block', cursor: 'pointer', overflow: 'visible' }}>
-        <defs>
-          <filter id="glow-accent" x="-20%" y="-20%" width="140%" height="140%">
-            <feGaussianBlur stdDeviation="3" result="blur" />
-            <feMerge>
-              <feMergeNode in="blur" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-          <filter id="glow-fail" x="-20%" y="-20%" width="140%" height="140%">
-            <feGaussianBlur stdDeviation="3" result="blur" />
-            <feMerge>
-              <feMergeNode in="blur" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-        </defs>
-
         {/* Background track */}
-        <rect x="0" y="14" width="100%" height="12" rx="3" fill="rgba(255,255,255,0.05)" />
+        <rect x="0" y="12" width="100%" height="14" rx="7" style={{ fill: 'var(--color-track)' }} />
 
         {/* Step segments */}
         {steps.map((step, i) => {
@@ -50,9 +26,7 @@ export default function Timeline({ steps, selected, totalMs, onSelect }: Props) 
           const durMs = next ? next.entry.ms - step.entry.ms : safe - step.entry.ms
           const x = (step.entry.ms / safe) * 100
           const w = Math.max(0.3, (durMs / safe) * 100)
-          const color = TYPE_COLOR[step.type]
           const isActive = i === selected
-          const filterId = step.type === 'failure' ? 'glow-fail' : 'glow-accent'
 
           return (
             <rect
@@ -60,12 +34,9 @@ export default function Timeline({ steps, selected, totalMs, onSelect }: Props) 
               x={`${x}%`}
               y={14}
               width={`${w}%`}
-              height={12}
-              rx={2}
-              fill={color}
-              opacity={isActive ? 1 : 0.4}
-              filter={isActive ? `url(#${filterId})` : undefined}
-              style={{ transition: 'opacity .15s' }}
+              height={10}
+              rx={3}
+              style={{ fill: STEP_COLOR[step.type], opacity: isActive ? 1 : 0.32, transition: 'opacity .15s' }}
               onClick={() => onSelect(i)}
             >
               <title>{stepTitle(step)}</title>
@@ -74,38 +45,32 @@ export default function Timeline({ steps, selected, totalMs, onSelect }: Props) 
         })}
 
         {/* Cursor needle */}
-        {(() => {
-          const cur = steps[selected]
-          if (!cur) return null
-          const x = (cur.entry.ms / safe) * 100
-          const color = TYPE_COLOR[cur.type]
-          return (
-            <g>
-              <line
-                x1={`${x}%`}
-                y1="8"
-                x2={`${x}%`}
-                y2="32"
-                stroke={color}
-                strokeWidth="2"
-                filter={`url(#${cur.type === 'failure' ? 'glow-fail' : 'glow-accent'})`}
-              />
-              <circle
-                cx={`${x}%`}
-                cy="20"
-                r="4"
-                fill={color}
-                filter={`url(#${cur.type === 'failure' ? 'glow-fail' : 'glow-accent'})`}
-              />
-            </g>
-          )
-        })()}
+        {cur && (
+          <g style={{ pointerEvents: 'none' }}>
+            <line
+              x1={`${(cur.entry.ms / safe) * 100}%`}
+              y1="6"
+              x2={`${(cur.entry.ms / safe) * 100}%`}
+              y2="32"
+              strokeWidth="2"
+              strokeLinecap="round"
+              style={{ stroke: 'var(--color-text-strong)' }}
+            />
+            <circle
+              cx={`${(cur.entry.ms / safe) * 100}%`}
+              cy="19"
+              r="5"
+              strokeWidth="2"
+              style={{ fill: STEP_COLOR[cur.type], stroke: 'var(--color-surface)' }}
+            />
+          </g>
+        )}
 
         {/* Time labels */}
-        <text x="0" y="38" fill="var(--color-muted)" fontSize="9">
+        <text x="0" y="40" fontSize="10" style={{ fill: 'var(--color-muted)' }}>
           0ms
         </text>
-        <text x="100%" y="38" textAnchor="end" fill="var(--color-muted)" fontSize="9">
+        <text x="100%" y="40" textAnchor="end" fontSize="10" style={{ fill: 'var(--color-muted)' }}>
           {totalMs}ms
         </text>
       </svg>

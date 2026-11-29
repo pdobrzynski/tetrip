@@ -32,6 +32,7 @@ import { TOKEN_HEADER } from './token.js'
 
 export type {
   ActionResult,
+  DragAction,
   QueryLocator,
   InteractRequest,
   InteractResult,

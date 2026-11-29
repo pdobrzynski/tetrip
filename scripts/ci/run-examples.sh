@@ -16,9 +16,9 @@ echo '--- focus ---'
 adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'
 adb shell dumpsys power | grep -E 'mWakefulness=|mHoldingDisplaySuspendBlocker'
 echo '--- testapp pid ---'
-adb shell pidof com.nova.testapp
+adb shell pidof com.tetrip.testapp
 echo '--- logcat ---'
-adb logcat -d -s tetrip:V AndroidRuntime:V ActivityManager:V ActivityTaskManager:V NovaPush:V FirebaseMessaging:V | tail -n 300
+adb logcat -d -s tetrip:V AndroidRuntime:V ActivityManager:V ActivityTaskManager:V TetripPush:V FirebaseMessaging:V | tail -n 300
 mkdir -p results
 adb exec-out screencap -p > results/failure-screen.png
 exit 1

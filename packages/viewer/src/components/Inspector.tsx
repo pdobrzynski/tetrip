@@ -2,8 +2,9 @@ import { useState } from 'react'
 import type { UINode, ActionRequest } from '../core/adapter'
 import type { TraceDiff, UITraceEntry } from '../types'
 import { suggestLocators } from '../core/locator-suggest'
+import { Button, Tab, Tabs, tint } from './ui'
 
-type Tab = 'nodes' | 'events'
+type ListTab = 'nodes' | 'events'
 
 // ── Default export - combined panel used by TraceViewer ───────────────────────
 
@@ -15,6 +16,8 @@ type Props = {
   onAction?: (action: ActionRequest) => void
   hoveredNodeId?: string | null
   onHoverNode?: (id: string | null) => void
+  /** A Network tab that opens the network panel below, rather than switching this panel. */
+  network?: { count: number; open: boolean; toggle: () => void }
 }
 
 export default function Inspector({
@@ -25,8 +28,9 @@ export default function Inspector({
   onAction,
   hoveredNodeId,
   onHoverNode,
+  network,
 }: Props) {
-  const [tab, setTab] = useState<Tab>('nodes')
+  const [tab, setTab] = useState<ListTab>('nodes')
   const selectedNode = nodes.find((n) => n.id === selectedNodeId) ?? null
 
   return (
@@ -41,35 +45,26 @@ export default function Inspector({
         background: 'var(--color-surface)',
       }}
     >
-      {/* Tab bar */}
-      <div style={{ display: 'flex', flexShrink: 0, borderBottom: '1px solid var(--color-border)' }}>
-        {(['nodes', 'events'] as Tab[]).map((t) => {
-          const active = t === tab
-          const label =
-            t === 'nodes'
-              ? `Nodes${nodes.length > 0 ? ` (${nodes.length})` : ''}`
-              : `Events${events.length > 0 ? ` (${events.length})` : ''}`
-          return (
-            <button
-              key={t}
-              onClick={() => setTab(t)}
-              style={{
-                padding: '6px 12px',
-                fontSize: 11,
-                cursor: 'pointer',
-                color: active ? 'var(--color-text)' : 'var(--color-muted)',
-                background: 'transparent',
-                border: 'none',
-                borderRight: '1px solid var(--color-border)',
-                borderBottom: active ? '2px solid var(--color-accent)' : '2px solid transparent',
-                marginBottom: -1,
-              }}
-            >
-              {label}
-            </button>
-          )
-        })}
-      </div>
+      {/* Tab bar - Network opens the panel below instead of switching this one */}
+      <Tabs style={{ height: 41 }}>
+        <Tab active={tab === 'nodes'} onClick={() => setTab('nodes')} count={nodes.length}>
+          Nodes
+        </Tab>
+        <Tab active={tab === 'events'} onClick={() => setTab('events')} count={events.length}>
+          Events
+        </Tab>
+        {network && (
+          <Tab
+            active={network.open}
+            onClick={network.toggle}
+            count={network.count}
+            trailing={<span style={{ marginLeft: 5, fontSize: 10 }}>{network.open ? '▾' : '▴'}</span>}
+            title={network.open ? 'Close the network panel' : 'Open the network panel below'}
+          >
+            Network
+          </Tab>
+        )}
+      </Tabs>
 
       {/* Top - scrollable list */}
       <div style={{ flex: 1, overflowY: 'auto', minHeight: 60, borderBottom: '1px solid var(--color-border)' }}>
@@ -142,7 +137,7 @@ export function AppSourcePanel({
   hoveredNodeId,
   onHoverNode,
 }: AppSourceProps) {
-  const [tab, setTab] = useState<Tab>('nodes')
+  const [tab, setTab] = useState<ListTab>('nodes')
 
   return (
     <div
@@ -158,34 +153,14 @@ export function AppSourcePanel({
     >
       <PanelHeader>App Source</PanelHeader>
 
-      <div style={{ display: 'flex', flexShrink: 0, borderBottom: '1px solid var(--color-border)' }}>
-        {(['nodes', 'events'] as Tab[]).map((t) => {
-          const active = t === tab
-          const label =
-            t === 'nodes'
-              ? `Nodes${nodes.length > 0 ? ` (${nodes.length})` : ''}`
-              : `Events${events.length > 0 ? ` (${events.length})` : ''}`
-          return (
-            <button
-              key={t}
-              onClick={() => setTab(t)}
-              style={{
-                padding: '6px 14px',
-                fontSize: 12,
-                cursor: 'pointer',
-                color: active ? 'var(--color-text)' : 'var(--color-muted)',
-                background: 'transparent',
-                border: 'none',
-                borderRight: '1px solid var(--color-border)',
-                borderBottom: active ? '2px solid var(--color-accent)' : '2px solid transparent',
-                marginBottom: -1,
-              }}
-            >
-              {label}
-            </button>
-          )
-        })}
-      </div>
+      <Tabs style={{ height: 41 }}>
+        <Tab active={tab === 'nodes'} onClick={() => setTab('nodes')} count={nodes.length}>
+          Nodes
+        </Tab>
+        <Tab active={tab === 'events'} onClick={() => setTab('events')} count={events.length}>
+          Events
+        </Tab>
+      </Tabs>
 
       <div style={{ flex: 1, overflowY: 'auto' }}>
         {tab === 'nodes' ? (
@@ -304,12 +279,8 @@ function TreeNode({
           height: 26,
           paddingLeft: 6 + depth * 14,
           paddingRight: 10,
-          background: active ? 'rgba(var(--color-accent-rgb),0.18)' : hovered ? 'var(--color-hover)' : 'transparent',
-          borderLeft: active
-            ? '2px solid var(--color-accent)'
-            : hovered
-              ? '2px solid rgba(var(--color-accent-rgb),0.4)'
-              : '2px solid transparent',
+          background: active ? 'var(--color-selected)' : hovered ? 'var(--color-hover)' : 'transparent',
+          borderLeft: active ? '2px solid var(--color-accent)' : '2px solid transparent',
           cursor: 'pointer',
           userSelect: 'none',
         }}
@@ -331,14 +302,22 @@ function TreeNode({
           {hasChildren ? (isExpanded ? '▼' : '▶') : ''}
         </span>
         <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          <span style={{ fontSize: 12, color: active ? 'var(--color-accent)' : 'var(--color-text)' }}>{typeLabel}</span>
+          <span
+            style={{
+              fontSize: 12,
+              fontWeight: active ? 600 : 400,
+              color: active ? 'var(--color-text-strong)' : 'var(--color-text)',
+            }}
+          >
+            {typeLabel}
+          </span>
           {shortId && (
             <span
               style={{
                 fontSize: 10,
-                color: active ? 'rgba(var(--color-accent-rgb),0.7)' : 'var(--color-accent)',
+                color: 'var(--color-accent)',
                 marginLeft: 5,
-                fontFamily: 'monospace',
+                fontFamily: 'ui-monospace, Menlo, Consolas, monospace',
               }}
             >
               #{shortId}
@@ -454,7 +433,7 @@ function NodeRow({
   onMouseEnter?: () => void
   onMouseLeave?: () => void
 }) {
-  const bg = active ? 'rgba(var(--color-accent-rgb),0.18)' : hovered ? 'var(--color-hover)' : 'transparent'
+  const bg = active ? 'var(--color-selected)' : hovered ? 'var(--color-hover)' : 'transparent'
   return (
     <button
       onClick={onClick}
@@ -467,11 +446,7 @@ function NodeRow({
         padding: '0 12px 0 16px',
         background: bg,
         border: 'none',
-        borderLeft: active
-          ? '2px solid var(--color-accent)'
-          : hovered
-            ? '2px solid rgba(var(--color-accent-rgb),0.4)'
-            : '2px solid transparent',
+        borderLeft: active ? '2px solid var(--color-accent)' : '2px solid transparent',
         cursor: 'pointer',
         color: 'inherit',
         display: 'flex',
@@ -486,7 +461,8 @@ function NodeRow({
           overflow: 'hidden',
           textOverflow: 'ellipsis',
           whiteSpace: 'nowrap',
-          color: active ? 'var(--color-accent)' : 'var(--color-text)',
+          color: active ? 'var(--color-text-strong)' : 'var(--color-text)',
+          fontWeight: active ? 600 : 400,
           flex: 1,
         }}
       >
@@ -527,7 +503,7 @@ function NodeProperties({ node }: { node: UINode }) {
   ].filter(Boolean) as string[]
 
   return (
-    <div style={{ padding: '6px 14px 10px' }}>
+    <div style={{ padding: '4px 16px 12px' }}>
       {rows.map(([k, v]) => (
         <div key={k} style={{ display: 'flex', justifyContent: 'space-between', padding: '3px 0', gap: 8 }}>
           <span style={{ color: 'var(--color-muted)', flexShrink: 0, fontSize: 12 }}>{k}</span>
@@ -550,11 +526,11 @@ function NodeProperties({ node }: { node: UINode }) {
             <span
               key={f}
               style={{
-                padding: '2px 6px',
-                borderRadius: 3,
-                fontSize: 10,
-                fontWeight: 600,
-                background: f === 'disabled' ? 'rgba(var(--color-fail-rgb),.12)' : 'rgba(var(--color-accent-rgb),.12)',
+                padding: '2px 8px',
+                borderRadius: 999,
+                fontSize: 11,
+                fontWeight: 500,
+                background: tint(f === 'disabled' ? 'var(--color-fail)' : 'var(--color-accent)', 12),
                 color: f === 'disabled' ? 'var(--color-fail)' : 'var(--color-accent)',
               }}
             >
@@ -571,11 +547,11 @@ function NodeProperties({ node }: { node: UINode }) {
               <span
                 key={a}
                 style={{
-                  padding: '2px 6px',
-                  borderRadius: 3,
-                  fontSize: 10,
-                  fontFamily: 'monospace',
-                  background: 'rgba(var(--color-pass-rgb),.12)',
+                  padding: '2px 8px',
+                  borderRadius: 999,
+                  fontSize: 11,
+                  fontFamily: 'ui-monospace, Menlo, Consolas, monospace',
+                  background: tint('var(--color-pass)', 12),
                   color: 'var(--color-pass)',
                 }}
               >
@@ -616,7 +592,7 @@ function LocatorSuggestions({ node, allNodes }: { node: UINode; allNodes: UINode
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            padding: '4px 14px',
+            padding: '4px 16px',
             gap: 6,
             background: 'transparent',
             cursor: 'pointer',
@@ -633,10 +609,10 @@ function LocatorSuggestions({ node, allNodes }: { node: UINode; allNodes: UINode
               gap: 6,
               flex: 1,
               minWidth: 0,
-              background: 'var(--color-bg)',
+              background: 'var(--color-surface2)',
               border: '1px solid var(--color-border)',
-              padding: '3px 8px',
-              borderRadius: 3,
+              padding: '5px 10px',
+              borderRadius: 8,
             }}
           >
             <span style={{ fontSize: 8, flexShrink: 0, color: s.unique ? 'var(--color-pass)' : 'var(--color-warn)' }}>
@@ -673,11 +649,11 @@ function shortClass(className: string): string {
 
 function eventColor(type: string): string {
   const t = type.toUpperCase()
-  if (t.includes('CLICK') || t.includes('TAP')) return '#81c995'
-  if (t.includes('TEXT') || t.includes('CHANGED') || t.includes('TYPE')) return '#e0c04f'
-  if (t.includes('ERROR')) return '#f28b82'
-  if (t.includes('FOCUS')) return '#4fb8e0'
-  return 'var(--color-text)'
+  if (t.includes('CLICK') || t.includes('TAP')) return 'var(--color-pass)'
+  if (t.includes('TEXT') || t.includes('CHANGED') || t.includes('TYPE')) return 'var(--color-warn)'
+  if (t.includes('ERROR')) return 'var(--color-fail)'
+  if (t.includes('FOCUS')) return 'var(--color-accent)'
+  return 'var(--color-text-strong)'
 }
 
 function EventList({ events }: { events: UITraceEntry[] }) {
@@ -696,11 +672,12 @@ function EventList({ events }: { events: UITraceEntry[] }) {
             key={i}
             style={{
               borderBottom: '1px solid var(--color-border)',
-              fontFamily: 'monospace',
+              fontFamily: 'ui-monospace, Menlo, Consolas, monospace',
               fontSize: 11,
+              padding: '3px 0',
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '4px 12px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '4px 14px' }}>
               <span style={{ color: 'var(--color-muted)', minWidth: 46, flexShrink: 0, fontSize: 10 }}>+{relMs}ms</span>
               <span style={{ color: eventColor(ev.type), fontWeight: 600 }}>{ev.type}</span>
               {source && (
@@ -763,7 +740,7 @@ function Pill({ on, label }: { on: boolean | undefined; label: string }) {
         borderRadius: 2,
         fontSize: 9,
         fontWeight: 600,
-        background: on ? 'rgba(var(--color-pass-rgb),.15)' : 'rgba(var(--color-fail-rgb),.15)',
+        background: tint(on ? 'var(--color-pass)' : 'var(--color-fail)', 15),
         color: on ? 'var(--color-pass)' : 'var(--color-fail)',
       }}
     >
@@ -841,19 +818,9 @@ function ActionPanel({
           onKeyDown={(e) => {
             if (e.key === 'Enter') submitType()
           }}
-          placeholder="type text…"
-          style={{
-            flex: 1,
-            fontSize: 12,
-            padding: '4px 8px',
-            background: 'var(--color-bg)',
-            color: 'var(--color-text)',
-            border: '1px solid var(--color-border)',
-            borderRadius: 3,
-            outline: 'none',
-          }}
-          onFocus={(e) => (e.currentTarget.style.borderColor = 'var(--color-accent)')}
-          onBlur={(e) => (e.currentTarget.style.borderColor = 'var(--color-border)')}
+          placeholder="Type text…"
+          className="t-input"
+          style={{ flex: 1, minWidth: 0 }}
         />
         <Btn disabled={!typeText.trim()} onClick={submitType}>
           ↵
@@ -880,33 +847,10 @@ function Btn({
   accent?: boolean
   onClick: () => void
 }) {
-  const bg = accent ? 'var(--color-accent-dim)' : 'var(--color-surface2)'
-  const bgHover = accent ? 'var(--color-accent-dim-hover)' : 'var(--color-border)'
-
   return (
-    <button
-      onClick={onClick}
-      disabled={disabled}
-      style={{
-        padding: square ? '4px 8px' : '4px 11px',
-        fontSize: 12,
-        background: bg,
-        border: '1px solid var(--color-border)',
-        borderRadius: 3,
-        cursor: disabled ? 'default' : 'pointer',
-        color: disabled ? 'var(--color-muted)' : 'var(--color-text)',
-        opacity: disabled ? 0.5 : 1,
-        transition: 'background .1s',
-      }}
-      onMouseEnter={(e) => {
-        if (!disabled) (e.currentTarget as HTMLElement).style.background = bgHover
-      }}
-      onMouseLeave={(e) => {
-        if (!disabled) (e.currentTarget as HTMLElement).style.background = bg
-      }}
-    >
+    <Button variant={accent ? 'primary' : undefined} icon={square} disabled={disabled} onClick={onClick}>
       {children}
-    </button>
+    </Button>
   )
 }
 
@@ -916,12 +860,13 @@ function PanelHeader({ children }: { children: React.ReactNode }) {
   return (
     <div
       style={{
-        padding: '10px 14px 8px',
-        fontSize: 11,
-        fontWeight: 700,
-        textTransform: 'uppercase',
-        letterSpacing: '.08em',
-        color: 'var(--color-muted)',
+        height: 41,
+        display: 'flex',
+        alignItems: 'center',
+        padding: '0 16px',
+        fontSize: 13,
+        fontWeight: 600,
+        color: 'var(--color-text-strong)',
         flexShrink: 0,
         borderBottom: '1px solid var(--color-border)',
       }}
@@ -935,11 +880,11 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
     <div
       style={{
-        padding: '8px 14px 4px',
+        padding: '14px 16px 6px',
         fontSize: 11,
-        fontWeight: 700,
+        fontWeight: 600,
         textTransform: 'uppercase',
-        letterSpacing: '.08em',
+        letterSpacing: '.06em',
         color: 'var(--color-muted)',
       }}
     >
@@ -949,9 +894,5 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
 }
 
 function EmptyState({ children }: { children: React.ReactNode }) {
-  return (
-    <div style={{ padding: '12px 14px', fontSize: 12, color: 'var(--color-muted)', fontStyle: 'italic' }}>
-      {children}
-    </div>
-  )
+  return <div style={{ padding: '14px 16px', fontSize: 12, color: 'var(--color-muted)' }}>{children}</div>
 }

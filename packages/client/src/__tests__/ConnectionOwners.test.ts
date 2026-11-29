@@ -8,7 +8,7 @@ const row = (local: number, remote: number, uid: number, st = '01') =>
 const row6 = (local: number, remote: number, uid: number) =>
   `   0: 0000000000000000FFFF00000100007F:${local.toString(16).toUpperCase()} 0000000000000000FFFF00000100007F:${remote.toString(16).toUpperCase()} 01 00000000:00000000 00:00000000 00000000 ${uid}        0 1 1 0`
 const PACKAGES =
-  'package:com.nova.testapp uid:10403\npackage:com.instagram.android uid:10312\npackage:a.shared uid:10500\npackage:b.shared uid:10500'
+  'package:com.tetrip.testapp uid:10403\npackage:com.instagram.android uid:10312\npackage:a.shared uid:10500\npackage:b.shared uid:10500'
 
 /** A fake device: the socket tables it returns, one per look. */
 function device(...tables: string[][]) {
@@ -38,7 +38,7 @@ describe('socket table parsing', () => {
 
   it('maps uids to packages, joining packages that share one', () => {
     const byUid = parsePackageUids(PACKAGES)
-    expect(byUid.get(10403)).toBe('com.nova.testapp')
+    expect(byUid.get(10403)).toBe('com.tetrip.testapp')
     expect(byUid.get(10500)).toBe('a.shared,b.shared')
   })
 })
@@ -46,14 +46,14 @@ describe('socket table parsing', () => {
 describe('ConnectionOwners', () => {
   it('names the app whose socket appeared with the connection', async () => {
     const { owners } = device([row(50001, 8765, 10403)], [row(50001, 8765, 10403), row(50002, 8765, 10312)])
-    expect(await owners.ownerOfNewConnection()).toBe('com.nova.testapp')
+    expect(await owners.ownerOfNewConnection()).toBe('com.tetrip.testapp')
     expect(await owners.ownerOfNewConnection()).toBe('com.instagram.android')
   })
 
   it('gives connections arriving together one look, and their common owner', async () => {
     const { owners, looks } = device([row(50001, 8765, 10403), row(50002, 8765, 10403)])
     const [a, b] = await Promise.all([owners.ownerOfNewConnection(), owners.ownerOfNewConnection()])
-    expect([a, b]).toEqual(['com.nova.testapp', 'com.nova.testapp'])
+    expect([a, b]).toEqual(['com.tetrip.testapp', 'com.tetrip.testapp'])
     expect(looks()).toBe(1)
   })
 

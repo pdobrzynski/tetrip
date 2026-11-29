@@ -13,7 +13,7 @@ import { makeTest, expect } from '../../packages/client/src/fixtures'
 import type { Device } from '../../packages/client/src/Device'
 import { APP, openAt, openScreen } from '../support/app'
 
-const POST_NOTIFICATION = 'com.nova.testapp.debug.POST_NOTIFICATION'
+const POST_NOTIFICATION = 'com.tetrip.testapp.debug.POST_NOTIFICATION'
 const NOTIFICATIONS = 'android.permission.POST_NOTIFICATIONS'
 
 // Each test starts with no notifications and the permission granted, on the dashboard.
@@ -37,7 +37,7 @@ test('tapping a notification in the shade opens its deep link', async ({ device 
   await device.broadcast(APP, POST_NOTIFICATION, {
     title: 'Order shipped',
     text: 'Your order #3 is on its way',
-    deeplink: 'nova://detail/3',
+    deeplink: 'tetrip://detail/3',
   })
 
   await device.openNotifications()

@@ -48,7 +48,7 @@ export class ItemsBackend {
         try {
           body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
         } catch {}
-        if (body.email !== 'user@nova.test' || body.password !== 'password123') {
+        if (body.email !== 'user@tetrip.test' || body.password !== 'password123') {
           return send(401, { error: 'invalid_credentials' })
         }
         return send(200, { token: `session-${++this.sessions}` })

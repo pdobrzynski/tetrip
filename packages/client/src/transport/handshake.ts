@@ -4,7 +4,7 @@ import { GrpcClient } from './GrpcClient.js'
 import { tokenFor } from './token.js'
 
 /** Protocol this client speaks. Bump together with the daemon's Protocol.VERSION. */
-export const PROTOCOL_VERSION = 4
+export const PROTOCOL_VERSION = 5
 
 const { version: CLIENT_VERSION } = createRequire(import.meta.url)('../../package.json') as { version: string }
 

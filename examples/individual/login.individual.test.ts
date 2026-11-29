@@ -66,21 +66,21 @@ test('filter() narrows a className locator to the Log in label', async ({ device
 }, 15_000)
 
 test('locator() with multiple fields matches after typing', async ({ device }) => {
-  await device.getById('input_email').type('user@nova.test')
+  await device.getById('input_email').type('user@tetrip.test')
   const el = device.locator({ resourceId: 'input_email' })
-  await expect(el).toHaveText('user@nova.test')
+  await expect(el).toHaveText('user@tetrip.test')
 }, 15_000)
 
 // ── Type, clear, value assertions ─────────────────────────────────────────────
 
 test('toHaveValue reflects typed text', async ({ device }) => {
-  await device.getById('input_email').type('user@nova.test')
-  await expect(device.getById('input_email')).toHaveText('user@nova.test')
+  await device.getById('input_email').type('user@tetrip.test')
+  await expect(device.getById('input_email')).toHaveText('user@tetrip.test')
 }, 15_000)
 
 test('clearText empties the field', async ({ device }) => {
   const email = device.getById('input_email')
-  await email.type('user@nova.test')
+  await email.type('user@tetrip.test')
   await email.clearText()
   await expect(email).toHaveText('')
 }, 20_000)
@@ -121,7 +121,7 @@ test('login button is disabled with empty fields', async ({ device }) => {
 }, 15_000)
 
 test('login button enables once both fields are filled', async ({ device }) => {
-  await device.getById('input_email').type('user@nova.test')
+  await device.getById('input_email').type('user@tetrip.test')
   await expect(device.getById('btn_login')).toBeDisabled()
   await device.getById('input_password').type('password123')
   await expect(device.getById('btn_login')).toBeEnabled()

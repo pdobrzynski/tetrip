@@ -1,5 +1,5 @@
 // Login screen - locators, type/clear, value assertions.
-// Targets the tetrip reference test app (com.nova.testapp).
+// Targets the tetrip reference test app (com.tetrip.testapp).
 
 import { makeTest, expect } from '@tetrip/client/fixtures'
 
@@ -7,7 +7,7 @@ import { makeTest, expect } from '@tetrip/client/fixtures'
 // whatever an earlier test did.
 const test = makeTest({
   reset: async (device) => {
-    await device.resetApp('com.nova.testapp')
+    await device.resetApp('com.tetrip.testapp')
     await device.getById('input_email').waitFor({ timeout: 15_000 })
   },
 })
@@ -21,13 +21,13 @@ test('Log in button is found by visible text', async ({ device }) => {
 }, 30_000)
 
 test('typing fills the email field', async ({ device }) => {
-  await device.getById('input_email').type('user@nova.test')
-  await expect(device.getById('input_email')).toHaveText('user@nova.test')
+  await device.getById('input_email').type('user@tetrip.test')
+  await expect(device.getById('input_email')).toHaveText('user@tetrip.test')
 }, 30_000)
 
 test('clearText empties the field', async ({ device }) => {
   const email = device.getById('input_email')
-  await email.type('user@nova.test')
+  await email.type('user@tetrip.test')
   await email.clearText()
   await expect(email).toHaveText('')
 }, 30_000)
@@ -41,7 +41,7 @@ test('wrong credentials shows an error', async ({ device }) => {
 
 test('login button is disabled until both fields are filled', async ({ device }) => {
   await expect(device.getById('btn_login')).toBeDisabled()
-  await device.getById('input_email').type('user@nova.test')
+  await device.getById('input_email').type('user@tetrip.test')
   await expect(device.getById('btn_login')).toBeDisabled()
   await device.getById('input_password').type('password123')
   await expect(device.getById('btn_login')).toBeEnabled()

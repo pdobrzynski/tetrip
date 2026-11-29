@@ -5,7 +5,7 @@
 
 import type { Device } from '../../packages/client/src/Device'
 
-export const APP = 'com.nova.testapp'
+export const APP = 'com.tetrip.testapp'
 
 /**
  * Dismisses a permission dialog left open by an earlier test. It belongs to the
@@ -30,14 +30,14 @@ export async function closeSystemAnrs(device: Device): Promise<void> {
 }
 
 /**
- * Cold-starts the app straight on `screen` through its `nova://open/<screen>`
+ * Cold-starts the app straight on `screen` through its `tetrip://open/<screen>`
  * link, with the dashboard behind it as after a login - much faster than logging
  * in. Resolves once `screenId` is on screen.
  */
 export async function openAt(device: Device, screen: string, screenId: string): Promise<void> {
   await dismissLeftoverDialog(device)
   await device.stopApp(APP)
-  await device.openDeepLink(`nova://open/${screen}`, APP)
+  await device.openDeepLink(`tetrip://open/${screen}`, APP)
   await device.getById(screenId).waitFor({ timeout: 15_000 })
 }
 
@@ -60,7 +60,7 @@ export async function openLoggedIn(device: Device, token: string): Promise<void>
 
 /** Logs in from the login screen; resolves on the dashboard. */
 export async function login(device: Device): Promise<void> {
-  await device.getById('input_email').type('user@nova.test')
+  await device.getById('input_email').type('user@tetrip.test')
   await device.getById('input_password').type('password123')
   await device.getById('btn_login').tap()
   await device.getByContentDesc('Dashboard screen').waitFor({ timeout: 10_000 })

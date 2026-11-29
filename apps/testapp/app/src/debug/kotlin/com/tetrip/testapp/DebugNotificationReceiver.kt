@@ -1,4 +1,4 @@
-package com.nova.testapp
+package com.tetrip.testapp
 
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -7,8 +7,8 @@ import android.content.Intent
 /**
  * Debug builds only: lets tests post the app's own notifications.
  *
- *   adb shell am broadcast -p com.nova.testapp -a com.nova.testapp.debug.POST_NOTIFICATION \
- *     --es title "Order shipped" --es text "On its way" --es channel orders --es deeplink nova://detail/3
+ *   adb shell am broadcast -p com.tetrip.testapp -a com.tetrip.testapp.debug.POST_NOTIFICATION \
+ *     --es title "Order shipped" --es text "On its way" --es channel orders --es deeplink tetrip://detail/3
  */
 class DebugNotificationReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {

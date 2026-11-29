@@ -42,16 +42,16 @@ export default function OverlayLayer({ nodes, naturalSize, selectedNodeId, hover
         const isSelected = node.id === selectedNodeId
         const isHovered = node.id === hoveredNodeId && !isSelected
 
-        let border = '1px solid rgba(255,255,255,0.08)'
+        let border = '1px solid rgba(127,127,127,0.18)'
         let background = 'transparent'
         let boxShadow = 'none'
 
         if (isSelected) {
-          border = 'px solid var(--color-accent)'
+          border = '2px solid var(--color-accent)'
           background = 'rgba(var(--color-accent-rgb),0.15)'
           boxShadow = '0 0 0 1px rgba(var(--color-accent-rgb),0.3)'
         } else if (isHovered) {
-          border = 'px solid var(--color-accent)'
+          border = '1px solid var(--color-accent)'
           background = 'rgba(var(--color-accent-rgb),0.08)'
         }
 
@@ -85,8 +85,9 @@ export default function OverlayLayer({ nodes, naturalSize, selectedNodeId, hover
                   fontSize: 10,
                   lineHeight: '16px',
                   padding: '0 5px',
-                  background: 'var(--color-accent)',
-                  color: 'var(--color-bg)',
+                  background: 'var(--color-primary)',
+                  color: 'var(--color-on-primary)',
+                  borderRadius: '0 0 4px 0',
                   fontWeight: 500,
                   whiteSpace: 'nowrap',
                   pointerEvents: 'none',

@@ -125,8 +125,8 @@ describe('launch helpers', () => {
 
   it('reads the launcher activity from resolve-activity output', () => {
     const out =
-      'priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=false\ncom.nova.testapp/.MainActivity\n'
-    expect(parseResolvedActivity(out)).toBe('com.nova.testapp/.MainActivity')
+      'priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=false\ncom.tetrip.testapp/.MainActivity\n'
+    expect(parseResolvedActivity(out)).toBe('com.tetrip.testapp/.MainActivity')
     expect(parseResolvedActivity('No activity found\n')).toBeNull()
   })
 
@@ -142,9 +142,9 @@ describe('app info', () => {
     'Activity Resolver Table:',
     '  Non-Data Actions:',
     '      android.intent.action.MAIN:',
-    '        27e86cc com.nova.testapp/.MainActivity filter 1',
+    '        27e86cc com.tetrip.testapp/.MainActivity filter 1',
     'Packages:',
-    '  Package [com.nova.testapp] (8be8e8):',
+    '  Package [com.tetrip.testapp] (8be8e8):',
     '    versionCode=2 minSdk=28 targetSdk=34',
     '    versionName=2.0',
     '    flags=[ DEBUGGABLE HAS_CODE ALLOW_CLEAR_USER_DATA ]',
@@ -157,8 +157,8 @@ describe('app info', () => {
   ].join('\n')
 
   it('reads version, flags and installer from the package section only', () => {
-    expect(parseAppInfo('com.nova.testapp', dumpsys)).toEqual({
-      packageName: 'com.nova.testapp',
+    expect(parseAppInfo('com.tetrip.testapp', dumpsys)).toEqual({
+      packageName: 'com.tetrip.testapp',
       versionCode: 2,
       versionName: '2.0',
       debuggable: true,

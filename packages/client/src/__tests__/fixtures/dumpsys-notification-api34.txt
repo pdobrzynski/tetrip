@@ -1,18 +1,18 @@
 Current Notification Manager state:
   Notification List:
-    NotificationRecord(0x02367b98: pkg=com.nova.testapp user=UserHandle{0} id=1 tag=null importance=4 key=0|com.nova.testapp|1|null|10190: Notification(channel=orders shortcut=null contentView=null vibrate=null sound=null defaults=0x0 flags=0x10 color=0x00000000 vis=PRIVATE))
+    NotificationRecord(0x02367b98: pkg=com.tetrip.testapp user=UserHandle{0} id=1 tag=null importance=4 key=0|com.tetrip.testapp|1|null|10190: Notification(channel=orders shortcut=null contentView=null vibrate=null sound=null defaults=0x0 flags=0x10 color=0x00000000 vis=PRIVATE))
       uid=10190 userId=0
-      opPkg=com.nova.testapp
-      icon=Icon(typ=RESOURCE pkg=com.nova.testapp id=0x0108009b)
+      opPkg=com.tetrip.testapp
+      icon=Icon(typ=RESOURCE pkg=com.tetrip.testapp id=0x0108009b)
       flags=0x10
       originalFlags=0x10
       pri=0
-      key=0|com.nova.testapp|1|null|10190
+      key=0|com.tetrip.testapp|1|null|10190
       seen=true
-      groupKey=0|com.nova.testapp|g:ranker_group
+      groupKey=0|com.tetrip.testapp|g:ranker_group
       notification=
             fullscreenIntent=null
-            contentIntent=PendingIntent{a6b1ff1: PendingIntentRecord{cdb52f4 com.nova.testapp startActivity (allowlist: bd427bb:+30s0ms/0/NOTIFICATION_SERVICE/NotificationManagerService)}}
+            contentIntent=PendingIntent{a6b1ff1: PendingIntentRecord{cdb52f4 com.tetrip.testapp startActivity (allowlist: bd427bb:+30s0ms/0/NOTIFICATION_SERVICE/NotificationManagerService)}}
             deleteIntent=null
             number=0
             groupAlertBehavior=0
@@ -32,7 +32,7 @@ Current Notification Manager state:
                 android.text=String (Your order #3 (big) is on its way)
                 android.progress=Integer (0)
                 android.progressMax=Integer (0)
-                android.appInfo=ApplicationInfo (ApplicationInfo{8be37d6 com.nova.testapp})
+                android.appInfo=ApplicationInfo (ApplicationInfo{8be37d6 com.tetrip.testapp})
                 android.showWhen=Boolean (true)
                 android.largeIcon=null
                 android.infoText=null
@@ -176,19 +176,19 @@ Current Notification Manager state:
       mAdjustments=[]
       shortcut=1 found valid? true
       mUserVisOverride=-1000
-    NotificationRecord(0x03852a57: pkg=com.nova.testapp user=UserHandle{0} id=2147483647 tag=ranker_group importance=2 key=0|com.nova.testapp|2147483647|ranker_group|10190|ranker_group: Notification(channel=promos shortcut=null contentView=null vibrate=null sound=null defaults=0x0 flags=0x710 color=0x00000000 groupKey=ranker_group vis=PRIVATE))
+    NotificationRecord(0x03852a57: pkg=com.tetrip.testapp user=UserHandle{0} id=2147483647 tag=ranker_group importance=2 key=0|com.tetrip.testapp|2147483647|ranker_group|10190|ranker_group: Notification(channel=promos shortcut=null contentView=null vibrate=null sound=null defaults=0x0 flags=0x710 color=0x00000000 groupKey=ranker_group vis=PRIVATE))
       uid=10190 userId=0
-      opPkg=com.nova.testapp
-      icon=Icon(typ=RESOURCE pkg=com.nova.testapp id=0x0108009b)
+      opPkg=com.tetrip.testapp
+      icon=Icon(typ=RESOURCE pkg=com.tetrip.testapp id=0x0108009b)
       flags=0x710
       originalFlags=0x710
       pri=0
-      key=0|com.nova.testapp|2147483647|ranker_group|10190|ranker_group
+      key=0|com.tetrip.testapp|2147483647|ranker_group|10190|ranker_group
       seen=false
-      groupKey=0|com.nova.testapp|g:ranker_group
+      groupKey=0|com.tetrip.testapp|g:ranker_group
       notification=
             fullscreenIntent=null
-            contentIntent=PendingIntent{8e3b944: PendingIntentRecord{d91848d com.nova.testapp startActivity}}
+            contentIntent=PendingIntent{8e3b944: PendingIntentRecord{d91848d com.tetrip.testapp startActivity}}
             deleteIntent=null
             number=0
             groupAlertBehavior=2
@@ -202,7 +202,7 @@ Current Notification Manager state:
             timeout=unknown
             extras={
                 android.reduced.images=Boolean (true)
-                android.appInfo=ApplicationInfo (ApplicationInfo{a00ca2d com.nova.testapp})
+                android.appInfo=ApplicationInfo (ApplicationInfo{a00ca2d com.tetrip.testapp})
             }
       publicNotification=
             None
@@ -240,19 +240,19 @@ Current Notification Manager state:
       mAdjustments=[]
       shortcut=null found valid? false
       mUserVisOverride=-1000
-    NotificationRecord(0x0bbdfb62: pkg=com.nova.testapp user=UserHandle{0} id=2 tag=null importance=2 key=0|com.nova.testapp|2|null|10190: Notification(channel=promos shortcut=null contentView=null vibrate=null sound=null defaults=0x0 flags=0x10 color=0x00000000 vis=PRIVATE))
+    NotificationRecord(0x0bbdfb62: pkg=com.tetrip.testapp user=UserHandle{0} id=2 tag=null importance=2 key=0|com.tetrip.testapp|2|null|10190: Notification(channel=promos shortcut=null contentView=null vibrate=null sound=null defaults=0x0 flags=0x10 color=0x00000000 vis=PRIVATE))
       uid=10190 userId=0
-      opPkg=com.nova.testapp
-      icon=Icon(typ=RESOURCE pkg=com.nova.testapp id=0x0108009b)
+      opPkg=com.tetrip.testapp
+      icon=Icon(typ=RESOURCE pkg=com.tetrip.testapp id=0x0108009b)
       flags=0x10
       originalFlags=0x10
       pri=0
-      key=0|com.nova.testapp|2|null|10190
+      key=0|com.tetrip.testapp|2|null|10190
       seen=false
-      groupKey=0|com.nova.testapp|g:ranker_group
+      groupKey=0|com.tetrip.testapp|g:ranker_group
       notification=
             fullscreenIntent=null
-            contentIntent=PendingIntent{24814f3: PendingIntentRecord{35f1dbf com.nova.testapp startActivity (allowlist: bd427bb:+30s0ms/0/NOTIFICATION_SERVICE/NotificationManagerService)}}
+            contentIntent=PendingIntent{24814f3: PendingIntentRecord{35f1dbf com.tetrip.testapp startActivity (allowlist: bd427bb:+30s0ms/0/NOTIFICATION_SERVICE/NotificationManagerService)}}
             deleteIntent=null
             number=0
             groupAlertBehavior=0
@@ -272,7 +272,7 @@ Current Notification Manager state:
                 android.text=String ()
                 android.progress=Integer (0)
                 android.progressMax=Integer (0)
-                android.appInfo=ApplicationInfo (ApplicationInfo{a00ca2d com.nova.testapp})
+                android.appInfo=ApplicationInfo (ApplicationInfo{a00ca2d com.tetrip.testapp})
                 android.showWhen=Boolean (true)
                 android.largeIcon=null
                 android.infoText=null

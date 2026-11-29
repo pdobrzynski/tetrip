@@ -1,4 +1,4 @@
-package com.nova.testapp
+package com.tetrip.testapp
 
 import android.content.Context
 import androidx.compose.material3.AlertDialog
@@ -21,7 +21,7 @@ import androidx.compose.ui.platform.testTag
  *   first start, and shows "What's new in 2.0" once after an update.
  */
 object Favorites {
-    private const val PREFS = "nova"
+    private const val PREFS = "tetrip"
     private const val V1_KEY = "favorites"
     private const val V2_KEY = "favorite_ids"
     private const val LAST_VERSION_KEY = "last_version_code"

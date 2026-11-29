@@ -69,6 +69,6 @@ test('locking and unlocking the screen pauses and resumes the app', async ({ dev
 }, 30_000)
 
 test('a deep link opens the detail screen', async ({ device }) => {
-  await device.openDeepLink('nova://detail/3', APP)
+  await device.openDeepLink('tetrip://detail/3', APP)
   await expect(device.getById('screen_detail')).toHaveText('Detail: 3')
 }, 30_000)

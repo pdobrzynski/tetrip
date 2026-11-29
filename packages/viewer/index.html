@@ -5,6 +5,14 @@
     <link rel="icon" type="image/svg+xml" href="/logo.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Tetrip Traces</title>
+    <script>
+      // Set the theme before the first paint; src/theme.ts takes over once the app loads.
+      try {
+        var t = localStorage.getItem('tetrip.theme')
+        if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+        document.documentElement.dataset.theme = t
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

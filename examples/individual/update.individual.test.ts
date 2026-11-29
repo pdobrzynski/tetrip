@@ -29,7 +29,7 @@ afterAll(async () => {
 }, 180_000)
 
 async function favorite(device: Device, id: number): Promise<void> {
-  await device.openDeepLink(`nova://detail/${id}`, APP)
+  await device.openDeepLink(`tetrip://detail/${id}`, APP)
   await expect(device.getById('screen_detail')).toHaveText(`Detail: ${id}`)
   await device.idle()
   await device.getById('btn_favorite').tap()

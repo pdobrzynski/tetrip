@@ -9,16 +9,14 @@ type Props = {
   cursorMs?: number
 }
 
-// Swimlane palette - kept distinct from the hero timeline's step colors so a
-// glance can tell trace steps from diag events. Greens and oranges show up
-// well against the dark background.
+// Swimlane palette - theme variables, so each lane reads in light and dark.
 const LANE_COLOR: Record<string, string> = {
-  action: '#4fb8e0',
-  a11y: '#c58af9',
-  tree: '#e0c04f',
-  wait: '#81c995',
-  locator: '#e0774f',
-  batch: '#f28b82',
+  action: 'var(--color-accent)',
+  a11y: 'var(--color-purple)',
+  tree: 'var(--color-warn)',
+  wait: 'var(--color-pass)',
+  locator: 'var(--color-accent-warm)',
+  batch: 'var(--color-fail)',
 }
 
 // Lane name → category number sets (matches DiagCategory in diag-types).
@@ -62,9 +60,19 @@ export default function DiagnosticsTimeline({ bundle, totalMs, cursorMs }: Props
   const totalHeight = LANE_CATEGORIES.length * (LANE_HEIGHT + LANE_GAP)
 
   return (
-    <div style={{ padding: '8px 16px 4px', borderTop: '1px solid rgba(255,255,255,0.05)' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-        <span style={{ fontSize: 11, color: 'var(--color-muted)', letterSpacing: '.05em' }}>DIAGNOSTICS</span>
+    <div style={{ padding: '10px 0 4px', marginTop: 8, borderTop: '1px solid var(--color-border)' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+        <span
+          style={{
+            fontSize: 11,
+            fontWeight: 600,
+            color: 'var(--color-muted)',
+            letterSpacing: '.06em',
+            textTransform: 'uppercase',
+          }}
+        >
+          Diagnostics
+        </span>
         <span style={{ fontSize: 11, color: 'var(--color-muted)' }}>
           {bundle.events.length} events · daemon offset {bundle.header.daemonMonoOffsetNs ?? 'unknown'}ns
         </span>
@@ -81,16 +89,15 @@ export default function DiagnosticsTimeline({ bundle, totalMs, cursorMs }: Props
                 y={y}
                 width={`calc(100% - ${LEFT_LABEL_W}px)`}
                 height={LANE_HEIGHT}
-                rx={2}
-                fill="rgba(255,255,255,0.03)"
+                rx={6}
+                style={{ fill: 'var(--color-track)' }}
               />
               <text
-                x={LEFT_LABEL_W - 6}
+                x={LEFT_LABEL_W - 8}
                 y={y + LANE_HEIGHT / 2 + 3}
                 textAnchor="end"
                 fontSize="10"
-                fill={LANE_COLOR[lane.id]}
-                style={{ letterSpacing: '.04em' }}
+                style={{ fill: LANE_COLOR[lane.id], letterSpacing: '.04em', fontWeight: 500 }}
               >
                 {lane.label}
               </text>
@@ -105,9 +112,9 @@ export default function DiagnosticsTimeline({ bundle, totalMs, cursorMs }: Props
             x2={`calc(${LEFT_LABEL_W}px + ${(cursorMs / safe) * 100}% * (1 - ${LEFT_LABEL_W}px / 100%))`}
             y1={0}
             y2={totalHeight}
-            stroke="rgba(var(--color-accent-rgb),0.4)"
             strokeWidth="1"
             strokeDasharray="3 3"
+            style={{ stroke: 'var(--color-text-strong)', opacity: 0.5 }}
           />
         )}
 
@@ -139,9 +146,8 @@ export default function DiagnosticsTimeline({ bundle, totalMs, cursorMs }: Props
                     x2={x2}
                     y1={y}
                     y2={y}
-                    stroke={LANE_COLOR[lane.id]}
                     strokeWidth={isSelected ? 2 : 1}
-                    opacity={isSelected ? 1 : 0.35}
+                    style={{ stroke: LANE_COLOR[lane.id], opacity: isSelected ? 1 : 0.35 }}
                   />
                 )
               })}
@@ -164,9 +170,7 @@ export default function DiagnosticsTimeline({ bundle, totalMs, cursorMs }: Props
                     cx={x}
                     cy={y}
                     r={isSelected ? MARKER_R + 2 : MARKER_R}
-                    fill={LANE_COLOR[lane.id]}
-                    opacity={isSelected ? 1 : 0.75}
-                    style={{ cursor: 'pointer' }}
+                    style={{ fill: LANE_COLOR[lane.id], opacity: isSelected ? 1 : 0.75, cursor: 'pointer' }}
                     onMouseEnter={() => setHoveredKey(e._key)}
                     onMouseLeave={() => setHoveredKey(null)}
                     onClick={() => setSelectedKey(e._key === selectedKey ? null : e._key)}
@@ -180,10 +184,10 @@ export default function DiagnosticsTimeline({ bundle, totalMs, cursorMs }: Props
         })}
 
         {/* Time axis labels */}
-        <text x={LEFT_LABEL_W} y={totalHeight + 12} fill="var(--color-muted)" fontSize="9">
+        <text x={LEFT_LABEL_W} y={totalHeight + 12} fontSize="10" style={{ fill: 'var(--color-muted)' }}>
           0ms
         </text>
-        <text x="100%" y={totalHeight + 12} textAnchor="end" fill="var(--color-muted)" fontSize="9">
+        <text x="100%" y={totalHeight + 12} textAnchor="end" fontSize="10" style={{ fill: 'var(--color-muted)' }}>
           {totalMs}ms
         </text>
       </svg>

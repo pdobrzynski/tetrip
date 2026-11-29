@@ -1,6 +1,6 @@
 import { GrpcClient } from '../transport/GrpcClient.js'
 import { TreeCache } from '../state/TreeCache.js'
-import { LocatorQuery } from '../Locator.js'
+import { LocatorQuery, toQueryLocator } from '../Locator.js'
 import { AccessibilityNode } from '../state/StateDetector.js'
 import { UIEvent } from './EventStream.js'
 import { callerStack, userError } from '../utils/userError.js'
@@ -157,9 +157,8 @@ export class PermissionDialog {
   ): Promise<boolean> {
     await this.treeCache.get()
     for (const query of queries) {
-      const node = this.treeCache.query(query)[0]
-      if (node) {
-        const error = await this.tap(node)
+      if (this.treeCache.query(query).length > 0) {
+        const error = await this.tap(query)
         if (error === null) return true
         if (throws) throw userError(`PermissionDialog: tapping ${JSON.stringify(query)} failed - ${error}`, stack)
         return false
@@ -175,17 +174,20 @@ export class PermissionDialog {
   }
 
   /**
-   * Clicks `node` through accessibility rather than with a touch: the dialog's
-   * window animates in (scales, or slides up on Samsung) while the tree already
-   * reports its final bounds, so a touch there lands on another button.
+   * Clicks the button `query` matches through accessibility rather than with a
+   * touch: the dialog's window animates in (scales, or slides up on Samsung)
+   * while the tree already reports its final bounds, so a touch there lands on
+   * another button. By query, not by the node's key: the daemon resolves it on
+   * every read, and Samsung's dialog lays itself out again after it appears,
+   * which moves its buttons to other tree paths.
    *
    * Returns null once the click is done, else the daemon's error. A click that
    * closes the dialog can take its window away before Android reports the
    * result, which then reads as failed: the dialog being gone counts as done.
    */
-  private async tap(node: AccessibilityNode): Promise<string | null> {
+  private async tap(query: LocatorQuery): Promise<string | null> {
     const res = await this.grpc.interact({
-      node_key: node.node_key,
+      query: toQueryLocator(query)!,
       click: true,
       scroll_into_view: false,
       wait: undefined,
@@ -243,15 +245,19 @@ export function detectPermissionDialog(
     (event.destination != null &&
       PERMISSION_WINDOW_SUBSTRINGS.some((p) => event.destination!.toLowerCase().includes(p)))
 
-  if (!isPermissionWindow) {
-    const isDialog = added.some((d) =>
-      PERMISSION_CONTROLLER_PATTERNS.some((p) => (d.node?.resource_id ?? d.key).includes(p))
-    )
-    if (!isDialog) return null
-  }
+  const controllerNodes = added.filter((d) =>
+    PERMISSION_CONTROLLER_PATTERNS.some((p) => (d.node?.resource_id ?? d.key).includes(p))
+  )
+  if (!isPermissionWindow && controllerNodes.length === 0) return null
 
+  // The same event can re-add the app screen behind the dialog; its texts
+  // ("Camera", …) must not decide which permission the dialog asks for.
+  const dialogWindows = new Set(
+    controllerNodes.map((d) => d.node?.window_id).filter((id): id is number => id != null && id >= 0)
+  )
   const addedText = added
     .filter((d) => d.node?.text)
+    .filter((d) => dialogWindows.size === 0 || dialogWindows.has(d.node.window_id ?? -1))
     .map((d) => d.node.text.toLowerCase())
     .join(' ')
 

@@ -8,7 +8,7 @@ import { Device } from './Device.js'
 import { ApiResponse, bodyPreview } from './api/RequestClient.js'
 import { userError } from './utils/userError.js'
 import { slug } from './utils/slug.js'
-import { CAPTURE_VIEW, RECORD_ACTION, WAIT_FOR_NODE, getTestFilepath } from './internal.js'
+import { CAPTURE_VIEW, RECORD_ACTION, WAIT_FOR_CONTROL, WAIT_FOR_NODE, getTestFilepath } from './internal.js'
 import { PNG } from 'pngjs'
 import pixelmatch from 'pixelmatch'
 import jpeg from 'jpeg-js'
@@ -58,13 +58,16 @@ class LocatorAssert {
     )
   }
 
-  /** Retries until the element is enabled. */
+  /**
+   * Retries until the element is enabled. Like `toBeChecked`, reads the state
+   * of the control the element belongs to.
+   */
   toBeEnabled(opts: AssertOptions = {}): Promise<void> {
     const stack = callerStack()
     const name = this.negated ? 'not.toBeEnabled' : 'toBeEnabled'
     return this.assert(name, stack, () =>
-      this.retryNode(
-        (node) => node !== undefined && (this.negated ? !node.enabled : node.enabled),
+      this.retryControl(
+        (control) => control !== undefined && (this.negated ? !control.enabled : control.enabled),
         opts.timeout ?? DEFAULT_TIMEOUT,
         name,
         stack
@@ -72,13 +75,13 @@ class LocatorAssert {
     )
   }
 
-  /** Retries until the element is disabled. */
+  /** Retries until the element is disabled - the control it belongs to, as in `toBeChecked`. */
   toBeDisabled(opts: AssertOptions = {}): Promise<void> {
     const stack = callerStack()
     const name = this.negated ? 'not.toBeDisabled' : 'toBeDisabled'
     return this.assert(name, stack, () =>
-      this.retryNode(
-        (node) => node !== undefined && (this.negated ? node.enabled : !node.enabled),
+      this.retryControl(
+        (control) => control !== undefined && (this.negated ? control.enabled : !control.enabled),
         opts.timeout ?? DEFAULT_TIMEOUT,
         name,
         stack
@@ -87,41 +90,48 @@ class LocatorAssert {
   }
 
   /**
-   * Retries until the element's checked state matches.
+   * Retries until the element's checked state matches. The state is read from
+   * the control the element belongs to - the node a screen reader stops on -
+   * so the label of a Compose checkbox row, radio option or toggle card can
+   * be the locator. That control must be checkable, in every form of the
+   * assertion: on anything else it fails rather than reading "not checked".
    *
    * @example
    * await expect(toggle).toBeChecked()
-   * await expect(toggle).toBeChecked({ checked: false })
+   * await expect(device.getByText('Dark mode')).toBeChecked({ checked: false })
    */
   toBeChecked(opts: { checked?: boolean } & AssertOptions = {}): Promise<void> {
     const stack = callerStack()
     const want = opts.checked ?? true
     const name = this.negated ? 'not.toBeChecked' : want ? 'toBeChecked' : 'toBeChecked({ checked: false })'
     return this.assert(name, stack, () =>
-      this.retryNode(
-        (node) => node !== undefined && (this.negated ? node.checked !== want : node.checked === want),
+      this.retryControl(
+        (control) =>
+          control?.checkable === true && (this.negated ? control.checked !== want : control.checked === want),
         opts.timeout ?? DEFAULT_TIMEOUT,
         name,
-        stack
+        stack,
+        { checkable: true }
       )
     )
   }
 
   /**
    * Retries until the element's selected state matches - selected tabs,
-   * navigation items and chips.
+   * navigation items and chips. Like `toBeChecked`, reads the state of the
+   * control the element belongs to, so a tab's label can be the locator.
    *
    * @example
    * await expect(device.getById('tab_saved')).toBeSelected()
-   * await expect(device.getById('tab_home')).toBeSelected({ selected: false })
+   * await expect(device.getByText('Home')).toBeSelected({ selected: false })
    */
   toBeSelected(opts: { selected?: boolean } & AssertOptions = {}): Promise<void> {
     const stack = callerStack()
     const want = opts.selected ?? true
     const name = this.negated ? 'not.toBeSelected' : want ? 'toBeSelected' : 'toBeSelected({ selected: false })'
     return this.assert(name, stack, () =>
-      this.retryNode(
-        (node) => node !== undefined && (this.negated ? node.selected !== want : node.selected === want),
+      this.retryControl(
+        (control) => control !== undefined && (this.negated ? control.selected !== want : control.selected === want),
         opts.timeout ?? DEFAULT_TIMEOUT,
         name,
         stack
@@ -217,6 +227,18 @@ class LocatorAssert {
     const qualifier = this.negated ? '.not' : ''
     const label = `expect(${describeQuery(this.locator.query)})${qualifier}.${assertionName}`
     return this.locator[WAIT_FOR_NODE](predicate, timeout, label, stack)
+  }
+
+  private retryControl(
+    predicate: (control: AccessibilityNode | undefined) => boolean,
+    timeout: number,
+    assertionName: string,
+    stack: string,
+    opts: { checkable?: boolean } = {}
+  ): Promise<void> {
+    const qualifier = this.negated ? '.not' : ''
+    const label = `expect(${describeQuery(this.locator.query)})${qualifier}.${assertionName}`
+    return this.locator[WAIT_FOR_CONTROL](predicate, timeout, label, stack, opts)
   }
 }
 

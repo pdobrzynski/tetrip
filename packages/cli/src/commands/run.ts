@@ -172,7 +172,9 @@ export const runCommand = new Command('run')
         await restoreAnimations?.()
         process.exit(code)
       }
-      process.once('SIGINT', () => void finish(130))
+      const stop = () => void finish(130)
+      for (const signal of STOP_SIGNALS) process.once(signal, stop)
+      onParentGone(stop)
 
       console.log(`\nStarting tetrip - ${workerCount} worker(s)\n`)
 
@@ -210,6 +212,35 @@ export const runCommand = new Command('run')
       }
     }
   )
+
+/**
+ * Signals that stop a run. Exiting ends the Vitest workers too: they hang up
+ * when this process's IPC channel closes. SIGHUP is a closed console window on
+ * Windows, SIGBREAK is Ctrl+Break.
+ */
+const STOP_SIGNALS: NodeJS.Signals[] =
+  process.platform === 'win32' ? ['SIGINT', 'SIGHUP', 'SIGBREAK'] : ['SIGINT', 'SIGTERM', 'SIGHUP']
+
+/**
+ * Calls `stop` once the process that started this one is gone. Windows has no
+ * process groups: when npm, a shell or a task runner above `tetrip run` is
+ * killed, this process gets no signal and would go on driving the devices.
+ */
+function onParentGone(stop: () => void): void {
+  if (process.platform !== 'win32') return
+  const parent = process.ppid
+  const timer = setInterval(() => {
+    try {
+      process.kill(parent, 0)
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ESRCH') return
+      clearInterval(timer)
+      console.error('\n[tetrip] the process that started this run is gone - stopping.')
+      stop()
+    }
+  }, 1_000)
+  timer.unref()
+}
 
 /** Turns animations off on every device; the returned function turns them back on. */
 async function disableAnimations(serials: string[]): Promise<() => Promise<void>> {

@@ -9,7 +9,14 @@ import { AccessibilityNode } from './state/StateDetector.js'
 import { callerStack, userError as actionError } from './utils/userError.js'
 import { Diagnostics } from './diag/Diagnostics.js'
 import { AppFailureError } from './session/AppFailure.js'
-import { LOCATOR_DAEMON_QUERY, LOCATOR_NODE, LOCATOR_NTH, RECORD_ACTION, WAIT_FOR_NODE } from './internal.js'
+import {
+  LOCATOR_DAEMON_QUERY,
+  LOCATOR_NODE,
+  LOCATOR_NTH,
+  RECORD_ACTION,
+  WAIT_FOR_CONTROL,
+  WAIT_FOR_NODE,
+} from './internal.js'
 import { escape, shortId, suggestLocators } from './state/locatorSuggest.js'
 
 export type ActionEvent =
@@ -199,6 +206,41 @@ function pathOf(node: AccessibilityNode): string {
 
 function isInside(node: AccessibilityNode, ancestor: AccessibilityNode): boolean {
   return pathOf(node).startsWith(pathOf(ancestor) + '/')
+}
+
+function isSelfOrInside(node: AccessibilityNode, ancestor: AccessibilityNode): boolean {
+  return node.node_key === ancestor.node_key || isInside(node, ancestor)
+}
+
+function depth(n: AccessibilityNode): number {
+  return pathOf(n).split('/').length
+}
+
+function area(n: AccessibilityNode): number {
+  return (n.bounds.right - n.bounds.left) * (n.bounds.bottom - n.bounds.top)
+}
+
+/**
+ * The list to scroll for an element of [parent] that is not in the tree yet:
+ * with [inside], the largest visible scrollable in the parent (the parent
+ * itself included; the innermost of equal ones); else, or without one, the
+ * nearest visible one around it.
+ */
+function scrollContainerFor(
+  nodes: AccessibilityNode[],
+  parent: AccessibilityNode,
+  inside: boolean
+): AccessibilityNode | undefined {
+  const lists = nodes.filter((n) => n.scrollable && n.visible)
+  const within = inside ? lists.filter((n) => isSelfOrInside(n, parent)) : []
+  if (within.length > 0) {
+    return within.reduce((best, n) =>
+      area(n) > area(best) || (area(n) === area(best) && depth(n) > depth(best)) ? n : best
+    )
+  }
+  return lists
+    .filter((n) => isInside(parent, n))
+    .reduce<AccessibilityNode | undefined>((best, n) => (!best || depth(n) > depth(best) ? n : best), undefined)
 }
 
 export class Locator {
@@ -433,8 +475,9 @@ export class Locator {
       })
       return
     }
-    const node = await this.waitForActionable(['attached', 'visible', 'enabled'], timeout)
-    const res = await this.pressResolved(node, 'tap', timeout - (Date.now() - startedAt))
+    const res = await this.actOnResolved(['attached', 'visible', 'enabled'], startedAt + timeout, (node) =>
+      this.pressResolved(node, 'tap', startedAt + timeout - Date.now())
+    )
     if (!res.success)
       throw (
         this.appFailureSince(startedAt, stack) ??
@@ -487,20 +530,9 @@ export class Locator {
       })
       return
     }
-    await this.waitForActionable(['attached', 'visible', 'enabled', 'editable'], timeout)
-    const target = this.resolveNode()
-    if (!target)
-      throw this.appFailureSince(startedAt, stack) ?? actionError(`type(): ${this.description} - not found`, stack)
-    if (!target.node_key)
-      throw (
-        this.appFailureSince(startedAt, stack) ?? actionError(`type(): ${this.description} - node has no key`, stack)
-      )
-    const res = await this.grpc.interact({
-      node_key: target.node_key,
-      ...typing,
-      scroll_into_view: false,
-      wait: undefined,
-    })
+    const res = await this.actOnResolved(['attached', 'visible', 'enabled', 'editable'], startedAt + timeout, (node) =>
+      this.grpc.interact({ ...this.keyTarget(node), ...typing, scroll_into_view: false, wait: undefined })
+    )
     if (!res.success)
       throw this.appFailureSince(startedAt, stack) ?? actionError(`type(): ${this.description} - ${res.error}`, stack)
     this.onAction?.({
@@ -538,8 +570,9 @@ export class Locator {
       })
       return
     }
-    const node = await this.waitForActionable(['attached', 'visible', 'enabled'], timeout)
-    const res = await this.pressResolved(node, 'longPress', timeout - (Date.now() - startedAt))
+    const res = await this.actOnResolved(['attached', 'visible', 'enabled'], startedAt + timeout, (node) =>
+      this.pressResolved(node, 'longPress', startedAt + timeout - Date.now())
+    )
     if (!res.success) {
       throw (
         this.appFailureSince(startedAt, stack) ??
@@ -552,6 +585,32 @@ export class Locator {
       ...(options.scrollIntoView && { scrollIntoView: true }),
       durationMs: deviceDuration(res),
     })
+  }
+
+  /**
+   * Sends an action for the node this locator matches on the client, by its
+   * key. A key holds a tree path, so when rows above the node come or go (a
+   * screen leaving, a dialog laying itself out again) the daemon answers
+   * `target_gone` rather than wait for the old layout: the locator is then
+   * resolved again on the tree the daemon saw, and the action sent for what it
+   * matches now.
+   */
+  private async actOnResolved<R extends { success: boolean; target_gone?: boolean }>(
+    checks: ActionCheck[],
+    deadline: number,
+    send: (node: AccessibilityNode) => Promise<R>
+  ): Promise<R> {
+    for (;;) {
+      const node = await this.waitForActionable(checks, Math.max(0, deadline - Date.now()))
+      const res = await send(node)
+      if (!res.target_gone || Date.now() >= deadline) return res
+    }
+  }
+
+  /** A node's key, and what the node there must still match (see actOnResolved). */
+  private keyTarget(node: AccessibilityNode): { node_key: string; node_check?: QueryLocator } {
+    const check = toQueryLocator(this.query)
+    return { node_key: node.node_key, ...(check && { node_check: check }) }
   }
 
   /**
@@ -569,7 +628,7 @@ export class Locator {
       return action === 'tap' ? this.grpc.tap(center) : this.grpc.longPress(center)
     }
     return this.grpc.interact({
-      node_key: node.node_key,
+      ...this.keyTarget(node),
       ...(action === 'tap' ? { tap: true } : { long_press: true }),
       scroll_into_view: false,
       wait: { timeout_ms: Math.max(1, Math.round(timeout)), quiet_window_ms: 0, conditions: [] },
@@ -742,13 +801,13 @@ export class Locator {
     return node?.text || node?.content_desc || undefined
   }
 
-  /** Snapshot: true if the element exists and is checked. No retrying. */
+  /** Snapshot: true if the element, or the control it belongs to (see `toBeChecked`), is checked. No retrying. */
   async isChecked(): Promise<boolean> {
     const t0 = Diagnostics.enabled ? Diagnostics.monoNs() : 0
     await this.treeCache.get()
     const node = this.resolveNode()
     this.emitResolved(!!node, t0)
-    return node?.checked ?? false
+    return node ? this.controlOf(node).checked : false
   }
 
   /** Snapshot: true if the element exists and is visible. No retrying. */
@@ -760,13 +819,13 @@ export class Locator {
     return CHECK_FN.visible(node)
   }
 
-  /** Snapshot: true if the element exists and is enabled. No retrying. */
+  /** Snapshot: true if the element, or the control it belongs to (see `toBeChecked`), is enabled. No retrying. */
   async isEnabled(): Promise<boolean> {
     const t0 = Diagnostics.enabled ? Diagnostics.monoNs() : 0
     await this.treeCache.get()
     const node = this.resolveNode()
     this.emitResolved(!!node, t0)
-    return CHECK_FN.enabled(node)
+    return node ? this.controlOf(node).enabled : false
   }
 
   /** Snapshot: true if the element exists and is editable. No retrying. */
@@ -828,16 +887,9 @@ export class Locator {
       })
       return
     }
-    await this.waitForActionable(['attached', 'visible', 'enabled', 'editable'], timeout)
-    const target = this.resolveNode()
-    if (!target)
-      throw this.appFailureSince(startedAt, stack) ?? actionError(`clearText(): ${this.description} - not found`, stack)
-    const res = await this.grpc.interact({
-      node_key: target.node_key,
-      clear_text: true,
-      scroll_into_view: false,
-      wait: undefined,
-    })
+    const res = await this.actOnResolved(['attached', 'visible', 'enabled', 'editable'], startedAt + timeout, (node) =>
+      this.grpc.interact({ ...this.keyTarget(node), clear_text: true, scroll_into_view: false, wait: undefined })
+    )
     if (!res.success)
       throw (
         this.appFailureSince(startedAt, stack) ?? actionError(`clearText(): ${this.description} - ${res.error}`, stack)
@@ -893,8 +945,60 @@ ${stack}`
   }
 
   /**
+   * @internal - like WAIT_FOR_NODE, for state assertions: the predicate gets
+   * the control the element belongs to (see controlOf), undefined when no
+   * element matches. `checkable` adds whether the control is checkable to
+   * the message on timeout.
+   */
+  [WAIT_FOR_CONTROL](
+    predicate: (control: AccessibilityNode | undefined) => boolean,
+    timeout: number,
+    label: string,
+    stack: string,
+    { checkable = false }: { checkable?: boolean } = {}
+  ): Promise<void> {
+    const control = () => {
+      const node = this.resolveNode()
+      return node && this.controlOf(node)
+    }
+    return this.waiter
+      .waitUntil((_tree) => predicate(control()), timeout, label, stack)
+      .catch((err: unknown) => {
+        if (err instanceof Error && err.message.startsWith('Timed out')) {
+          const node = this.resolveNode()
+          err.message += `\n  Received: ${describeReceived(node)}`
+          const owner = node && this.controlOf(node)
+          if (owner && owner !== node) {
+            err.message += `\n  State read from the control it belongs to: ${describeControl(owner, checkable)}`
+          } else if (owner && checkable && !owner.checkable) {
+            err.message += '\n  It is not checkable, nor inside a control a screen reader treats as one'
+          }
+          err.stack = `${err.message}\n${stack}`
+        }
+        throw err
+      })
+  }
+
+  /**
+   * The control `node` belongs to: the node a screen reader stops on - itself
+   * when screen-reader-focusable, else its nearest screen-reader-focusable
+   * ancestor. Compose marks the node that merges its children (clickable,
+   * toggleable, selectable, ...), so a label's state is its control's. When
+   * no node says so (view-based apps), `node` itself.
+   */
+  private controlOf(node: AccessibilityNode): AccessibilityNode {
+    if (node.screen_reader_focusable) return node
+    let owner: AccessibilityNode | undefined
+    for (const n of this.treeCache.query({})) {
+      if (n.screen_reader_focusable && isInside(node, n) && (!owner || depth(n) > depth(owner))) owner = n
+    }
+    return owner ?? node
+  }
+
+  /**
    * Scrolls until this element is visible: the list it is in - or, while it is
-   * not in the tree yet, the largest list on screen - forward first, then back.
+   * not in the tree yet, the list inside its parent locator, else the largest
+   * list on screen - forward first, then back.
    *
    * @example
    * await device.getById('item_42').scrollIntoView()
@@ -930,54 +1034,50 @@ ${stack}`
   }
 
   /**
-   * scrollIntoView() for locators the daemon cannot resolve. The daemon still
-   * picks the container: the target's list, or the parent's while the target
-   * is not in the tree.
+   * scrollIntoView() for locators the daemon cannot resolve. Once the target
+   * is in the tree, the daemon scrolls the list it is in. Until then, with the
+   * parent on screen, the list inside the parent is scrolled (a row of chips in
+   * a card) both ways, then the list around the parent; with the parent not on
+   * screen yet, the daemon's largest list. A parent that scrolls out of view
+   * without the target showing up turns the scroll around, and the second time
+   * ends it: the target is not inside it.
    */
   private async scrollIntoViewOnClient(deadline: number, stack: string): Promise<void> {
     let forward = true
-    let atEnd = false
-    // As on the daemon: after a scroll, done only once the target's bounds read the same twice.
-    let scrolled = false
-    let lastBounds: string | undefined
+    let container: AccessibilityNode | undefined
+    let parentWasThere = false
+    let insideDone = false
     for (;;) {
-      await this.treeCache.get()
+      const tree = await this.treeCache.get()
       const node = this.resolveNode()
-      if (node?.visible) {
-        const bounds = JSON.stringify(node.bounds)
-        if (!scrolled || bounds === lastBounds || Date.now() >= deadline) return
-        lastBounds = bounds
-        await this.waiter.nextChange(100)
-        continue
-      }
+      // A scroll returns once its list has stopped moving: the tree it reports shows where things stay.
+      if (node?.visible) return
       if (Date.now() >= deadline) {
         throw actionError(`scrollIntoView(): ${this.description} - not visible after scrolling both ways`, stack)
       }
-      const anchor = node ?? this.scope.parent?.resolveNode()
-      const res = await this.grpc.scroll({ node_key: anchor?.node_key ?? '', forward })
-      if (res.success) {
-        atEnd = false
-        scrolled = true
-        lastBounds = undefined
-      } else if (!atEnd) {
-        atEnd = true // re-check once the list settles before turning around
-      } else if (forward) {
+      const parent = this.scope.parent?.resolveNode()
+      if (!node && parentWasThere && !parent) {
+        if (!forward) {
+          throw actionError(
+            `scrollIntoView(): ${this.description} - ${this.scope.parent!.description} scrolled out of view both ways without it`,
+            stack
+          )
+        }
         forward = false
-        atEnd = false
+      }
+      parentWasThere = parent !== undefined
+      if (parent) container = scrollContainerFor(tree.nodes, parent, !insideDone)
+      const anchor = node ?? container
+      const res = await this.grpc.scroll({ node_key: anchor?.node_key ?? '', forward })
+      if (res.success) continue
+      if (forward) {
+        forward = false
+      } else if (!node && parent && container && !insideDone && isSelfOrInside(container, parent)) {
+        insideDone = true
+        forward = true
       } else {
         throw actionError(`scrollIntoView(): ${this.description} - not found in either direction`, stack)
       }
-      await this.settle(Math.max(0, deadline - Date.now()))
-    }
-  }
-
-  /** Waits until no UI event arrived for 150 ms (at most 1 s or `maxMs`), e.g. after a scroll. */
-  private async settle(maxMs: number): Promise<void> {
-    const until = Date.now() + Math.min(1_000, maxMs)
-    while (Date.now() < until) {
-      const t0 = Date.now()
-      await this.waiter.nextChange(150)
-      if (Date.now() - t0 >= 150) return
     }
   }
 
@@ -1000,7 +1100,12 @@ ${stack}`
       await this.treeCache.get()
 
       const node = this.resolveNode()
-      const results = checks.map((check) => ({ check, passed: CHECK_FN[check](node) }))
+      // Enabled is the control's, as in the state assertions: a disabled button's icon still reads enabled.
+      const control = node && this.controlOf(node)
+      const results = checks.map((check) => ({
+        check,
+        passed: check === 'enabled' ? control !== undefined && control.enabled : CHECK_FN[check](node),
+      }))
       const allPassed = results.every((r) => r.passed)
 
       if (Diagnostics.enabled) this.emitResolved(allPassed, iterStartedAt)
@@ -1026,7 +1131,10 @@ ${stack}`
             duration_ns: Diagnostics.monoNs() - waitT0,
           })
         }
-        const lines = results.map((r) => `  ${r.passed ? green(`✓ ${r.check}`) : red(`✗ ${r.check}`)}`).join('\n')
+        let lines = results.map((r) => `  ${r.passed ? green(`✓ ${r.check}`) : red(`✗ ${r.check}`)}`).join('\n')
+        if (control && control !== node && checks.includes('enabled')) {
+          lines += `\n  State read from the control it belongs to: ${describeControl(control, false)}`
+        }
         const err = new Error(`${this.description} not actionable after ${timeout}ms\n${lines}`)
         Error.captureStackTrace(err, this.waitForActionable)
         throw err
@@ -1146,7 +1254,7 @@ function deviceDuration(res: { started_at?: number; finished_at?: number }): num
 }
 
 /** The daemon-side form of a locator, or null when it can only be resolved on the client (bounds). */
-function toQueryLocator(q: LocatorQuery, nthIndex?: number): QueryLocator | null {
+export function toQueryLocator(q: LocatorQuery, nthIndex?: number): QueryLocator | null {
   if (q.bounds !== undefined) return null
   return {
     ...(nthIndex !== undefined && { index: nthIndex }),
@@ -1168,6 +1276,18 @@ function describeReceived(node: AccessibilityNode | undefined): string {
   ]
   const text = node.password ? MASKED_TEXT : node.text
   return `text ${JSON.stringify(text)}, content description ${JSON.stringify(node.content_desc)} (${states.join(', ')})`
+}
+
+/** A control a state assertion read, for its failure message: what it is, where, and its state. */
+function describeControl(node: AccessibilityNode, checkable: boolean): string {
+  const name = node.class_name.slice(node.class_name.lastIndexOf('.') + 1) || 'node'
+  const { left, top, right, bottom } = node.bounds
+  const states = [
+    node.enabled ? 'enabled' : 'disabled',
+    ...(checkable && !node.checkable ? ['not checkable'] : node.checked ? ['checked'] : []),
+    ...(node.selected ? ['selected'] : []),
+  ]
+  return `${name} at (${left},${top})-(${right},${bottom}) (${states.join(', ')})`
 }
 
 export function describeQuery(query: LocatorQuery): string {

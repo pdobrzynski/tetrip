@@ -195,8 +195,9 @@ export interface AccessibilityNode {
   content_desc: string;
   clickable: boolean;
   focused: boolean;
-  bounds: Rect | undefined;
-  children: AccessibilityNode[];
+  bounds:
+    | Rect
+    | undefined;
   /** isVisibleToUser() */
   visible: boolean;
   /** isEnabled() */
@@ -207,7 +208,7 @@ export interface AccessibilityNode {
   editable: boolean;
   /** isScrollable() */
   scrollable: boolean;
-  /** stable identity: resource_id or "className:treeDepthPath" */
+  /** "<resource_id or className>:<tree path>", e.g. "android.widget.Button:w12/0/3"; a parent's path is a prefix of its children's */
   node_key: string;
   /** hash of all visible state - unchanged nodes are skipped in diffs */
   content_hash: number;
@@ -233,6 +234,8 @@ export interface AccessibilityNode {
   window_id: number;
   /** application | system | accessibility_overlay | ... */
   window_type: string;
+  /** isScreenReaderFocusable() - Compose sets it on the node that merges its descendants (clickable, toggleable, ...) */
+  screen_reader_focusable: boolean;
 }
 
 export interface Rect {
@@ -469,7 +472,14 @@ export interface InteractRequest {
     | boolean
     | undefined;
   /** With type_text: type with key events, one character at a time, this long apart. */
-  key_delay_ms?: number | undefined;
+  key_delay_ms?:
+    | number
+    | undefined;
+  /**
+   * With node_key: what the node there must still match. A key holds a tree path,
+   * so once rows above it come or go it can name another node; then target_gone.
+   */
+  node_check?: QueryLocator | undefined;
   wait: InteractWaitOptions | undefined;
 }
 
@@ -480,6 +490,11 @@ export interface InteractResult {
   finished_at: number;
   /** see ActionResult.tree_version */
   tree_version: number;
+  /**
+   * A node_key target is no longer in the tree, or no longer matches node_check:
+   * the UI changed since the key was read. The caller resolves its locator again.
+   */
+  target_gone: boolean;
 }
 
 export interface DiagnosticsRequest {
@@ -1979,7 +1994,6 @@ function createBaseAccessibilityNode(): AccessibilityNode {
     clickable: false,
     focused: false,
     bounds: undefined,
-    children: [],
     visible: false,
     enabled: false,
     checked: false,
@@ -1998,6 +2012,7 @@ function createBaseAccessibilityNode(): AccessibilityNode {
     role_description: "",
     window_id: 0,
     window_type: "",
+    screen_reader_focusable: false,
   };
 }
 
@@ -2023,9 +2038,6 @@ export const AccessibilityNode = {
     }
     if (message.bounds !== undefined) {
       Rect.encode(message.bounds, writer.uint32(58).fork()).ldelim();
-    }
-    for (const v of message.children) {
-      AccessibilityNode.encode(v!, writer.uint32(66).fork()).ldelim();
     }
     if (message.visible !== false) {
       writer.uint32(72).bool(message.visible);
@@ -2080,6 +2092,9 @@ export const AccessibilityNode = {
     }
     if (message.window_type !== "") {
       writer.uint32(210).string(message.window_type);
+    }
+    if (message.screen_reader_focusable !== false) {
+      writer.uint32(216).bool(message.screen_reader_focusable);
     }
     return writer;
   },
@@ -2139,13 +2154,6 @@ export const AccessibilityNode = {
           }
 
           message.bounds = Rect.decode(reader, reader.uint32());
-          continue;
-        case 8:
-          if (tag !== 66) {
-            break;
-          }
-
-          message.children.push(AccessibilityNode.decode(reader, reader.uint32()));
           continue;
         case 9:
           if (tag !== 72) {
@@ -2273,6 +2281,13 @@ export const AccessibilityNode = {
 
           message.window_type = reader.string();
           continue;
+        case 27:
+          if (tag !== 216) {
+            break;
+          }
+
+          message.screen_reader_focusable = reader.bool();
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -2291,9 +2306,6 @@ export const AccessibilityNode = {
       clickable: isSet(object.clickable) ? globalThis.Boolean(object.clickable) : false,
       focused: isSet(object.focused) ? globalThis.Boolean(object.focused) : false,
       bounds: isSet(object.bounds) ? Rect.fromJSON(object.bounds) : undefined,
-      children: globalThis.Array.isArray(object?.children)
-        ? object.children.map((e: any) => AccessibilityNode.fromJSON(e))
-        : [],
       visible: isSet(object.visible) ? globalThis.Boolean(object.visible) : false,
       enabled: isSet(object.enabled) ? globalThis.Boolean(object.enabled) : false,
       checked: isSet(object.checked) ? globalThis.Boolean(object.checked) : false,
@@ -2312,6 +2324,9 @@ export const AccessibilityNode = {
       role_description: isSet(object.role_description) ? globalThis.String(object.role_description) : "",
       window_id: isSet(object.window_id) ? globalThis.Number(object.window_id) : 0,
       window_type: isSet(object.window_type) ? globalThis.String(object.window_type) : "",
+      screen_reader_focusable: isSet(object.screen_reader_focusable)
+        ? globalThis.Boolean(object.screen_reader_focusable)
+        : false,
     };
   },
 
@@ -2337,9 +2352,6 @@ export const AccessibilityNode = {
     }
     if (message.bounds !== undefined) {
       obj.bounds = Rect.toJSON(message.bounds);
-    }
-    if (message.children?.length) {
-      obj.children = message.children.map((e) => AccessibilityNode.toJSON(e));
     }
     if (message.visible !== false) {
       obj.visible = message.visible;
@@ -2395,6 +2407,9 @@ export const AccessibilityNode = {
     if (message.window_type !== "") {
       obj.window_type = message.window_type;
     }
+    if (message.screen_reader_focusable !== false) {
+      obj.screen_reader_focusable = message.screen_reader_focusable;
+    }
     return obj;
   },
 
@@ -2412,7 +2427,6 @@ export const AccessibilityNode = {
     message.bounds = (object.bounds !== undefined && object.bounds !== null)
       ? Rect.fromPartial(object.bounds)
       : undefined;
-    message.children = object.children?.map((e) => AccessibilityNode.fromPartial(e)) || [];
     message.visible = object.visible ?? false;
     message.enabled = object.enabled ?? false;
     message.checked = object.checked ?? false;
@@ -2431,6 +2445,7 @@ export const AccessibilityNode = {
     message.role_description = object.role_description ?? "";
     message.window_id = object.window_id ?? 0;
     message.window_type = object.window_type ?? "";
+    message.screen_reader_focusable = object.screen_reader_focusable ?? false;
     return message;
   },
 };
@@ -3619,6 +3634,7 @@ function createBaseInteractRequest(): InteractRequest {
     scroll_into_view: false,
     type_append: undefined,
     key_delay_ms: undefined,
+    node_check: undefined,
     wait: undefined,
   };
 }
@@ -3663,6 +3679,9 @@ export const InteractRequest = {
     }
     if (message.key_delay_ms !== undefined) {
       writer.uint32(184).int32(message.key_delay_ms);
+    }
+    if (message.node_check !== undefined) {
+      QueryLocator.encode(message.node_check, writer.uint32(194).fork()).ldelim();
     }
     if (message.wait !== undefined) {
       InteractWaitOptions.encode(message.wait, writer.uint32(162).fork()).ldelim();
@@ -3768,6 +3787,13 @@ export const InteractRequest = {
 
           message.key_delay_ms = reader.int32();
           continue;
+        case 24:
+          if (tag !== 194) {
+            break;
+          }
+
+          message.node_check = QueryLocator.decode(reader, reader.uint32());
+          continue;
         case 20:
           if (tag !== 162) {
             break;
@@ -3799,6 +3825,7 @@ export const InteractRequest = {
       scroll_into_view: isSet(object.scroll_into_view) ? globalThis.Boolean(object.scroll_into_view) : false,
       type_append: isSet(object.type_append) ? globalThis.Boolean(object.type_append) : undefined,
       key_delay_ms: isSet(object.key_delay_ms) ? globalThis.Number(object.key_delay_ms) : undefined,
+      node_check: isSet(object.node_check) ? QueryLocator.fromJSON(object.node_check) : undefined,
       wait: isSet(object.wait) ? InteractWaitOptions.fromJSON(object.wait) : undefined,
     };
   },
@@ -3844,6 +3871,9 @@ export const InteractRequest = {
     if (message.key_delay_ms !== undefined) {
       obj.key_delay_ms = Math.round(message.key_delay_ms);
     }
+    if (message.node_check !== undefined) {
+      obj.node_check = QueryLocator.toJSON(message.node_check);
+    }
     if (message.wait !== undefined) {
       obj.wait = InteractWaitOptions.toJSON(message.wait);
     }
@@ -3874,6 +3904,9 @@ export const InteractRequest = {
     message.scroll_into_view = object.scroll_into_view ?? false;
     message.type_append = object.type_append ?? undefined;
     message.key_delay_ms = object.key_delay_ms ?? undefined;
+    message.node_check = (object.node_check !== undefined && object.node_check !== null)
+      ? QueryLocator.fromPartial(object.node_check)
+      : undefined;
     message.wait = (object.wait !== undefined && object.wait !== null)
       ? InteractWaitOptions.fromPartial(object.wait)
       : undefined;
@@ -3882,7 +3915,7 @@ export const InteractRequest = {
 };
 
 function createBaseInteractResult(): InteractResult {
-  return { success: false, error: "", started_at: 0, finished_at: 0, tree_version: 0 };
+  return { success: false, error: "", started_at: 0, finished_at: 0, tree_version: 0, target_gone: false };
 }
 
 export const InteractResult = {
@@ -3901,6 +3934,9 @@ export const InteractResult = {
     }
     if (message.tree_version !== 0) {
       writer.uint32(40).uint32(message.tree_version);
+    }
+    if (message.target_gone !== false) {
+      writer.uint32(48).bool(message.target_gone);
     }
     return writer;
   },
@@ -3947,6 +3983,13 @@ export const InteractResult = {
 
           message.tree_version = reader.uint32();
           continue;
+        case 6:
+          if (tag !== 48) {
+            break;
+          }
+
+          message.target_gone = reader.bool();
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -3963,6 +4006,7 @@ export const InteractResult = {
       started_at: isSet(object.started_at) ? globalThis.Number(object.started_at) : 0,
       finished_at: isSet(object.finished_at) ? globalThis.Number(object.finished_at) : 0,
       tree_version: isSet(object.tree_version) ? globalThis.Number(object.tree_version) : 0,
+      target_gone: isSet(object.target_gone) ? globalThis.Boolean(object.target_gone) : false,
     };
   },
 
@@ -3983,6 +4027,9 @@ export const InteractResult = {
     if (message.tree_version !== 0) {
       obj.tree_version = Math.round(message.tree_version);
     }
+    if (message.target_gone !== false) {
+      obj.target_gone = message.target_gone;
+    }
     return obj;
   },
 
@@ -3996,6 +4043,7 @@ export const InteractResult = {
     message.started_at = object.started_at ?? 0;
     message.finished_at = object.finished_at ?? 0;
     message.tree_version = object.tree_version ?? 0;
+    message.target_gone = object.target_gone ?? false;
     return message;
   },
 };

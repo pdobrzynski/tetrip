@@ -18,6 +18,7 @@ export { DEFAULT_API_DEVICE_PORT } from './api/config.js'
 export { slug } from './utils/slug.js'
 export const RECORD_ACTION: unique symbol = Symbol('tetrip.recordAction')
 export const WAIT_FOR_NODE: unique symbol = Symbol('tetrip.waitForNode')
+export const WAIT_FOR_CONTROL: unique symbol = Symbol('tetrip.waitForControl')
 export const CAPTURE_SCREEN: unique symbol = Symbol('tetrip.captureScreen')
 export const CAPTURE_VIEW: unique symbol = Symbol('tetrip.captureView')
 export const END_TEST: unique symbol = Symbol('tetrip.endTest')

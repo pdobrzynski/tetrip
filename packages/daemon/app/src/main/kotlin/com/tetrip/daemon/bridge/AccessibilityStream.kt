@@ -8,6 +8,7 @@ import com.tetrip.daemon.proto.NodeDiff
 import com.tetrip.daemon.proto.UIEvent
 import java.io.Closeable
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +37,26 @@ object AccessibilityStream {
 
     // Resource-id patterns that identify a "screen" node (same heuristic as the TS client).
     private val SCREEN_ID = Regex("screen|fragment|page|activity|route", RegexOption.IGNORE_CASE)
+
+    // While above 0, the stream reads no tree for content changes (see holdWhile).
+    private val holds = AtomicInteger(0)
+
+    /**
+     * Runs [block] with the stream's tree reads for content changes held back,
+     * then lets them catch up with one read. For a gesture the daemon makes
+     * itself (a drag scroll): while content moves, a View app reports every
+     * frame, and each read is a series of calls on the app's main thread - the
+     * thread that has to handle the gesture's touches. Window transitions are
+     * still streamed at once.
+     */
+    suspend fun <T> holdWhile(block: suspend () -> T): T {
+        holds.incrementAndGet()
+        try {
+            return block()
+        } finally {
+            holds.decrementAndGet()
+        }
+    }
 
     // Single-listener guard. UiAutomation only supports one listener at a time, so
     // a second concurrent attach() would clobber the first. Reject the second caller.
@@ -149,6 +170,7 @@ object AccessibilityStream {
                         val overdue = System.currentTimeMillis() >= deadline
                         if (idle || overdue) break
                     }
+                    while (holds.get() > 0) delay(IDLE_MS)
                     synchronized(dispatchLock) {
                         dispatchEvent(onInvalidate(), emit)
                     }
@@ -164,6 +186,7 @@ object AccessibilityStream {
             while (true) {
                 delay(POLL_INTERVAL_MS)
                 if (System.currentTimeMillis() - lastEventTime.get() < POLL_QUIESCE_MS) continue
+                if (holds.get() > 0) continue
                 synchronized(dispatchLock) {
                     val delta = onPoll()
                     if (delta.diffs.isNotEmpty()) dispatchEvent(delta, emit)

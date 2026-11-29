@@ -6,3 +6,4 @@ packages/cli/apks
 **/.pnpm-lock.yaml
 pnpm-lock.yaml
 packages/client/src/generated
+packages/client/src/__tests__/fixtures/control-trees.json

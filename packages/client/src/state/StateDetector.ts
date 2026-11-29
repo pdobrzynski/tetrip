@@ -25,9 +25,15 @@ export interface AccessibilityNode {
   visible: boolean
   enabled: boolean
   password?: boolean
+  /** What a screen reader stops on; in Compose, the node that merges its children's text (clickable, toggleable, ...). */
+  screen_reader_focusable?: boolean
   actions?: string[]
   bounds: { left: number; top: number; right: number; bottom: number }
-  children: AccessibilityNode[]
+  /**
+   * `<resource_id or class_name>:<tree path>`, e.g. `android.widget.Button:w12/0/3`.
+   * The tree is a flat list in walk order; a node's ancestors are the nodes
+   * whose path (after the last `:`) is a prefix of its own followed by `/`.
+   */
   node_key: string
   content_hash: number
   role_description?: string

@@ -17,7 +17,6 @@ function node(overrides: Partial<AccessibilityNode> & { node_key: string }): Acc
     clickable: false,
     focused: false,
     bounds: { left: 0, top: 0, right: 100, bottom: 50 },
-    children: [],
     visible: true,
     enabled: true,
     checked: false,
@@ -181,12 +180,6 @@ describe('locator matching', () => {
     const b = node({ node_key: 'b', text: 'OK', class_name: 'android.widget.TextView' })
     expect(await firstMatch([a, b], { text: 'OK', className: 'Button' })).toBe(a)
     expect(await firstMatch([a, b], { text: 'OK', className: 'TextView' })).toBe(b)
-  })
-
-  it('searches children recursively - depth-first', async () => {
-    const child = node({ node_key: 'child', text: 'deep' })
-    const parent = node({ node_key: 'parent', children: [child] })
-    expect(await firstMatch([parent], { text: 'deep' })).toBe(child)
   })
 
   it('returns the first match at the shallowest level', async () => {

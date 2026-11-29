@@ -86,10 +86,12 @@ export async function connectDevice(serial: string, localPort: number, timeoutMs
   // Stop a previous instance, so the readiness check below cannot reach the old one.
   await execAdb([...serialArgs, 'shell', 'am', 'force-stop', DAEMON_PACKAGE])
   await execAdb([...serialArgs, 'shell', 'am', 'force-stop', LEGACY_DAEMON_PACKAGE])
+  // --no-hidden-api-checks: the daemon waits for window transitions through a
+  // UiAutomation test API (UiAutomationBridge.awaitWindowTransitions).
   await execAdb([
     ...serialArgs,
     'shell',
-    `nohup am instrument -w -e tetripToken ${token} ${DAEMON_INSTRUMENTATION} </dev/null >/dev/null 2>&1 &`,
+    `nohup am instrument -w --no-hidden-api-checks -e tetripToken ${token} ${DAEMON_INSTRUMENTATION} </dev/null >/dev/null 2>&1 &`,
   ])
   writeToken(serial, token)
 

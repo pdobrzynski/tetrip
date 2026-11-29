@@ -47,9 +47,10 @@ export interface TetripConfig {
    * tap. `'shown'` lets it show as it does for users - for testing how screens
    * make room for it. A test can switch with `device.setKeyboard()`.
    *
-   * tetrip hides it with an accessibility service in the daemon, on only while
-   * a test session runs. Other accessibility services on the device (TalkBack, …)
-   * keep running during tests either way.
+   * tetrip hides it with an accessibility service in the daemon. The service is
+   * on while the daemon runs, but hides the keyboard only while a test session
+   * runs; `tetrip disconnect` turns it off. Other accessibility services on the
+   * device (TalkBack, …) keep running during tests either way.
    * @default 'hidden'
    */
   keyboard?: KeyboardSetting

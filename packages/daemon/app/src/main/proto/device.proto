@@ -109,13 +109,13 @@ message AccessibilityNode {
   bool   clickable    = 5;
   bool   focused      = 6;
   Rect   bounds       = 7;
-  repeated AccessibilityNode children = 8;
+  reserved 8;
   bool   visible      = 9;   // isVisibleToUser()
   bool   enabled      = 10;  // isEnabled()
   bool   checked      = 11;  // isChecked()
   bool   editable     = 12;  // isEditable()
   bool   scrollable   = 13;  // isScrollable()
-  string node_key     = 14;  // stable identity: resource_id or "className:treeDepthPath"
+  string node_key     = 14;  // "<resource_id or className>:<tree path>", e.g. "android.widget.Button:w12/0/3"; a parent's path is a prefix of its children's
   int32  content_hash = 15;  // hash of all visible state - unchanged nodes are skipped in diffs
   bool   long_clickable  = 16;  // isLongClickable()
   bool   focusable       = 17;  // isFocusable()
@@ -128,6 +128,7 @@ message AccessibilityNode {
   string role_description = 24; // setRoleDescription() - populated by Compose semantics, AppCompat
   int32  window_id        = 25; // AccessibilityWindowInfo id; -1 when windows are unavailable
   string window_type      = 26; // application | system | accessibility_overlay | ...
+  bool   screen_reader_focusable = 27; // isScreenReaderFocusable() - Compose sets it on the node that merges its descendants (clickable, toggleable, ...)
 }
 
 message Rect { int32 left=1; int32 top=2; int32 right=3; int32 bottom=4; }
@@ -254,6 +255,9 @@ message InteractRequest {
   optional bool type_append = 22;
   // With type_text: type with key events, one character at a time, this long apart.
   optional int32 key_delay_ms = 23;
+  // With node_key: what the node there must still match. A key holds a tree path,
+  // so once rows above it come or go it can name another node; then target_gone.
+  optional QueryLocator node_check = 24;
 
   InteractWaitOptions wait = 20;
 }
@@ -264,6 +268,9 @@ message InteractResult {
   int64  started_at  = 3;  // epoch ms - when resolution began
   int64  finished_at = 4;  // epoch ms - when idle wait resolved
   uint32 tree_version = 5; // see ActionResult.tree_version
+  // A node_key target is no longer in the tree, or no longer matches node_check:
+  // the UI changed since the key was read. The caller resolves its locator again.
+  bool   target_gone  = 6;
 }
 
 // ── Diagnostics ──────────────────────────────────────────────────────────────

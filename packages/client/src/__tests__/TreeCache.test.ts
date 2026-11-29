@@ -14,7 +14,6 @@ function node(overrides: Partial<AccessibilityNode> & { node_key: string }): Acc
     clickable: false,
     focused: false,
     bounds: { left: 0, top: 0, right: 100, bottom: 50 },
-    children: [],
     visible: true,
     enabled: true,
     checked: false,

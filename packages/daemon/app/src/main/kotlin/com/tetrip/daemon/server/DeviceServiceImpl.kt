@@ -45,6 +45,23 @@ private const val STABLE_MS = 150L
  */
 private const val SCROLL_STABLE_MS = 250L
 
+/** Upper bound for the scroll RPC's wait for its list to stop moving (see awaitScrollEnd). */
+private const val SCROLL_END_MAX_MS = 2_000L
+
+/**
+ * How fast a drag scroll moves the finger: 8 px per ms, a screen in about
+ * 0.3s. The tree is read only between strokes (see dragToward), and the
+ * content follows the finger without animating, so a fast finger only means
+ * larger steps per frame.
+ */
+private const val DRAG_MS_PER_PX = 0.125f
+
+/** One step of a drag: a frame. */
+private const val DRAG_FRAME_MS = 16L
+
+/** A drag starts this far from the screen's edges, where a touch starts the system's back or home gesture. */
+private const val EDGE_MARGIN_DP = 48f
+
 class DeviceServiceImpl(
     private val uiAuto: UiAutomation,
     context: Context,
@@ -56,11 +73,13 @@ class DeviceServiceImpl(
     private val cache        = TreeCache(bridge)
     private val capture      = ScreenCapture(uiAuto, context)
     private val configuration = ConfigurationWatcher(context)
+    private val edgeMarginPx = (context.resources.displayMetrics.density * EDGE_MARGIN_DP).toInt()
+    private val touchSlop = android.view.ViewConfiguration.get(context).scaledTouchSlop.toFloat()
     // Signals executeWait to re-check immediately instead of sleeping through its poll interval.
     private val eventSignal  = MutableSharedFlow<Unit>(extraBufferCapacity = 64)
-    // When the UI last changed (uptime ms): an accessibility event, or a target or
-    // window found moved without one (UiAutomationBridge.movedSinceWalk,
-    // UiAutomationBridge.windowRoots) - see STABLE_MS.
+    // When the UI last changed (uptime ms): an accessibility event, a target or
+    // window found moved without one, or a window transition that just ended
+    // (UiAutomationBridge.movedSinceWalk, .windowRoots, .awaitWindowTransitions) - see STABLE_MS.
     @Volatile private var lastUiEventAt = 0L
     init {
         AccessibilityStream.install(uiAuto) { onUiActivity() }
@@ -127,7 +146,7 @@ class DeviceServiceImpl(
     }
 
     override suspend fun tap(request: TapRequest): ActionResult = timed("tap") {
-        ActionResult.newBuilder().setSuccess(gestures.tap(request.x, request.y))
+        ActionResult.newBuilder().setSuccess(afterWindowTransitions { gestures.tap(request.x, request.y) })
     }
 
     override suspend fun type(request: TypeRequest): ActionResult = timed("type") {
@@ -139,7 +158,7 @@ class DeviceServiceImpl(
     }
 
     override suspend fun longPress(request: TapRequest): ActionResult = timed("long_press") {
-        ActionResult.newBuilder().setSuccess(gestures.longPress(request.x, request.y))
+        ActionResult.newBuilder().setSuccess(afterWindowTransitions { gestures.longPress(request.x, request.y) })
     }
 
     override suspend fun goBack(request: Empty): ActionResult = timed("go_back") {
@@ -153,9 +172,172 @@ class DeviceServiceImpl(
     override suspend fun scroll(request: ScrollRequest): ActionResult = timed("scroll", request.nodeKey) {
         val tree = cache.get()
         val target = if (request.nodeKey.isEmpty()) null else findNode(tree, request.nodeKey)
-        val container = ScrollTargets.containerFor(tree.nodesList, target)
-        ActionResult.newBuilder().setSuccess(container != null && gestures.scroll(container, request.forward))
+        val container = ScrollTargets.containerFor(tree.nodesList, target) ?: return@timed ActionResult.newBuilder().setSuccess(false)
+        val deadline = System.currentTimeMillis() + SCROLL_END_MAX_MS
+        val moved = when (dragToward(container, request.forward, deadline, maxStrokes = 1) { null }) {
+            Drag.Moved -> true.also { awaitScrollEnd(container, STABLE_MS) }
+            Drag.Found -> true
+            Drag.Stuck, Drag.NoLane ->
+                gestures.scroll(container, request.forward).also { if (it) awaitScrollEnd(container, SCROLL_STABLE_MS) }
+        }
+        ActionResult.newBuilder().setSuccess(moved)
     }
+
+    /**
+     * Returns once what [container] holds reads the same for [stableMs]: its
+     * scroll animation is over (quiet says nothing - a device may report it in
+     * sparse batches). A lazy list re-lays out its rows as it moves, so a tree
+     * read mid-scroll can show a row's children outside it. Where the node cache
+     * can be dropped, the last read is from the app itself. At most
+     * SCROLL_END_MAX_MS, for a list that never stops (an auto-advancing carousel).
+     */
+    private suspend fun awaitScrollEnd(container: AccessibilityNode, stableMs: Long) {
+        val until = SystemClock.uptimeMillis() + SCROLL_END_MAX_MS
+        var last: List<String>? = null
+        var since = 0L
+        var confirmed = false
+        while (SystemClock.uptimeMillis() < until) {
+            cache.invalidate()
+            val rows = ScrollTargets.contentOf(cache.get().nodesList, container)
+            val now = SystemClock.uptimeMillis()
+            if (rows != last) {
+                last = rows
+                since = now
+                confirmed = false
+            } else if (now - since >= stableMs) {
+                if (confirmed || !bridge.dropNodeCache()) return
+                confirmed = true
+                continue
+            }
+            withTimeoutOrNull(50L) { eventSignal.first() }
+        }
+    }
+
+    /** What dragToward did. */
+    private enum class Drag {
+        /** The target is shown whole; the finger is up. */
+        Found,
+        /** The content moved, but the target did not come into view. */
+        Moved,
+        /** A whole stroke moved nothing: the end of the list, or a list that ignores drags. */
+        Stuck,
+        /** Nowhere safe to put a finger down (see ScrollTargets.dragLane). */
+        NoLane,
+    }
+
+    /**
+     * Scrolls [container] by dragging its content, up to [maxStrokes] strokes,
+     * until [find] gives a node shown whole. A page action hands the motion to
+     * the app's animation, which has to end before anything on screen can be
+     * trusted; a drag moves the content exactly as far as the finger, and stops
+     * with it (GestureExecutor.liftStill). The tree is read only between strokes:
+     * while content moves, a View app reports every frame, and a read of a large
+     * screen takes longer than a stroke.
+     *  - A target already in the tree, off screen, says how far away it is
+     *    (ScrollTargets.distanceToShow): the strokes cover that distance, in its
+     *    direction, then one read checks. The caller first asks the app to show
+     *    such a target itself (ACTION_SHOW_ON_SCREEN); this is for an app that
+     *    does not, and near the end of a list it can pull the list past its end.
+     *  - Otherwise (a lazy list has not made it yet) one stroke goes [forward]
+     *    by less than the container's length, so nothing is skipped, then a read.
+     * Leaves stability to the caller: a list that snaps moves on after the lift.
+     */
+    private suspend fun dragToward(
+        container: AccessibilityNode,
+        forward: Boolean,
+        deadline: Long,
+        maxStrokes: Int,
+        find: (AccessibilityTree) -> AccessibilityNode?,
+    ): Drag {
+        val horizontal = ScrollTargets.scrollsSideways(container)
+        val windowPath = container.nodeKey.substringAfterLast(':').substringBefore('/')
+        fun shownWhole(tree: AccessibilityTree, towards: Boolean): Boolean =
+            find(tree)?.let { it.visible && !ScrollTargets.clippedAtLeading(it, container, horizontal, towards) } == true
+
+        var tree = cache.get()
+        var before = ScrollTargets.contentOf(tree.nodesList, container)
+        var strokes = 0
+        while (strokes < maxStrokes && System.currentTimeMillis() < deadline) {
+            val planned = find(tree)?.let { ScrollTargets.distanceToShow(it, container, horizontal) }
+            val towards = planned?.let { it > 0 } ?: forward
+            // Content distance still to cover; without a plan, one stroke's worth.
+            var remaining = planned?.let { kotlin.math.abs(it) } ?: Float.MAX_VALUE
+            // The lane is picked once for the run: the container stays put while its content moves.
+            bridge.awaitWindowTransitions()
+            val window = bridge.windowRoots().firstOrNull { it.path == windowPath } ?: return Drag.NoLane
+            val lane = ScrollTargets.dragLane(
+                tree.nodesList, container, towards,
+                window.display.toBox(), window.coveredBy.map { it.toBox() }, edgeMarginPx,
+            ) ?: return Drag.NoLane
+            do {
+                strokes++
+                remaining -= AccessibilityStream.holdWhile { stroke(lane, horizontal, remaining) } ?: return Drag.NoLane
+            } while (planned != null && remaining >= 1f && strokes < maxStrokes && System.currentTimeMillis() < deadline)
+
+            cache.invalidate()
+            tree = cache.get()
+            if (shownWhole(tree, towards)) return Drag.Found
+            var after = ScrollTargets.contentOf(tree.nodesList, container)
+            // Unchanged may only mean the app has not reported the move yet: read the nodes from the app.
+            if (after == before && bridge.dropNodeCache()) {
+                cache.invalidate()
+                tree = cache.get()
+                if (shownWhole(tree, towards)) return Drag.Found
+                after = ScrollTargets.contentOf(tree.nodesList, container)
+            }
+            if (after == before) return Drag.Stuck
+            before = after
+        }
+        return Drag.Moved
+    }
+
+    /**
+     * Moves [container]'s content [distance] pixels (signed as
+     * ScrollTargets.distanceToShow) by dragging, with no reads in between.
+     * False when there is nowhere safe to put a finger down.
+     */
+    private suspend fun dragBy(tree: AccessibilityTree, container: AccessibilityNode, distance: Float, deadline: Long): Boolean {
+        val horizontal = ScrollTargets.scrollsSideways(container)
+        val windowPath = container.nodeKey.substringAfterLast(':').substringBefore('/')
+        bridge.awaitWindowTransitions()
+        val window = bridge.windowRoots().firstOrNull { it.path == windowPath } ?: return false
+        val lane = ScrollTargets.dragLane(
+            tree.nodesList, container, distance > 0,
+            window.display.toBox(), window.coveredBy.map { it.toBox() }, edgeMarginPx,
+        ) ?: return false
+        var remaining = kotlin.math.abs(distance)
+        while (remaining >= 1f && System.currentTimeMillis() < deadline) {
+            remaining -= AccessibilityStream.holdWhile { stroke(lane, horizontal, remaining) } ?: return false
+        }
+        return true
+    }
+
+    /**
+     * Drags along [lane], at most far enough to move the content [distance]
+     * pixels, and lifts without a fling. The content lags the finger by the
+     * touch slop - the distance a finger travels before a drag counts as one -
+     * so the finger goes that much further. Returns how far the content moved,
+     * or null when the touch could not be injected.
+     */
+    private suspend fun stroke(lane: ScrollTargets.Lane, horizontal: Boolean, distance: Float): Float? {
+        val laneLength = kotlin.math.abs(if (horizontal) lane.x2 - lane.x1 else lane.y2 - lane.y1)
+        val finger = minOf(laneLength, distance + touchSlop)
+        val share = finger / laneLength
+        val x2 = lane.x1 + (lane.x2 - lane.x1) * share
+        val y2 = lane.y1 + (lane.y2 - lane.y1) * share
+        val steps = (DRAG_MS_PER_PX * finger / DRAG_FRAME_MS).toInt().coerceAtLeast(2)
+
+        val touch = gestures.touchDown(lane.x1, lane.y1) ?: return null
+        for (step in 1..steps) {
+            val t = step.toFloat() / steps
+            gestures.touchMove(touch, lane.x1 + (x2 - lane.x1) * t, lane.y1 + (y2 - lane.y1) * t)
+            delay(DRAG_FRAME_MS)
+        }
+        gestures.liftStill(touch)
+        return (finger - touchSlop).coerceAtLeast(0f)
+    }
+
+    private fun android.graphics.Rect.toBox() = ScrollTargets.Box(left, top, right, bottom)
 
     override suspend fun pressKey(request: PressKeyRequest): ActionResult = timed("press_key", request.key) {
         val ok = gestures.pressKey(request.key)
@@ -170,7 +352,7 @@ class DeviceServiceImpl(
     }
 
     override suspend fun swipe(request: SwipeRequest): ActionResult = timed("swipe") {
-        ActionResult.newBuilder().setSuccess(gestures.swipe(request.x1, request.y1, request.x2, request.y2, request.ms))
+        ActionResult.newBuilder().setSuccess(afterWindowTransitions { gestures.swipe(request.x1, request.y1, request.x2, request.y2, request.ms) })
     }
 
     override suspend fun hello(request: HelloRequest): HelloResponse =
@@ -236,16 +418,16 @@ class DeviceServiceImpl(
             }
             val result = when (action.kindCase) {
                 BatchAction.KindCase.TAP          -> ActionResult.newBuilder()
-                    .setSuccess(gestures.tap(action.tap.x, action.tap.y)).build()
+                    .setSuccess(afterWindowTransitions { gestures.tap(action.tap.x, action.tap.y) }).build()
                 BatchAction.KindCase.LONG_PRESS   -> ActionResult.newBuilder()
-                    .setSuccess(gestures.longPress(action.longPress.x, action.longPress.y)).build()
+                    .setSuccess(afterWindowTransitions { gestures.longPress(action.longPress.x, action.longPress.y) }).build()
                 BatchAction.KindCase.TYPE_TEXT    -> ActionResult.newBuilder()
                     .setSuccess(gestures.type(action.typeText.text)).build()
                 BatchAction.KindCase.TYPE_NTH     -> ActionResult.newBuilder()
                     .setSuccess(gestures.typeIntoNth(action.typeNth.index, action.typeNth.text)).build()
                 BatchAction.KindCase.SWIPE        -> action.swipe.let { s ->
                     ActionResult.newBuilder()
-                        .setSuccess(gestures.swipe(s.x1, s.y1, s.x2, s.y2, s.ms)).build()
+                        .setSuccess(afterWindowTransitions { gestures.swipe(s.x1, s.y1, s.x2, s.y2, s.ms) }).build()
                 }
                 BatchAction.KindCase.GO_BACK      -> ActionResult.newBuilder()
                     .setSuccess(gestures.goBack()).build()
@@ -365,7 +547,17 @@ class DeviceServiceImpl(
      * time so preceding actions (e.g. hideKeyboard) that shift the UI don't
      * leave the client aiming at a stale position.
      */
+    /**
+     * Runs a gesture at fixed coordinates once no window transition is moving
+     * what lies under them (see UiAutomationBridge.awaitWindowTransitions).
+     */
+    private suspend fun <T> afterWindowTransitions(gesture: suspend () -> T): T {
+        bridge.awaitWindowTransitions()
+        return gesture()
+    }
+
     private suspend fun executeTapByKey(nodeKey: String, longPress: Boolean): ActionResult {
+        bridge.awaitWindowTransitions()
         cache.invalidate()
         val node = findNode(cache.get(), nodeKey)
             ?: return ActionResult.newBuilder()
@@ -429,11 +621,16 @@ class DeviceServiceImpl(
         val needsEditable = request.actionCase == InteractRequest.ActionCase.TYPE_TEXT ||
                             request.actionCase == InteractRequest.ActionCase.CLEAR_TEXT
 
-        val (node, tree) = resolveForInteract(request, needsEditable, deadline)
-            ?: return fail(
+        val (node, tree) = when (val resolved = resolveForInteract(request, needsEditable, deadline)) {
+            is Resolved.Found -> resolved
+            Resolved.Gone -> return InteractResult.newBuilder(
+                fail("The UI changed since the target was read: ${describeInteractTarget(request)} names no such element now")
+            ).setTargetGone(true).build()
+            null -> return fail(
                 "Timed out after ${timeoutMs}ms: element not found or not actionable - " +
                 describeInteractTarget(request)
             )
+        }
         // Position among the editables of the walk the node was resolved from - a later
         // walk (the event stream re-walks on every UI change) holds different node objects.
         fun editableIndex() = tree.nodesList.filter { it.editable }.indexOfFirst { it.nodeKey == node.nodeKey }
@@ -547,11 +744,17 @@ class DeviceServiceImpl(
      * (and editable if [needsEditable] is true), or [deadline] elapses.
      * Returns the node with the tree walk it was found in, or null on timeout.
      */
+    /** What resolveForInteract found; null when it timed out. */
+    private sealed interface Resolved {
+        data class Found(val node: AccessibilityNode, val tree: AccessibilityTree) : Resolved
+        data object Gone : Resolved
+    }
+
     private suspend fun resolveForInteract(
         request: InteractRequest,
         needsEditable: Boolean,
         deadline: Long,
-    ): Pair<AccessibilityNode, AccessibilityTree>? {
+    ): Resolved? {
         val startedAt = System.currentTimeMillis()
         // scrollIntoView goes forward first, turns back at the end of the range,
         // and stops once both ends were reached. A scroll animates, so the tree is
@@ -564,6 +767,12 @@ class DeviceServiceImpl(
         var stableBounds: Rect? = null
         var stableSince = 0L
         var scrolled = false
+        // A drag stops the content with the finger, but a list that snaps moves on after it.
+        var dragged = false
+        // Containers scrolled with page actions: no safe place to drag, or a drag moved nothing there.
+        val pageOnly = mutableSetOf<String>()
+        // Targets already asked to show themselves (ACTION_SHOW_ON_SCREEN), so that is asked once.
+        val shown = mutableSetOf<String>()
         // A target cut off at the edge of its container is shown whole once before a
         // touch - its visible sliver may not take the tap - and with scrollIntoView.
         var edgeScrolled = false
@@ -572,20 +781,39 @@ class DeviceServiceImpl(
         // walk an event interrupted is read once more before scrolling past it.
         var reread = false
 
+        fun target(tree: AccessibilityTree): AccessibilityNode? = when (request.targetCase) {
+            InteractRequest.TargetCase.NODE_KEY -> findNode(tree, request.nodeKey)?.takeIf {
+                !request.hasNodeCheck() || QueryMatcher.matches(listOf(it), request.nodeCheck).isNotEmpty()
+            }
+            InteractRequest.TargetCase.QUERY    -> findNodeByQuery(tree, request.query)
+            else -> null
+        }
+
         while (System.currentTimeMillis() < deadline) {
+            // Where a window transition is taking the target, accessibility cannot tell yet.
+            bridge.awaitWindowTransitions()
             val walkStartedAt = SystemClock.uptimeMillis()
             cache.invalidate()
             val tree = cache.get()
+            val node = target(tree)
 
-            val node = when (request.targetCase) {
-                InteractRequest.TargetCase.NODE_KEY -> findNode(tree, request.nodeKey)
-                InteractRequest.TargetCase.QUERY    -> findNodeByQuery(tree, request.query)
-                else -> null
+            // A key holds the node's tree path: once rows above it come or go, it names
+            // nothing, or another node. Waiting on it would wait for the old layout, so the
+            // caller resolves its locator again. A walk an event interrupted can miss nodes:
+            // read once more first.
+            if (node == null && request.targetCase == InteractRequest.TargetCase.NODE_KEY) {
+                if (lastUiEventAt >= walkStartedAt && !reread) {
+                    reread = true
+                    settle(deadline)
+                    continue
+                }
+                return Resolved.Gone
             }
 
             if (node != null &&
                 node.visible &&
-                (node.enabled || request.actionCase == InteractRequest.ActionCase.REVEAL) &&
+                (Controls.controlOf(tree.nodesList, node).enabled ||
+                    request.actionCase == InteractRequest.ActionCase.REVEAL) &&
                 (!needsEditable || node.editable) &&
                 (!request.isInput() || bridge.acceptsInput(node.nodeKey))
             ) {
@@ -605,12 +833,12 @@ class DeviceServiceImpl(
                 }
                 val now = SystemClock.uptimeMillis()
                 val stableFor = if (scrolled) SCROLL_STABLE_MS else STABLE_MS
-                if (!scrolled && now - lastUiEventAt >= STABLE_MS) return node to tree
+                if (!scrolled && !dragged && now - lastUiEventAt >= STABLE_MS) return Resolved.Found(node, tree)
                 if (node.bounds != stableBounds) {
                     stableBounds = node.bounds
                     stableSince = now
                 } else if (now - stableSince >= stableFor) {
-                    return node to tree
+                    return Resolved.Found(node, tree)
                 }
                 withTimeoutOrNull(stableFor) { eventSignal.first() }
                 continue
@@ -632,7 +860,39 @@ class DeviceServiceImpl(
                 }
                 if (container != null) {
                     reread = false
+                    // A target the app already laid out, off screen: the app brings it into view
+                    // itself - at once for a View - and never past the end of the list. A drag that
+                    // far could pull the list past its end, and while the stretch springs back the
+                    // list takes the next touch to stop it, so the tap would be lost.
+                    // It lands against the edge it came in from, so it is then moved a quarter in,
+                    // to show what surrounds it too (ScrollTargets.distanceToPlace).
+                    val horizontal = ScrollTargets.scrollsSideways(container)
+                    val toShow = node?.takeIf { shown.add(it.nodeKey) }?.let { ScrollTargets.distanceToShow(it, container, horizontal) }
+                    if (toShow != null && gestures.showOnScreen(node!!.nodeKey)) {
+                        scrolled = true
+                        settle(deadline)
+                        cache.invalidate()
+                        val shownTree = cache.get()
+                        target(shownTree)?.let { shownNode ->
+                            val place = ScrollTargets.distanceToPlace(shownTree.nodesList, shownNode, container, horizontal, toShow > 0)
+                            if (kotlin.math.abs(place) >= 1f) dragBy(shownTree, container, place, deadline)
+                        }
+                        continue
+                    }
+                    val drag = if (container.nodeKey in pageOnly) Drag.NoLane
+                               else dragToward(container, forward, deadline, Int.MAX_VALUE, ::target)
+                    if (drag == Drag.Found || drag == Drag.Moved) {
+                        dragged = true
+                        continue
+                    }
+                    pageOnly += container.nodeKey
                     val moved = gestures.scroll(container, forward)
+                    // A whole stroke and the page action both moved nothing: this end is reached.
+                    if (drag == Drag.Stuck && !moved) {
+                        if (forward) forward = false else exhausted = true
+                        pageOnly -= container.nodeKey
+                        continue
+                    }
                     if (!moved && atEnd) {
                         atEnd = false
                         if (forward) forward = false else exhausted = true

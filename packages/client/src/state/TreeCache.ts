@@ -26,7 +26,6 @@ function buildIndex(nodes: AccessibilityNode[]): NodeIndex {
     if (n.resource_id) push(byResourceId, n.resource_id, n)
     if (n.class_name) push(byClassName, n.class_name.toLowerCase(), n)
     if (n.editable) editable.push(n)
-    for (const child of n.children ?? []) index(child)
   }
 
   for (const n of nodes) index(n)

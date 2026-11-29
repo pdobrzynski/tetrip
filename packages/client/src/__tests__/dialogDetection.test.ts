@@ -21,7 +21,6 @@ function node(overrides: Partial<AccessibilityNode> & { node_key: string }): Acc
     clickable: false,
     focused: false,
     bounds: { left: 0, top: 0, right: 100, bottom: 50 },
-    children: [],
     visible: true,
     enabled: true,
     checked: false,
@@ -89,6 +88,21 @@ describe('detectPermissionDialog()', () => {
     expect(detectPermissionDialog(event('NODE_DISAPPEARED', [removed(grantButton.node_key)]), grpc, cache)).toBeNull()
   })
 
+  it("reads the permission from the dialog's window, not the app screen added with it", () => {
+    // Shape seen on device: the app's window is re-added in the same event as a
+    // location dialog, and the app screen has a "Camera" label.
+    const ev = event('NAVIGATION', [
+      added(
+        node({ node_key: 'dialog:w2/0', resource_id: 'com.android.permissioncontroller:id/grant_dialog', window_id: 2 })
+      ),
+      added(
+        node({ node_key: 'msg:w2/1', text: "Allow Tetrip Test App to access this device's location?", window_id: 2 })
+      ),
+      added(node({ node_key: 'label:w1/0', text: 'Camera', window_id: 1 })),
+    ])
+    expect(detectPermissionDialog(ev, grpc, cache)!.permission).toBe('location')
+  })
+
   it('ignores unrelated added nodes', () => {
     const ev = event('NODE_APPEARED', [added(node({ node_key: 'btn_login:0/4', resource_id: 'btn_login' }))])
     expect(detectPermissionDialog(ev, grpc, cache)).toBeNull()
@@ -105,14 +119,22 @@ describe('PermissionDialog.allow()', () => {
       get: async () => ({ nodes }),
       query: (q: { resourceId?: string }) => nodes.filter((n) => q.resourceId && n.resource_id.endsWith(q.resourceId)),
     } as unknown as TreeCache
-    const client = {
-      interact: async () => {
-        nodes = after
-        return { error: '', ...result }
-      },
-    } as unknown as GrpcClient
-    return new PermissionDialog(client, treeCache, 'camera')
+    const interact = vi.fn(async () => {
+      nodes = after
+      return { error: '', ...result }
+    })
+    const dialog = new PermissionDialog({ interact } as unknown as GrpcClient, treeCache, 'camera')
+    return Object.assign(dialog, { interact })
   }
+
+  it('clicks the button by query, so the daemon finds it where it is after the dialog lays out again', async () => {
+    const dialog = dialogWith({ success: true }, [])
+    await dialog.allow()
+    expect(dialog.interact).toHaveBeenCalledWith(
+      expect.objectContaining({ query: { resource_id: 'permission_allow_button' }, click: true })
+    )
+    expect(dialog.interact.mock.calls[0]![0]).not.toHaveProperty('node_key')
+  })
 
   it('resolves when the click reads as failed but the dialog closed', async () => {
     await expect(dialogWith({ success: false }, []).allow()).resolves.toBeUndefined()

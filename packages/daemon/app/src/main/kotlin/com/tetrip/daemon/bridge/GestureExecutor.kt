@@ -109,6 +109,40 @@ class GestureExecutor(private val uiAuto: UiAutomation, private val bridge: UiAu
         return inject(MotionEvent.ACTION_UP, x2, y2, downTime, SystemClock.uptimeMillis())
     }
 
+    /** A finger on the screen, from [touchDown] until [liftStill]. */
+    class Touch internal constructor(val downTime: Long, var x: Float, var y: Float, var movedAt: Long)
+
+    /** Puts a finger down at (x, y); null when the touch could not be injected. */
+    fun touchDown(x: Float, y: Float): Touch? {
+        val now = SystemClock.uptimeMillis()
+        if (!inject(MotionEvent.ACTION_DOWN, x, y, now, now)) return null
+        return Touch(now, x, y, now)
+    }
+
+    /** Moves [touch] to (x, y), without waiting for the app to handle it. */
+    fun touchMove(touch: Touch, x: Float, y: Float) {
+        val now = SystemClock.uptimeMillis()
+        inject(MotionEvent.ACTION_MOVE, x, y, touch.downTime, now)
+        touch.x = x
+        touch.y = y
+        touch.movedAt = now
+    }
+
+    /**
+     * Lifts [touch] so the content stays where it is: no fling. Velocity
+     * trackers (the platform's and Compose's) treat a finger that has not moved
+     * for 40ms as stopped and drop what came before; the finger holds still that
+     * long, reports the same position once more, then lifts at zero speed. A list
+     * that snaps still animates to its snap position.
+     */
+    suspend fun liftStill(touch: Touch): Boolean {
+        val held = SystemClock.uptimeMillis() - touch.movedAt
+        if (held < LIFT_STILL_MS) delay(LIFT_STILL_MS - held)
+        val now = SystemClock.uptimeMillis()
+        inject(MotionEvent.ACTION_MOVE, touch.x, touch.y, touch.downTime, now, sync = true)
+        return inject(MotionEvent.ACTION_UP, touch.x, touch.y, touch.downTime, SystemClock.uptimeMillis())
+    }
+
     /**
      * Scrolls [container] (a node of the flattened tree) one page with
      * ACTION_SCROLL_FORWARD/BACKWARD. Returns false when it is already at
@@ -219,11 +253,13 @@ class GestureExecutor(private val uiAuto: UiAutomation, private val bridge: UiAu
      * Injects a single MotionEvent. Blocks until processed for DOWN and UP;
      * fire-and-forget for MOVE (keeps the loop tight).
      */
-    private fun inject(action: Int, x: Float, y: Float, downTime: Long, eventTime: Long): Boolean {
+    private fun inject(
+        action: Int, x: Float, y: Float, downTime: Long, eventTime: Long,
+        sync: Boolean = action != MotionEvent.ACTION_MOVE,
+    ): Boolean {
         val ev = MotionEvent.obtain(downTime, eventTime, action, x, y, 0).apply {
             source = InputDevice.SOURCE_TOUCHSCREEN
         }
-        val sync   = action != MotionEvent.ACTION_MOVE
         val result = uiAuto.injectInputEvent(ev, sync)
         ev.recycle()
         return result
@@ -276,6 +312,13 @@ class GestureExecutor(private val uiAuto: UiAutomation, private val bridge: UiAu
     }
 
     companion object {
+        /**
+         * How long a finger holds still before [liftStill] lifts it: past the 40ms
+         * after which Android's VelocityTracker (ASSUME_POINTER_STOPPED_TIME) and
+         * Compose's (AssumePointerMoveStoppedMilliseconds) count it as stopped.
+         */
+        private const val LIFT_STILL_MS = 50L
+
         private val KEY_NAME_TO_CODE = mapOf(
             "back"         to KeyEvent.KEYCODE_BACK,
             "home"         to KeyEvent.KEYCODE_HOME,

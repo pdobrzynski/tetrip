@@ -3,7 +3,10 @@ package com.tetrip.daemon.server
 import com.tetrip.daemon.proto.AccessibilityNode
 import com.tetrip.daemon.proto.Rect
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ScrollTargetsTest {
@@ -137,5 +140,176 @@ class ScrollTargetsTest {
     @Test
     fun `nothing to scroll on a screen without scrollables`() {
         assertNull(ScrollTargets.containerFor(listOf(card), null))
+    }
+
+    // ── Drag lanes ──────────────────────────────────────────────────────────
+
+    private val display = ScrollTargets.Box(0, 0, 1080, 2340)
+    private val margin = 144
+
+    private fun lane(nodes: List<AccessibilityNode>, container: AccessibilityNode, forward: Boolean = true,
+                     covered: List<ScrollTargets.Box> = emptyList()) =
+        ScrollTargets.dragLane(nodes, container, forward, display, covered, margin)
+
+    @Test
+    fun `forward, the finger goes up the middle of a vertical list`() {
+        val l = lane(nodes, list)!!
+        assertEquals(540f, l.x1)
+        assertEquals(540f, l.x2)
+        assertEquals(300f + 1700 * 0.85f, l.y1)
+        assertEquals(300f + 1700 * 0.1f, l.y2)
+    }
+
+    @Test
+    fun `backward, the finger goes down`() {
+        val l = lane(nodes, list, forward = false)!!
+        assertEquals(300f + 1700 * 0.15f, l.y1, 0.01f)
+        assertEquals(300f + 1700 * 0.9f, l.y2, 0.01f)
+    }
+
+    @Test
+    fun `a sideways list is dragged along x, through its middle`() {
+        val l = lane(nodes, carousel.toBuilder().addActions("scrollRight").build())!!
+        assertEquals(150f, l.y1)
+        assertEquals(1080 * 0.85f, l.x1)
+        // Its end would be 108px from the screen's left edge: kept clear of the back gesture.
+        assertEquals(margin.toFloat(), l.x2)
+    }
+
+    @Test
+    fun `the finger does not go down on a bar drawn over the list`() {
+        // Scaffold's bottom bar comes after the content, over the list's lower part.
+        val bar = node("android.view.View:w1/2", rect(0, 1500, 1080, 2000))
+        val l = lane(nodes + bar, list)!!
+        assertTrue(l.y1 < 1500)
+    }
+
+    @Test
+    fun `a node drawn before the list, behind it, does not block it`() {
+        // A full-screen image under the list, an earlier sibling of the list's parent.
+        val background = node("android.view.View:w1/0", rect(0, 0, 1080, 2340))
+        val nested = node("list:w1/1/0", rect(0, 300, 1080, 2000), scrollable = true)
+        assertEquals(300f + 1700 * 0.85f, lane(listOf(background, nested), nested)!!.y1)
+    }
+
+    @Test
+    fun `a window above the list, like the keyboard, keeps the finger off it`() {
+        val keyboard = ScrollTargets.Box(0, 1400, 1080, 2340)
+        val l = lane(nodes, list, covered = listOf(keyboard))!!
+        assertTrue(l.y1 < 1400)
+    }
+
+    @Test
+    fun `a dialog window listed before the list's window covers it`() {
+        val dialog = node("android.widget.FrameLayout:w9", rect(0, 0, 1080, 2340))
+        assertNull(lane(listOf(dialog) + nodes, list))
+    }
+
+    @Test
+    fun `no lane in a list too close to the screen edge`() {
+        val strip = node("strip:w1/3", rect(0, 2250, 1080, 2340), scrollable = true, actions = listOf("scrollRight"))
+        assertNull(lane(nodes + strip, strip))
+    }
+
+    @Test
+    fun `a list's own content does not block it`() {
+        val rowInside = node("android.view.View:w1/1/2", rect(0, 1600, 1080, 1800))
+        assertEquals(300f + 1700 * 0.85f, lane(nodes + rowInside, list)!!.y1)
+    }
+
+    // ── Distance to an off-screen target ────────────────────────────────────
+
+    @Test
+    fun `a card far below is brought to a quarter in from the top`() {
+        // MD3 Showcase, as captured on the S23: the top is real, the bottom clipped.
+        val card = node("android.widget.TextView:w1/1/0/71", rect(90, 12393, 972, 2000), visible = false)
+        assertEquals(12393f - (300 + 1700 * 0.25f), ScrollTargets.distanceToShow(card, list, horizontal = false)!!, 0.01f)
+    }
+
+    @Test
+    fun `a row above is brought back to a quarter in from the bottom`() {
+        val above = node("android.view.View:w1/1/0", rect(0, 300, 1080, -400), visible = false)
+        assertEquals(-400f - (2000 - 1700 * 0.25f), ScrollTargets.distanceToShow(above, list, horizontal = false)!!, 0.01f)
+    }
+
+    @Test
+    fun `a chip to the right of its row is scrolled to along x`() {
+        val chipRow = node("row:w1/1/4", rect(0, 900, 1000, 1000), scrollable = true)
+        val chip = node("android.view.View:w1/1/4/6", rect(1400, 900, 1000, 1000), visible = false)
+        assertEquals(1400f - 250f, ScrollTargets.distanceToShow(chip, chipRow, horizontal = true)!!, 0.01f)
+    }
+
+    @Test
+    fun `no distance for a target partly shown or without a position`() {
+        val partly = node("android.view.View:w1/1/9", rect(0, 1900, 1080, 2000))
+        assertNull(ScrollTargets.distanceToShow(partly, list, horizontal = false))
+        val unplaced = node("android.view.View:w1/1/9", rect(0, 0, 0, 0), visible = false)
+        assertNull(ScrollTargets.distanceToShow(unplaced, list, horizontal = false))
+    }
+
+    // ── Placing a target just shown ─────────────────────────────────────────
+
+    // The label MD3's slider test reveals, flush with the bottom after ACTION_SHOW_ON_SCREEN.
+    private val shownLabel = node("android.widget.TextView:w1/1/0/40", rect(90, 1940, 990, 2000))
+
+    @Test
+    fun `a target shown at the bottom is moved a quarter in`() {
+        val farBelow = node("android.view.View:w1/1/0/60", rect(0, 5000, 1080, 2000), visible = false)
+        val d = ScrollTargets.distanceToPlace(listOf(list, shownLabel, farBelow), shownLabel, list, horizontal = false, fromForward = true)
+        assertEquals(1940f - (300 + 1700 * 0.25f), d, 0.01f)
+    }
+
+    @Test
+    fun `it moves no further than the content is known to reach`() {
+        // The slider right below it is the last thing in the list: it starts 150px past the edge.
+        val slider = node("android.widget.SeekBar:w1/1/0/41", rect(90, 2150, 990, 2000), visible = false)
+        val d = ScrollTargets.distanceToPlace(listOf(list, shownLabel, slider), shownLabel, list, horizontal = false, fromForward = true)
+        assertEquals(149f, d, 0.01f)
+    }
+
+    @Test
+    fun `nothing past the edge, nothing moves`() {
+        assertEquals(0f, ScrollTargets.distanceToPlace(listOf(list, shownLabel), shownLabel, list, horizontal = false, fromForward = true), 0f)
+    }
+
+    @Test
+    fun `a target shown at the top is moved a quarter down`() {
+        val label = node("android.widget.TextView:w1/1/0/2", rect(90, 300, 990, 360))
+        val farAbove = node("android.view.View:w1/1/0/0", rect(0, 300, 1080, -3000), visible = false)
+        val d = ScrollTargets.distanceToPlace(listOf(list, farAbove, label), label, list, horizontal = false, fromForward = false)
+        assertEquals(-((2000 - 1700 * 0.25f) - 360f), d, 0.01f)
+    }
+
+    // ── Shown whole ─────────────────────────────────────────────────────────
+
+    @Test
+    fun `a target cut off where content comes in is still coming`() {
+        val entering = node("android.view.View:w1/1/9", rect(0, 1900, 1080, 2000))
+        assertTrue(ScrollTargets.clippedAtLeading(entering, list, horizontal = false, forward = true))
+        assertFalse(ScrollTargets.clippedAtLeading(entering, list, horizontal = false, forward = false))
+    }
+
+    @Test
+    fun `a target cut off where content leaves has gone past`() {
+        val leaving = node("android.view.View:w1/1/0", rect(0, 300, 1080, 340))
+        assertFalse(ScrollTargets.clippedAtLeading(leaving, list, horizontal = false, forward = true))
+        assertTrue(ScrollTargets.clippedAtLeading(leaving, list, horizontal = false, forward = false))
+    }
+
+    @Test
+    fun `a chip cut off at the right of its row is still coming in`() {
+        val chipRow = node("row:w1/1/4", rect(0, 900, 1080, 1000), scrollable = true)
+        val chip = node("android.view.View:w1/1/4/6", rect(950, 900, 1080, 1000))
+        assertTrue(ScrollTargets.clippedAtLeading(chip, chipRow, horizontal = true, forward = true))
+    }
+
+    @Test
+    fun `content positions differ once a row moves`() {
+        val rowA = node("android.view.View:w1/1/2", rect(0, 600, 1080, 800))
+        val moved = rowA.toBuilder().setBounds(rect(0, 500, 1080, 700)).build()
+        val outside = node("android.view.View:w1/0/1", rect(0, 0, 10, 10))
+        val before = ScrollTargets.contentOf(listOf(list, rowA, outside), list)
+        assertEquals(before, ScrollTargets.contentOf(listOf(list, rowA, outside.toBuilder().setBounds(rect(1, 1, 2, 2)).build()), list))
+        assertNotEquals(before, ScrollTargets.contentOf(listOf(list, moved, outside), list))
     }
 }

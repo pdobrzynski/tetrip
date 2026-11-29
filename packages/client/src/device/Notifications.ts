@@ -160,5 +160,5 @@ export class Notifications {
 
 /** True when a node of the notification shade (System UI) is in the tree. */
 function hasSystemUi(nodes: AccessibilityNode[]): boolean {
-  return nodes.some((n) => n.package_name === SYSTEM_UI || hasSystemUi(n.children))
+  return nodes.some((n) => n.package_name === SYSTEM_UI)
 }

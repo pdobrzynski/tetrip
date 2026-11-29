@@ -5,12 +5,15 @@ import android.content.Context
 import android.graphics.Point
 import android.hardware.display.DisplayManager
 import android.os.Build
+import android.os.SystemClock
+import android.util.Log
 import android.view.Display
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import com.tetrip.daemon.proto.AccessibilityNode
 import com.tetrip.daemon.proto.AccessibilityTree
 import com.tetrip.daemon.proto.Rect
+import java.lang.reflect.Method
 
 /** A window whose nodes go into the tree. */
 class WindowRoot(
@@ -27,7 +30,8 @@ class WindowRoot(
 
 /**
  * @param onWindowMoved called when a walk finds a window somewhere other than
- *        where the previous walk saw it (see [windowRoots]).
+ *        where the previous walk saw it (see [windowRoots]), and when a window
+ *        transition just ended (see [awaitWindowTransitions]).
  */
 class UiAutomationBridge(
     private val uiAuto: UiAutomation,
@@ -40,9 +44,26 @@ class UiAutomationBridge(
     /** Where each window in the tree was on the last walk, by window id. */
     private val lastWindowBounds = mutableMapOf<Int, android.graphics.Rect>()
 
-    fun getTree(): AccessibilityTree = AccessibilityTree.newBuilder()
-        .addAllNodes(windowRoots().flatMap { flattenNode(it.root, it.path, it) })
-        .build()
+    /** Each window's nodes from the last walk, by window id. */
+    private val lastWindowNodes = mutableMapOf<Int, List<AccessibilityNode>>()
+
+    /**
+     * A window that is still listed but whose root can't be read keeps its nodes
+     * from the previous walk: while windows animate in or out, getRoot() returns
+     * null for a walk or two, and dropping the window would report all its nodes
+     * as removed and then added again.
+     */
+    fun getTree(): AccessibilityTree {
+        val listed = listedWindows()
+        val walked = listed.associate { w -> w.id to w.root?.let { flattenNode(it.root, it.path, it) } }
+        val nodes = synchronized(lastWindowNodes) {
+            val current = walked.mapValues { (id, nodes) -> nodes ?: lastWindowNodes[id].orEmpty() }
+            lastWindowNodes.clear()
+            lastWindowNodes.putAll(current)
+            listed.flatMap { current.getValue(it.id) }
+        }
+        return AccessibilityTree.newBuilder().addAllNodes(nodes).build()
+    }
 
     /**
      * Whether [node], read from a walk, is no longer where that walk saw it -
@@ -65,6 +86,57 @@ class UiAutomationBridge(
     }
 
     /**
+     * Drops the UiAutomation node cache, so the next walk reads every node from
+     * the app rather than as the last accessibility event left it - an app may
+     * report a scroll a batch later (Compose: every 100ms). False before Android
+     * 14, which has no way to drop it.
+     */
+    fun dropNodeCache(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return false
+        uiAuto.clearCache()
+        return true
+    }
+
+    /**
+     * Blocks until the system has no window transition running: an activity or
+     * app opening, closing or switching. Accessibility cannot see these coming -
+     * a launching window can sit where it appeared for a moment, then slide in,
+     * with no event in between - and a touch sent meanwhile is held, then lands
+     * where the window has moved away from. Returns at once when nothing moves.
+     *
+     * Uses UiAutomation.syncInputTransactions(true), a test API (Android 12+)
+     * reachable because the daemon runs with `--no-hidden-api-checks`. Where it
+     * is missing, or fails, this does nothing and the accessibility-based
+     * stability checks alone decide.
+     */
+    fun awaitWindowTransitions() {
+        val sync = syncInputTransactions ?: return
+        try {
+            val started = SystemClock.uptimeMillis()
+            sync.invoke(uiAuto, true)
+            // Nodes moved with their window and no accessibility event, and their
+            // positions in accessibility catch up a moment later: read them afresh,
+            // and let the target hold still before acting on it.
+            if (SystemClock.uptimeMillis() - started >= TRANSITION_WAIT_MS) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) uiAuto.clearCache()
+                onWindowMoved()
+            }
+        } catch (e: Exception) {
+            Log.w("tetrip", "syncInputTransactions failed - not waiting for window transitions", e)
+            syncInputTransactions = null
+        }
+    }
+
+    @Volatile private var syncInputTransactions: Method? =
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) null
+        else try {
+            UiAutomation::class.java.getMethod("syncInputTransactions", Boolean::class.javaPrimitiveType)
+        } catch (e: Exception) {
+            Log.w("tetrip", "syncInputTransactions is not available - not waiting for window transitions", e)
+            null
+        }
+
+    /**
      * The windows whose nodes form the tree, topmost first, so a query finds a
      * dialog's node before one with the same text behind it:
      *  - every application window (the app, its dialogs and popups, and other
@@ -80,29 +152,34 @@ class UiAutomationBridge(
      * a window sliding or scaling in (a new activity, a side sheet) moves every
      * node in it without an accessibility event.
      */
-    fun windowRoots(): List<WindowRoot> {
+    fun windowRoots(): List<WindowRoot> = listedWindows().mapNotNull { it.root }
+
+    /** A window [windowRoots] includes; [root] is null when it could not be read. */
+    private class ListedWindow(val id: Int, val root: WindowRoot?)
+
+    private fun listedWindows(): List<ListedWindow> {
         val display = displayBounds()
         val windows = uiAuto.windows.sortedByDescending { it.layer }
         if (windows.isEmpty()) {
             val root = uiAuto.rootInActiveWindow ?: return emptyList()
-            return listOf(WindowRoot(root, -1, "application", "0", emptyList(), display))
+            return listOf(ListedWindow(-1, WindowRoot(root, -1, "application", "0", emptyList(), display)))
         }
         // The active window is read through rootInActiveWindow: nodes reached via
         // AccessibilityWindowInfo.getRoot() were seen to report stale text after edits.
         val activeRoot = uiAuto.rootInActiveWindow
         val above = mutableListOf<android.graphics.Rect>()
-        val roots = mutableListOf<WindowRoot>()
+        val listed = mutableListOf<ListedWindow>()
         val placed = mutableMapOf<Int, android.graphics.Rect>()
         for (window in windows) {
             val bounds = android.graphics.Rect().also(window::getBoundsInScreen)
             val included = window.type != AccessibilityWindowInfo.TYPE_INPUT_METHOD &&
                 (window.type == AccessibilityWindowInfo.TYPE_APPLICATION || window.isActive || window.isFocused)
             if (included) {
-                val root = activeRoot?.takeIf { it.windowId == window.id } ?: window.root
-                root?.let {
-                    roots += WindowRoot(it, window.id, typeName(window.type), "w${window.id}", above.toList(), display)
-                    placed[window.id] = bounds
+                val root = (activeRoot?.takeIf { it.windowId == window.id } ?: window.root)?.let {
+                    WindowRoot(it, window.id, typeName(window.type), "w${window.id}", above.toList(), display)
                 }
+                listed += ListedWindow(window.id, root)
+                if (root != null) placed[window.id] = bounds
             }
             above += bounds
         }
@@ -113,7 +190,7 @@ class UiAutomationBridge(
             any
         }
         if (moved) onWindowMoved()
-        return roots
+        return listed
     }
 
     /** The default display in its current rotation; unbounded if it cannot be read. */
@@ -202,6 +279,7 @@ class UiAutomationBridge(
         val editable      = node.isEditable
         val scrollable    = node.isScrollable
         val password      = node.isPassword
+        val screenReaderFocusable = node.isScreenReaderFocusable
         val actions       = node.actionList.map { actionName(it) }
         // Populated by Compose semantics, AppCompat, and ViewCompat.setAccessibilityDelegate.
         // Stored under this extras key (the same one androidx uses) on all supported API levels.
@@ -224,7 +302,7 @@ class UiAutomationBridge(
         val contentHash = contentHashOf(
             text, contentDesc, className, roleDescription,
             visible, enabled, checked, focused, clickable, longClickable,
-            focusable, selected, checkable, editable, scrollable, password,
+            focusable, selected, checkable, editable, scrollable, password, screenReaderFocusable,
             bounds.left, bounds.top, bounds.right, bounds.bottom,
         )
 
@@ -250,6 +328,7 @@ class UiAutomationBridge(
             .setSelected(selected)
             .setCheckable(checkable)
             .setPassword(password)
+            .setScreenReaderFocusable(screenReaderFocusable)
             .setHint(hint)
             .setPackageName(packageName)
             .addAllActions(actions)
@@ -308,6 +387,9 @@ class UiAutomationBridge(
         return h
     }
 }
+
+/** A window transition wait at least this long moved nodes the node cache may still hold where they were. */
+private const val TRANSITION_WAIT_MS = 20L
 
 /** The window id in a node key: `…:w128/0/1` or `w128/0/1`. */
 private val WINDOW_KEY = Regex("""(?:^|:)w(\d+)(?:/|$)""")

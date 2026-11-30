@@ -1,6 +1,6 @@
 {
   "name": "@tetrip/client",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": false,
   "description": "TypeScript test client for tetrip - Device, Locator, fixtures, and assertions for event-driven Android UI testing.",
   "license": "MIT",
@@ -79,7 +79,7 @@
   "dependencies": {
     "@grpc/grpc-js": "^1.10.0",
     "@peculiar/x509": "^1.12.3",
-    "adm-zip": "^0.5.17",
+    "adm-zip": "^0.6.1",
     "jpeg-js": "^0.4.4",
     "long": "^5.2.0",
     "pixelmatch": "^5.3.0",

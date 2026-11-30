@@ -5,9 +5,13 @@ import { isAbsolute, join, resolve } from 'path'
 
 type PM = 'npm' | 'pnpm' | 'yarn' | 'bun'
 
+// tetrip, @tetrip/client and create-tetrip are released together under one version.
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { version: TETRIP_VERSION } = require('../package.json') as { version: string }
+
 const VERSIONS = {
-  tetrip: 'latest',
-  client: 'latest',
+  tetrip: `^${TETRIP_VERSION}`,
+  client: `^${TETRIP_VERSION}`,
   vitest: '^4',
   vitestUi: '^4',
 }
@@ -131,8 +135,7 @@ function writeGitignore(dir: string): void {
 function runInstall(pm: PM, cwd: string): boolean {
   console.log(`Installing dependencies with ${pm}...\n`)
   const args = pm === 'yarn' ? [] : ['install']
-  const result = spawnSync(pm, args, { cwd, stdio: 'inherit', shell: process.platform === 'win32' })
-  return result.status === 0
+  return run(pm, args, cwd)
 }
 
 function runTetripInit(pm: PM, cwd: string, examples: boolean): boolean {
@@ -142,11 +145,20 @@ function runTetripInit(pm: PM, cwd: string, examples: boolean): boolean {
     runner === 'npx' ? ['--no', ...args] : runner === 'yarn' ? args : runner === 'bunx' ? args : ['exec', ...args]
 
   console.log(`\nRunning ${runner} ${runnerArgs.join(' ')}...\n`)
-  const result = spawnSync(runner, runnerArgs, {
-    cwd,
-    stdio: 'inherit',
-    shell: process.platform === 'win32',
-  })
+  return run(runner, runnerArgs, cwd)
+}
+
+/**
+ * Runs a package-manager command. On Windows these are .cmd files, which only
+ * start through a shell; the shell gets one command line, because passing an
+ * argument list with `shell: true` is deprecated (DEP0190). The arguments are
+ * fixed words of this script, so they need no quoting.
+ */
+function run(command: string, args: string[], cwd: string): boolean {
+  const result =
+    process.platform === 'win32'
+      ? spawnSync([command, ...args].join(' '), { cwd, stdio: 'inherit', shell: true })
+      : spawnSync(command, args, { cwd, stdio: 'inherit' })
   return result.status === 0
 }
 

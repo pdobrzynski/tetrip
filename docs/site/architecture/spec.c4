@@ -1,0 +1,52 @@
+// Element kinds and colours of the Tetrip C4 model (see ARCHITECTURE.md)
+specification {
+  // The two arrow colours of the logo
+  color tetrip-blue #2596be
+  color tetrip-orange #e0774f
+
+  element person {
+    notation "Person"
+    style {
+      shape person
+      color slate
+    }
+  }
+  element system {
+    notation "Software system"
+    style {
+      color tetrip-blue
+    }
+  }
+  element external-system {
+    notation "External system"
+    style {
+      color gray
+    }
+  }
+  // Tetrip containers on the computer are blue, the one on the device is orange
+  element container {
+    notation "Container"
+    style {
+      color tetrip-blue
+    }
+  }
+  element device-container {
+    notation "Container on the device"
+    style {
+      color tetrip-orange
+      shape mobile
+    }
+  }
+  element component {
+    notation "Component"
+    style {
+      color tetrip-blue
+    }
+  }
+  element device-component {
+    notation "Component on the device"
+    style {
+      color tetrip-orange
+    }
+  }
+}

@@ -9,7 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 
-// The docs site's palette (moblight-docs/site/src/index.css): the logo's blue and
+// The docs site's palette (docs/site/src/index.css): the logo's blue and
 // orange on the neutral greys of the Chrome window frame. Errors keep Material's
 // red so they never read as the brand orange.
 

@@ -1,0 +1,258 @@
+@import "tailwindcss";
+@import "@docsearch/css";
+
+/* ── Theme tokens: neutral greys of the Mermaid docs (VitePress default theme), with the logo's blue and orange as accents (dark mode = .dark on <html>, set before first paint in index.html) ── */
+:root {
+  color-scheme: light;
+  --bg: #ffffff;
+  --bg-subtle: #f6f6f7;
+  --bg-muted: #ebebef;
+  --bg-active: #e4e4e9;
+  --nav-bg: rgba(255, 255, 255, 0.92);
+  --border: #e2e2e3;
+  --border-soft: #e2e2e3;
+  --border-strong: #c2c2c4;
+  --text-strong: #3c3c43;
+  --text: #3c3c43;
+  --text-sub: #3c3c43;
+  --text-muted: #67676c;
+  --text-faint: #929295;
+  --accent: #2596be;
+  --accent-strong: #1d7ea0;
+  /* Orange of the logo's right arrow; -text is darkened for small text on light backgrounds */
+  --accent-warm: #e0774f;
+  --accent-warm-text: #c2552c;
+  /* Callouts (notes, warnings, experimental); -text is darkened for small text on light backgrounds */
+  --callout: #e0c04f;
+  --callout-bg: rgba(224, 192, 79, 0.12);
+  --callout-text: #8a6d0b;
+  --code-inline-bg: rgba(142, 150, 170, 0.14);
+  --code-inline-fg: #e0774f;
+  --code-block-border: #e2e2e3;
+  /* Code blocks (syntax colors used by .tetrip-code below) */
+  --code-bg: #f6f6f7;
+  --code-fg: #3a434d;
+  --code-label: #7c8694;
+  --code-copy-bg: rgba(0, 0, 0, 0.04);
+  --code-copy-fg: #444c56;
+  --code-copy-border: rgba(0, 0, 0, 0.12);
+  --hl-keyword: #1f8bb3;
+  --hl-title: #2f3a46;
+  --hl-title-weight: 500;
+  --hl-string: #e0774f;
+  --hl-comment: #6a7a88;
+  --hl-type: #1d7ea0;
+  --hl-punct: #57606a;
+  --scrollbar-thumb-hover: #929295;
+  --btn-primary: #2596be;
+  --btn-primary-hover: #1d7ea0;
+  --hero-glow: rgba(37, 150, 190, 0.15);
+  --band-bg: #f6f6f7;
+  /* Home page background, hero included */
+  --home-bg: #ffffff;
+
+  --docsearch-primary-color: var(--accent);
+}
+
+/* .theme-dark pins a section to the dark palette regardless of the page theme */
+:root.dark,
+.theme-dark {
+  color-scheme: dark;
+  --bg: #1b1b1f;
+  --bg-subtle: #202127;
+  --bg-muted: #32363f;
+  --bg-active: #414853;
+  --nav-bg: rgba(27, 27, 31, 0.9);
+  --border: #2e2e32;
+  --border-soft: #2e2e32;
+  --border-strong: #3c3f44;
+  --text-strong: #dfdfd6;
+  --text: #dfdfd6;
+  --text-sub: #dfdfd6;
+  --text-muted: #98989f;
+  --text-faint: #6a6a71;
+  --accent: #4fb8e0;
+  --accent-strong: #8fd3f4;
+  --accent-warm: #e0774f;
+  --accent-warm-text: #ef9572;
+  --callout: #e0c04f;
+  --callout-bg: rgba(224, 192, 79, 0.08);
+  --callout-text: #e0c04f;
+  --code-inline-bg: rgba(101, 117, 133, 0.16);
+  --code-inline-fg: #e0774f;
+  --code-block-border: #2e2e32;
+  --code-bg: #161618;
+  --code-fg: #c9d0d8;
+  --code-label: #6f93aa;
+  --code-copy-bg: rgba(255, 255, 255, 0.08);
+  --code-copy-fg: #cfe3ee;
+  --code-copy-border: rgba(255, 255, 255, 0.15);
+  --hl-keyword: #4fb8e0;
+  --hl-title: #d6dce3;
+  --hl-title-weight: 500;
+  --hl-string: #e0774f;
+  --hl-comment: #6f8ea3;
+  --hl-type: #8fd3f4;
+  --hl-punct: #b9cad6;
+  --scrollbar-thumb-hover: #6a6a71;
+  --btn-primary: #1f8bb3;
+  --btn-primary-hover: #2596be;
+  --hero-glow: rgba(79, 184, 224, 0.14);
+  --band-bg: #202127;
+  --home-bg: #1b1b1f;
+
+  --docsearch-primary-color: var(--accent);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  background-color: var(--bg);
+  color: var(--text-strong);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+#root {
+  min-height: 100vh;
+}
+
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: var(--bg-muted); }
+::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-thumb-hover); }
+
+/* ── DocSearch button: match the navbar ─────────────── */
+.DocSearch-Button {
+  margin: 0;
+  height: 40px;
+  min-width: 240px;
+  padding: 0 10px 0 12px;
+  border-radius: 8px;
+  background: var(--bg-muted);
+  border: 1px solid var(--border);
+  color: var(--text-faint);
+}
+.DocSearch-Button:hover,
+.DocSearch-Button:active,
+.DocSearch-Button:focus {
+  background: var(--bg-muted);
+  border-color: var(--accent);
+  box-shadow: none;
+  color: var(--text-strong);
+}
+.DocSearch-Button .DocSearch-Search-Icon { width: 17px; height: 17px; color: currentColor; }
+.DocSearch-Button-Placeholder { font-size: 1rem; }
+.DocSearch-Button-Key {
+  background: var(--bg);
+  box-shadow: none;
+  border: 1px solid var(--border);
+  color: var(--text-faint);
+  top: 0;
+}
+
+/* ── hljs base ──────────────────────────────────────── */
+.hljs {
+  background: transparent !important;
+  padding: 0 !important;
+  color: var(--code-fg);
+}
+
+/* ── Custom tetrip token colors (themed via --hl-* tokens) ── */
+
+/* Keywords: import, export, const, let, async, await, return, from */
+.tetrip-code .hljs-keyword,
+.tetrip-code .hljs-built_in {
+  color: var(--hl-keyword);
+}
+
+/* Function / method names, test(), getById() etc. */
+.tetrip-code .hljs-title,
+.tetrip-code .hljs-title\.function_,
+.tetrip-code .hljs-title\.class_ {
+  color: var(--hl-title);
+  font-weight: var(--hl-title-weight);
+}
+
+/* Strings */
+.tetrip-code .hljs-string,
+.tetrip-code .hljs-template-string,
+.tetrip-code .hljs-template-tag {
+  color: var(--hl-string);
+}
+
+/* Numbers, booleans, null */
+.tetrip-code .hljs-number,
+.tetrip-code .hljs-literal {
+  color: var(--hl-string);
+}
+
+/* Comments */
+.tetrip-code .hljs-comment {
+  color: var(--hl-comment);
+  font-style: italic;
+}
+
+/* Types, class names */
+.tetrip-code .hljs-type,
+.tetrip-code .hljs-class {
+  color: var(--hl-type);
+}
+
+/* Variables, params */
+.tetrip-code .hljs-variable,
+.tetrip-code .hljs-params {
+  color: var(--code-fg);
+}
+
+/* Operators, punctuation */
+.tetrip-code .hljs-operator,
+.tetrip-code .hljs-punctuation {
+  color: var(--hl-punct);
+}
+
+/* Bash: shell commands */
+.tetrip-code .hljs-meta,
+.tetrip-code .hljs-meta .hljs-keyword {
+  color: var(--hl-keyword);
+}
+
+/* ── API table: first column = option/field name ──────── */
+.api-table td:first-child {
+  color: var(--accent);
+  font-weight: 500;
+}
+
+/* ── Plain blocks (architecture diagrams, plaintext) ─── */
+/* Strip all hljs token colors — render as plain text */
+.tetrip-plain .hljs-keyword,
+.tetrip-plain .hljs-built_in,
+.tetrip-plain .hljs-title,
+.tetrip-plain .hljs-string,
+.tetrip-plain .hljs-number,
+.tetrip-plain .hljs-literal,
+.tetrip-plain .hljs-comment,
+.tetrip-plain .hljs-type,
+.tetrip-plain .hljs-variable,
+.tetrip-plain .hljs-operator,
+.tetrip-plain .hljs-punctuation,
+.tetrip-plain .hljs-meta {
+  color: inherit;
+  font-style: normal;
+}
+
+/* Tokens without a dedicated color (properties, attributes, substitutions) */
+.tetrip-code,
+.tetrip-code .hljs-property,
+.tetrip-code .hljs-attr,
+.tetrip-code .hljs-subst {
+  color: var(--code-fg);
+}
+
+/* Screenshots: show the variant for the page theme (components/Screenshot.tsx) */
+.shot-dark { display: none !important; }
+:root.dark .shot-light { display: none !important; }
+:root.dark .shot-dark { display: block !important; }

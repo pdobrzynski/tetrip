@@ -1,0 +1,263 @@
+// The Tetrip architecture as a C4 model. Source: ARCHITECTURE.md in the repository root.
+model {
+
+  // ── Level 1: people and external systems ──
+
+  author = person 'Test author' {
+    description 'Writes tests in TypeScript, runs them, and opens traces when a test fails'
+  }
+  ci = person 'CI' {
+    description 'Runs the same tests without a person, on emulators or connected devices'
+  }
+
+  device = external-system 'Android device or emulator' {
+    description 'Runs the app under test and the tetrip daemon'
+
+    app = external-system 'App under test' {
+      description 'Any Android app. Tetrip needs no changes to its code'
+    }
+  }
+  backend = external-system "The app's backend" {
+    description 'Real servers the app calls'
+  }
+  fcm = external-system 'Firebase Cloud Messaging' {
+    description 'Delivers the push messages a test sends to the app'
+  }
+
+  // ── Level 2: the Tetrip system and its containers ──
+
+  tetrip = system 'Tetrip' {
+    description "Runs the tests, drives the device, mocks the app's API, and records a trace of each test"
+
+    cli = container 'tetrip CLI' {
+      technology 'Node.js, TypeScript'
+      description 'Sets up and connects devices, starts test runs, serves the trace viewer and the live inspector'
+    }
+
+    testProcess = container 'Test process' {
+      technology 'Node.js, Vitest, @tetrip/client'
+      description 'Runs the tests; drives devices through the Device API'
+
+      // ── Level 3: components of the test process ──
+      fixtures = component 'Fixtures and trace recorder' {
+        description 'test connects a device for each test, records the trace and saves it when the test ends'
+      }
+      pool = component 'Pool' {
+        description 'Gives each Vitest worker its own device'
+      }
+      deviceApi = component 'Device' {
+        description 'The public API. Each method delegates to a feature module'
+      }
+      locator = component 'Locator' {
+        description 'Describes an element; finds it only when an action or assertion runs'
+      }
+      batchBuilder = component 'BatchBuilder' {
+        description 'Sends several actions, and the waits between them, in one call'
+      }
+      grpcClient = component 'GrpcClient' {
+        description 'The connection to the daemon. Checks the protocol version and adds the session token'
+      }
+      treeCache = component 'Event stream and TreeCache' {
+        description 'Applies screen changes to a local copy of the element tree'
+      }
+      waiter = component 'Waiter' {
+        description 'Settles waiting assertions as soon as a tree change satisfies them'
+      }
+      sessionWatchers = component 'Session watchers' {
+        description 'Detect permission dialogs, ANRs and app crashes from the event stream'
+      }
+      mockServer = component 'Mock server' {
+        technology 'HTTP, HTTPS proxy'
+        description 'Answers device.route() calls and records every request'
+      }
+      requestClient = component 'Request client' {
+        description 'The request fixture: calls the backend directly and records the requests'
+      }
+      push = component 'Push' {
+        description 'Sends Firebase Cloud Messaging messages to the app'
+      }
+      platform = component 'Platform' {
+        description 'ADB shell commands and the emulator console. Undoes every device change after the test'
+      }
+    }
+
+    daemon = device-container 'Daemon' {
+      technology 'Kotlin, gRPC, Android instrumentation'
+      description 'Runs on the device. Performs gestures and streams screen changes and screenshots'
+
+      // ── Level 3: components of the daemon ──
+      grpcServer = device-component 'GrpcServer and DeviceService' {
+        description 'The gRPC API on the device. Rejects calls without the session token'
+      }
+      uiBridge = device-component 'UiAutomationBridge' {
+        description "Access to the screen and to input through Android's UiAutomation"
+      }
+      accessibilityStream = device-component 'AccessibilityStream and TreeCache' {
+        description 'Turn accessibility events into tree changes. A watchdog catches changes the events miss'
+      }
+      gestures = device-component 'GestureExecutor' {
+        description 'Taps, long presses, swipes, drags and scrolls, after window transitions finish'
+      }
+      queryMatcher = device-component 'QueryMatcher' {
+        description 'Finds the elements that a locator describes'
+      }
+      screenCapture = device-component 'ScreenCapture' {
+        description 'Screenshots for traces and for the live inspector'
+      }
+      watchers = device-component 'Watchers' {
+        description 'Report crashes, ANRs, configuration changes, notifications and the keyboard'
+      }
+      diagnostics = device-component 'Diagnostics' {
+        description 'Streams device diagnostics for the trace'
+      }
+    }
+
+    viewer = container 'Viewer' {
+      technology 'React, Vite'
+      description 'Trace viewer for recorded tests; live inspector for a connected device'
+      style {
+        shape browser
+      }
+    }
+
+    traces = container 'Trace files' {
+      technology 'Zip archives with JSON and JPEG screenshots'
+      description 'One per test, in results/traces: steps, screen changes, screenshots, requests'
+      style {
+        shape storage
+      }
+    }
+
+    createTetrip = container 'create-tetrip' {
+      technology 'Node.js'
+      description 'Creates a new tetrip project'
+    }
+  }
+
+  // ── Relationships ──
+  // Short titles for the diagrams; the description holds the wording of ARCHITECTURE.md
+
+  author -> tetrip.cli 'Runs tests, opens traces' {
+    technology 'tetrip run, tetrip show-trace'
+    description 'Write and run tests, open traces'
+  }
+  ci -> tetrip.cli 'Runs tests' {
+    technology 'tetrip run'
+  }
+  author -> tetrip.createTetrip 'Creates a project'
+
+  tetrip.cli -> tetrip.daemon 'Installs and starts' {
+    technology 'ADB'
+    description 'tetrip install installs it; tetrip connect starts it with a fresh session token and forwards port 7777'
+  }
+  tetrip.cli -> tetrip.testProcess 'Starts Vitest' {
+    technology 'In-process'
+    description 'tetrip run finds the devices and starts Vitest, by default with one worker per device'
+  }
+  tetrip.cli -> tetrip.viewer 'Serves traces and live data' {
+    technology 'HTTP, WebSocket'
+    description 'tetrip show-trace serves the viewer and the trace files; tetrip serve streams the live screen, element tree and requests'
+  }
+
+  // Inside the test process
+  tetrip.testProcess.fixtures -> tetrip.testProcess.pool 'Gets a device'
+  tetrip.testProcess.fixtures -> tetrip.testProcess.deviceApi 'Connects a device for each test'
+  tetrip.testProcess.fixtures -> tetrip.traces 'Writes' {
+    technology 'File system'
+    description 'Writes a trace when each test ends'
+  }
+  tetrip.testProcess.deviceApi -> tetrip.testProcess.locator 'Creates'
+  tetrip.testProcess.deviceApi -> tetrip.testProcess.batchBuilder 'Batches actions'
+  tetrip.testProcess.deviceApi -> tetrip.testProcess.mockServer 'route()'
+  tetrip.testProcess.deviceApi -> tetrip.testProcess.push 'Push messages'
+  tetrip.testProcess.deviceApi -> tetrip.testProcess.platform 'Apps, settings, network'
+  tetrip.testProcess.locator -> tetrip.testProcess.grpcClient 'Actions'
+  tetrip.testProcess.locator -> tetrip.testProcess.treeCache 'Reads the tree'
+  tetrip.testProcess.batchBuilder -> tetrip.testProcess.grpcClient 'One call'
+  tetrip.testProcess.waiter -> tetrip.testProcess.treeCache 'Settles on tree changes'
+  tetrip.testProcess.sessionWatchers -> tetrip.testProcess.treeCache 'Watches events'
+
+  // Test process and daemon: one session per device for the whole run
+  tetrip.testProcess.grpcClient -> tetrip.daemon.grpcServer 'Actions' {
+    technology 'gRPC over ADB port forward'
+    description 'One session per device for the whole run, on tcp:7777; every call carries the session token'
+  }
+  tetrip.daemon.grpcServer -> tetrip.testProcess.treeCache 'Screen changes' {
+    technology 'gRPC stream'
+    description 'Screen changes, UI events and diagnostics, as they happen'
+  }
+
+  // Inside the daemon
+  tetrip.daemon.grpcServer -> tetrip.daemon.queryMatcher 'Finds elements'
+  tetrip.daemon.grpcServer -> tetrip.daemon.gestures 'Performs gestures'
+  tetrip.daemon.grpcServer -> tetrip.daemon.screenCapture 'Takes screenshots'
+  tetrip.daemon.queryMatcher -> tetrip.daemon.accessibilityStream 'Reads the tree'
+  tetrip.daemon.accessibilityStream -> tetrip.daemon.grpcServer 'Tree changes'
+  tetrip.daemon.watchers -> tetrip.daemon.grpcServer 'Events'
+  tetrip.daemon.diagnostics -> tetrip.daemon.grpcServer 'Diagnostics'
+  tetrip.daemon.gestures -> tetrip.daemon.uiBridge 'Input'
+  tetrip.daemon.screenCapture -> tetrip.daemon.uiBridge 'Screenshots'
+  tetrip.daemon.accessibilityStream -> tetrip.daemon.uiBridge 'Accessibility events'
+  tetrip.daemon.uiBridge -> device.app 'Reads the screen, sends input' {
+    technology 'UiAutomation'
+  }
+
+  // Device, app and external services
+  tetrip.testProcess.platform -> device 'Apps, settings, network' {
+    technology 'ADB shell'
+    description 'Install and launch apps, settings, permissions, network conditions'
+  }
+  device.app -> tetrip.testProcess.mockServer 'API requests when mocked' {
+    technology 'HTTP via adb reverse'
+    description 'Its API requests reach the mock server when mocking is on'
+  }
+  tetrip.testProcess.mockServer -> backend 'Forwards unmocked requests' {
+    technology 'HTTPS'
+    description 'Forwards and records requests the test does not mock'
+  }
+  tetrip.testProcess.requestClient -> backend 'Calls it directly' {
+    technology 'HTTPS'
+  }
+  tetrip.testProcess.push -> fcm 'Sends push messages' {
+    technology 'HTTPS'
+  }
+}
+
+views {
+  view context {
+    title 'Level 1: System context'
+    include author, ci, tetrip, device, backend, fcm
+    autoLayout TopBottom
+  }
+
+  // Shown on the home page: the containers, grouped by the machine they run on,
+  // as in the diagram sketch of ARCHITECTURE.md
+  view index {
+    title 'Level 2: Containers'
+    include author, ci
+    group 'Developer computer or CI machine' {
+      include tetrip.cli, tetrip.testProcess, tetrip.viewer, tetrip.traces
+    }
+    group 'Android device or emulator' {
+      include tetrip.daemon, device.app
+    }
+    include backend, fcm
+    // The mock server and the request client both call the backend: one arrow
+    include tetrip.testProcess -> backend with {
+      title 'Forwards unmocked requests, calls it directly'
+    }
+    autoLayout TopBottom 80 60
+  }
+
+  view test-process of tetrip.testProcess {
+    title 'Level 3: Components of the test process'
+    include *
+    autoLayout TopBottom
+  }
+
+  view daemon of tetrip.daemon {
+    title 'Level 3: Components of the daemon'
+    include *
+    autoLayout TopBottom
+  }
+}

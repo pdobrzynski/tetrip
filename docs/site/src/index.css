@@ -256,3 +256,23 @@ body {
 .shot-dark { display: none !important; }
 :root.dark .shot-light { display: none !important; }
 :root.dark .shot-dark { display: block !important; }
+
+/* ── Narrow screens (below Tailwind's lg, as the mobile menu) ── */
+
+/* Headings land below the sticky navbar when jumped to */
+.doc-content :is(h1, h2, h3, h4)[id] { scroll-margin-top: 4.5rem; }
+
+/* Long words and inline code wrap instead of widening the page; tables and code blocks scroll instead */
+.doc-content :is(p, li, h1, h2, h3, h4, blockquote) { overflow-wrap: anywhere; }
+
+/* Touch screens have no hover: keep the copy button visible */
+@media (hover: none) {
+  .code-copy { opacity: 1; }
+}
+
+@media (max-width: 1023.98px) {
+  .DocSearch-Button { min-width: 0; padding: 0 10px; }
+  .doc-content h1 { font-size: 2rem; }
+  .doc-content h2 { font-size: 1.6rem; margin-top: 2.5rem; }
+  .doc-content h3 { font-size: 1.3rem; }
+}

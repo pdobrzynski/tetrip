@@ -2,12 +2,14 @@ import { useMarkdown } from '../hooks/useMarkdown'
 import { useHeadings } from '../hooks/useHeadings'
 import { useActiveHeading } from '../hooks/useActiveHeading'
 import Sidebar from '../components/Sidebar'
+import { usePublishPageNav } from '../hooks/usePageNav'
 import MarkdownRenderer from '../components/MarkdownRenderer'
 
 export default function DocsPage() {
   const { content, loading } = useMarkdown('/DOCS.md')
   const headings = useHeadings(content)
   const [activeId, setActiveId] = useActiveHeading(headings)
+  usePublishPageNav(headings, activeId, setActiveId)
 
   return (
     <div className="flex min-h-screen w-full">
@@ -24,8 +26,8 @@ export default function DocsPage() {
       </aside>
 
       {/* Main content: fills the space between the side panels, centred */}
-      <main className="flex-1 min-w-0 px-8 lg:pl-14 lg:pr-10 py-8">
-        <div className="mx-auto" style={{ maxWidth: '1000px' }}>
+      <main className="flex-1 min-w-0 px-4 sm:px-8 lg:pl-14 lg:pr-10 py-6 lg:py-8">
+        <div className="doc-content mx-auto" style={{ maxWidth: '1000px' }}>
           {loading ? (
             <LoadingSkeleton />
           ) : (

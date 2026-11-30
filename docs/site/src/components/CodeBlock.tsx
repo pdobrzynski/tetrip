@@ -50,7 +50,7 @@ export default function CodeBlock({ code, language = 'plaintext' }: CodeBlockPro
       )}
       <button
         onClick={copy}
-        className="absolute top-2.5 right-3 px-2 py-1 rounded text-xs font-mono opacity-0 group-hover:opacity-100 transition-opacity"
+        className="code-copy absolute top-2.5 right-3 px-2 py-1 rounded text-xs font-mono opacity-0 group-hover:opacity-100 transition-opacity"
         style={{
           background: copied ? 'rgba(224,119,79,0.15)' : 'var(--code-copy-bg)',
           color: copied ? '#e0774f' : 'var(--code-copy-fg)',

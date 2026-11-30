@@ -4,32 +4,40 @@ interface Props {
   headings: HeadingItem[]
   activeId: string
   onNavigate: (id: string) => void
+  /** Runs when an item is chosen, before the page scrolls to it (the mobile menu closes itself). */
+  onItemClick?: () => void
+  /** Also list the subsections (h4) of the item being read - the mobile menu has no right-hand panel. */
+  showSubitems?: boolean
 }
 
-export default function Sidebar({ headings, activeId, onNavigate }: Props) {
+export default function Sidebar({ headings, activeId, onNavigate, onItemClick, showSubitems = false }: Props) {
   const handleClick = (id: string) => {
     onNavigate(id)
-    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    onItemClick?.()
+    requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
   }
 
-  // Group h3s under their nearest h2
-  const groups: { label: HeadingItem; items: HeadingItem[] }[] = []
+  // Group h3s under their nearest h2, and h4s under their h3
+  const groups: { label: HeadingItem; items: { item: HeadingItem; subitems: HeadingItem[] }[] }[] = []
   for (const h of headings) {
+    const group = groups[groups.length - 1]
     if (h.level === 2) {
       groups.push({ label: h, items: [] })
-    } else if (h.level === 3 && groups.length > 0) {
-      groups[groups.length - 1].items.push(h)
+    } else if (h.level === 3 && group) {
+      group.items.push({ item: h, subitems: [] })
+    } else if (h.level === 4 && group && group.items.length > 0) {
+      group.items[group.items.length - 1].subitems.push(h)
     }
   }
 
   // Map every heading to the sidebar item that should stay highlighted while
   // reading it: h4s map to their h3, an h2 with children maps to its first child
   const itemFor = new Map<string, string>()
-  let current = groups[0] ? (groups[0].items[0] ?? groups[0].label).id : ''
+  let current = groups[0] ? (groups[0].items[0]?.item ?? groups[0].label).id : ''
   for (const h of headings) {
     if (h.level === 2) {
       const group = groups.find(g => g.label.id === h.id)
-      if (group) current = (group.items[0] ?? group.label).id
+      if (group) current = (group.items[0]?.item ?? group.label).id
     } else if (h.level === 3) {
       current = h.id
     }
@@ -58,14 +66,29 @@ export default function Sidebar({ headings, activeId, onNavigate }: Props) {
             />
           )}
 
-          {items.map(item => (
-            <NavItem
-              key={item.id}
-              text={item.text}
-              id={item.id}
-              active={activeItem === item.id}
-              onClick={handleClick}
-            />
+          {items.map(({ item, subitems }) => (
+            <div key={item.id}>
+              <NavItem
+                text={item.text}
+                id={item.id}
+                active={activeItem === item.id}
+                onClick={handleClick}
+              />
+              {showSubitems && activeItem === item.id && subitems.length > 0 && (
+                <div className="ml-3 mb-1">
+                  {subitems.map(sub => (
+                    <NavItem
+                      key={sub.id}
+                      text={sub.text}
+                      id={sub.id}
+                      active={activeId === sub.id}
+                      onClick={handleClick}
+                      small
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
           ))}
         </div>
       ))}
@@ -78,11 +101,13 @@ function NavItem({
   id,
   active,
   onClick,
+  small = false,
 }: {
   text: string
   id: string
   active: boolean
   onClick: (id: string) => void
+  small?: boolean
 }) {
   return (
     <button
@@ -92,7 +117,7 @@ function NavItem({
         color: active ? 'var(--accent)' : 'var(--text-muted)',
         borderLeftColor: active ? 'var(--accent)' : 'transparent',
         background: 'transparent',
-        fontSize: '1rem',
+        fontSize: small ? '0.9rem' : '1rem',
       }}
       onMouseEnter={e => {
         if (!active) {

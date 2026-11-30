@@ -1,6 +1,6 @@
 {
   "name": "create-tetrip",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "private": false,
   "description": "Scaffold a new tetrip project - Android UI test automation with Vitest.",
   "license": "MIT",

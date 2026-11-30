@@ -1,6 +1,6 @@
 {
   "name": "tetrip",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "private": false,
   "description": "Event-driven Android UI test automation CLI - daemon, runner, live inspector, and trace viewer.",
   "license": "MIT",

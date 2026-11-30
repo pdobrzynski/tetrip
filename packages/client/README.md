@@ -38,4 +38,4 @@ For the full quickstart, locator API, multi-device setup, and trace-viewer docs 
 
 ## License
 
-MIT - see [LICENSE](https://github.com/pdobrzynski/tetrip/blob/main/LICENSE).
+MIT - see [LICENSE](https://github.com/pdobrzynski/tetrip/blob/master/LICENSE).

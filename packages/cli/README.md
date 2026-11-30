@@ -23,4 +23,4 @@ For the full quickstart, locator API, fixtures, and trace-viewer docs see the **
 
 ## License
 
-MIT - see [LICENSE](https://github.com/pdobrzynski/tetrip/blob/main/LICENSE).
+MIT - see [LICENSE](https://github.com/pdobrzynski/tetrip/blob/master/LICENSE).

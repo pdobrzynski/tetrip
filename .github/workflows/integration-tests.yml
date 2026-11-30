@@ -53,16 +53,17 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v5
 
-      # gradlew is not marked executable in git, so run it through bash.
+      # gradlew is not marked executable in git, so run it through bash. The release
+      # build is the APK tetrip ships (R8, not debuggable), so the tests run against it.
       - name: Build daemon APK, lint, unit tests
         working-directory: packages/daemon
-        run: bash ./gradlew assembleDebug lint testDebugUnitTest
+        run: bash ./gradlew assembleRelease lint testDebugUnitTest
 
       - name: Upload daemon APK
         uses: actions/upload-artifact@v4
         with:
           name: tetrip-daemon-apk
-          path: packages/daemon/app/build/outputs/apk/debug/app-debug.apk
+          path: packages/daemon/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
 
   integration:
@@ -122,7 +123,7 @@ jobs:
           path: daemon-apk
 
       - name: Use the freshly built daemon APK
-        run: cp daemon-apk/app-debug.apk packages/cli/apks/tetrip-daemon.apk
+        run: cp daemon-apk/app-release.apk packages/cli/apks/tetrip-daemon.apk
 
       - name: Free disk space
         run: bash scripts/ci/free-disk-space.sh
@@ -274,7 +275,7 @@ jobs:
 
       - name: Use the freshly built daemon APK
         if: steps.fcm.outputs.enabled == 'true'
-        run: cp daemon-apk/app-debug.apk packages/cli/apks/tetrip-daemon.apk
+        run: cp daemon-apk/app-release.apk packages/cli/apks/tetrip-daemon.apk
 
       - name: Free disk space
         if: steps.fcm.outputs.enabled == 'true'

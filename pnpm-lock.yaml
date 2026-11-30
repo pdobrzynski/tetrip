@@ -12,8 +12,8 @@ importers:
         specifier: ^1.14.3
         version: 1.14.3
       adm-zip:
-        specifier: ^0.5.17
-        version: 0.5.17
+        specifier: ^0.6.1
+        version: 0.6.1
       commander:
         specifier: ^14.0.3
         version: 14.0.3
@@ -67,8 +67,8 @@ importers:
         specifier: workspace:*
         version: link:../client
       adm-zip:
-        specifier: ^0.5.17
-        version: 0.5.17
+        specifier: ^0.6.1
+        version: 0.6.1
       commander:
         specifier: ^12.0.0
         version: 12.1.0
@@ -107,8 +107,8 @@ importers:
         specifier: ^1.12.3
         version: 1.12.3
       adm-zip:
-        specifier: ^0.5.17
-        version: 0.5.17
+        specifier: ^0.6.1
+        version: 0.6.1
       jpeg-js:
         specifier: ^0.4.4
         version: 0.4.4
@@ -1221,9 +1221,9 @@ packages:
     engines: {node: '>=0.4.0'}
     hasBin: true
 
-  adm-zip@0.5.17:
-    resolution: {integrity: sha512-+Ut8d9LLqwEvHHJl1+PIHqoyDxFgVN847JTVM3Izi3xHDWPE4UtzzXysMZQs64DMcrJfBeS/uoEP4AD3HQHnQQ==}
-    engines: {node: '>=12.0'}
+  adm-zip@0.6.1:
+    resolution: {integrity: sha512-Xwrja8nx9e5o2N1my4DsKCeKpdrnACyr1wtbPxBDgGzKzKyE9kRtBFA8mWldI+RVlD7CBZNWY/wQ2+ydwOR6kQ==}
+    engines: {node: '>=14.0'}
 
   agent-base@7.1.4:
     resolution: {integrity: sha512-MnA+YT8fwfJPgBx3m60MNqakm30XOkyIoH1y6huTQvC0PwZG7ki8NacLBcrPbNoo8vEZy7Jpuk7+jMO+CUovTQ==}
@@ -3268,7 +3268,7 @@ snapshots:
 
   acorn@8.16.0: {}
 
-  adm-zip@0.5.17: {}
+  adm-zip@0.6.1: {}
 
   agent-base@7.1.4: {}
 

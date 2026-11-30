@@ -29,7 +29,7 @@
   },
   "dependencies": {
     "@grpc/grpc-js": "^1.14.3",
-    "adm-zip": "^0.5.17",
+    "adm-zip": "^0.6.1",
     "commander": "^14.0.3",
     "jiti": "^1.21.7",
     "vitest": "^4.1.4",

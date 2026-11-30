@@ -152,7 +152,12 @@ export class Apps {
     this.relaunching(packageId)
     await this.forceStop(packageId)
     this.api.hold(false)
-    if (clearData) await this.clearData(packageId)
+    if (clearData)
+      await this.clearData(packageId).catch(async (err: unknown) => {
+        if (!(await this.appInfo(packageId)))
+          throw userError(`resetApp(${packageId}) failed: ${this.notInstalled(packageId)}`, stack)
+        throw err
+      })
     for (const permission of permissions) {
       if (!permissionExists(permission, this.ctx.info.sdkInt)) continue
       const out = await this.ctx.tunnel.shell('pm', 'grant', packageId, permission)
@@ -325,8 +330,24 @@ export class Apps {
   }
 
   private async startLauncherActivity(packageId: string, label: string, stack: string): Promise<void> {
-    const out = await this.ctx.tunnel.shell('monkey', '-p', packageId, '-c', 'android.intent.category.LAUNCHER', '1')
-    if (!out.includes('Events injected: 1')) throw userError(`${label} failed: ${out.trim()}`, stack)
+    // monkey exits with an error when nothing launches; its output still says why
+    const out = await this.ctx.tunnel
+      .shell('monkey', '-p', packageId, '-c', 'android.intent.category.LAUNCHER', '1')
+      .catch((err: { stdout?: string; message: string }) => err.stdout || err.message)
+    if (!out.includes('Events injected: 1'))
+      throw userError(`${label} failed: ${await this.whyNotLaunched(packageId, out)}`, stack)
+  }
+
+  private notInstalled(packageId: string): string {
+    return `${packageId} is not installed on ${this.ctx.info.serial}. Install it first, with adb install or device.installApp().`
+  }
+
+  /** Why the launcher activity of `packageId` did not start, in words - not the launcher tool's output. */
+  private async whyNotLaunched(packageId: string, output: string): Promise<string> {
+    if (!(await this.appInfo(packageId))) return this.notInstalled(packageId)
+    if (/No activities found/i.test(output))
+      return `${packageId} has no launcher activity. Start one of its activities with device.launchActivity().`
+    return output.trim()
   }
 
   /** Starts the launcher activity with `am start`, which - unlike `monkey` - can pass intent extras. */
@@ -348,7 +369,8 @@ export class Apps {
       packageId
     )
     const component = parseResolvedActivity(resolved)
-    if (!component) throw userError(`${label} failed: ${packageId} has no launcher activity - is it installed?`, stack)
+    if (!component)
+      throw userError(`${label} failed: ${await this.whyNotLaunched(packageId, 'No activities found')}`, stack)
     const out = await this.ctx.tunnel.shell('am', 'start', '-n', component, ...extraArgs(extras))
     if (/^Error|Exception/m.test(out)) throw userError(`${label} failed: ${out.trim()}`, stack)
   }

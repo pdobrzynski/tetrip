@@ -4,6 +4,11 @@ plugins {
     id("com.google.protobuf")
 }
 
+// The daemon ships inside the tetrip npm package and carries its version.
+val tetripVersion = (groovy.json.JsonSlurper().parse(rootProject.file("../cli/package.json")) as Map<*, *>)["version"] as String
+val tetripVersionCode = tetripVersion.substringBefore('-').split('.').map { it.toInt() }
+    .let { (major, minor, patch) -> major * 10_000 + minor * 100 + patch }
+
 android {
     namespace = "com.tetrip.daemon"
     compileSdk = 34
@@ -12,8 +17,19 @@ android {
         applicationId = "com.tetrip.daemon"
         minSdk = 28
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.0.1"  // keep in step with the npm packages
+        versionCode = tetripVersionCode
+        versionName = tetripVersion
+    }
+
+    buildTypes {
+        // The APK tetrip ships: not debuggable, shrunk by R8. Signed with the
+        // debug key like the debug build, so it installs over either one.
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            signingConfig = signingConfigs.getByName("debug")
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
     }
 
     compileOptions {

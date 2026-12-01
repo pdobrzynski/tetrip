@@ -13,8 +13,8 @@
     "architecture": "likec4 start architecture"
   },
   "dependencies": {
-    "@docsearch/css": "^3.9.0",
-    "@docsearch/react": "^3.9.0",
+    "@docsearch/css": "^5.2.0",
+    "@docsearch/react": "^5.2.0",
     "@tailwindcss/vite": "^4.2.4",
     "highlight.js": "^11.11.1",
     "react": "^19.2.5",

@@ -204,5 +204,6 @@ MIT - see [LICENSE](./LICENSE).
 
 ## Links
 
+- Changelog: [CHANGELOG.md](./CHANGELOG.md)
 - Issues: <https://github.com/pdobrzynski/tetrip/issues>
 - Source: <https://github.com/pdobrzynski/tetrip>

@@ -277,7 +277,7 @@ function ThemeButton({ theme, onClick }: { theme: string; onClick: () => void })
 
 function Search() {
   if (ALGOLIA_APP_ID && ALGOLIA_API_KEY && ALGOLIA_INDEX_NAME) {
-    return <DocSearch appId={ALGOLIA_APP_ID} apiKey={ALGOLIA_API_KEY} indexName={ALGOLIA_INDEX_NAME} />
+    return <DocSearch appId={ALGOLIA_APP_ID} apiKey={ALGOLIA_API_KEY} indices={[ALGOLIA_INDEX_NAME]} />
   }
   // Same look as the DocSearch button until Algolia credentials are configured
   return (

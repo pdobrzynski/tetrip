@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { NavLink, useLocation } from 'react-router-dom'
-import { DocSearch } from '@docsearch/react'
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
+import { DocSearch, type HitComponentProps } from '@docsearch/react'
 import { useTheme } from '../hooks/useTheme'
 import { usePageNav } from '../hooks/usePageNav'
 import Sidebar from './Sidebar'
@@ -12,6 +12,16 @@ const links = [
 ]
 
 const GITHUB_URL = 'https://github.com/pdobrzynski/tetrip'
+
+/** The path and #hash of an indexed https://tetrip.dev URL, so results stay on the site being viewed. */
+function sitePath(url: string): string {
+  const { pathname, hash } = new URL(url, window.location.origin)
+  return pathname + hash
+}
+
+function SearchHit({ hit, children }: HitComponentProps) {
+  return <Link to={hit.url}>{children}</Link>
+}
 
 // Algolia DocSearch credentials, from site/.env (see .env.example)
 const ALGOLIA_APP_ID = import.meta.env.VITE_ALGOLIA_APP_ID as string | undefined
@@ -276,8 +286,21 @@ function ThemeButton({ theme, onClick }: { theme: string; onClick: () => void })
 }
 
 function Search() {
+  const navigate = useNavigate()
   if (ALGOLIA_APP_ID && ALGOLIA_API_KEY && ALGOLIA_INDEX_NAME) {
-    return <DocSearch appId={ALGOLIA_APP_ID} apiKey={ALGOLIA_API_KEY} indices={[ALGOLIA_INDEX_NAME]} />
+    // Results open through the router, and ScrollToLocation (App.tsx) scrolls to the heading once the
+    // page has rendered it. A plain link reloads the site, or on the same page the browser's jump is
+    // undone when the modal closes and scrolls back to where it was opened.
+    return (
+      <DocSearch
+        appId={ALGOLIA_APP_ID}
+        apiKey={ALGOLIA_API_KEY}
+        indices={[ALGOLIA_INDEX_NAME]}
+        transformItems={items => items.map(item => ({ ...item, url: sitePath(item.url) }))}
+        hitComponent={SearchHit}
+        navigator={{ navigate: ({ itemUrl }) => navigate(itemUrl) }}
+      />
+    )
   }
   // Same look as the DocSearch button until Algolia credentials are configured
   return (

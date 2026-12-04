@@ -30,6 +30,7 @@ Thumbs.db
 # Test output
 coverage/
 screenshots/
+!docs/site/public/screenshots/
 results/
 *-visual/
 
